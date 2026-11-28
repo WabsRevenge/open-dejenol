@@ -1658,12 +1658,22 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// for the file-level tests that only ask whether a file is a character's record (Backups).
     /// Never for play - that is <see cref="Load"/>.
     /// </summary>
-    public static Character ReadRaw(string path) =>
-        JsonSerializer.Deserialize<Character>(SafeFile.ReadAllText(path)) ?? throw new InvalidDataException("Bad save file");
+    public static Character ReadRaw(string path) => ParseRaw(SafeFile.ReadAllText(path));
 
-    public static Character Load(string path)
+    /// <summary><see cref="ReadRaw"/> on a save's text already read: nothing checked, nothing derived, no file touched.</summary>
+    public static Character ParseRaw(string json) =>
+        JsonSerializer.Deserialize<Character>(json) ?? throw new InvalidDataException("Bad save file");
+
+    public static Character Load(string path) =>
+        FromSaveText(SafeFile.ReadAllText(path), path);   // a file held for a moment is tried again
+
+    /// <summary>
+    /// <see cref="Load"/> on a save's text already read, <paramref name="path"/> naming it in what is
+    /// thrown: the same checks and the same things derived, and no file touched (the 0.1 reader of
+    /// the saves redesign reads a folder or a zip through this).
+    /// </summary>
+    public static Character FromSaveText(string json, string path)
     {
-        string json = SafeFile.ReadAllText(path);   // a file held for a moment is tried again
         var c = JsonSerializer.Deserialize<Character>(json) ?? throw new InvalidDataException("Bad save file");
         c.CheckNames(path);
         c.ModsWhenLoaded = c.Mods;

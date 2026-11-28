@@ -206,11 +206,14 @@ public sealed class StoreStock
         try
         {
             string p = new SaveFolder(savesDir).StoreFile;
-            if (File.Exists(p)) return JsonSerializer.Deserialize<StoreStock>(File.ReadAllText(p)) ?? new StoreStock();
+            if (File.Exists(p)) return FromJson(File.ReadAllText(p));
         }
         catch { }
         return new StoreStock();
     }
+
+    /// <summary>store.json's text as <see cref="Load(string)"/> reads it; throws on text that is no shelf.</summary>
+    public static StoreStock FromJson(string json) => JsonSerializer.Deserialize<StoreStock>(json) ?? new StoreStock();
 
     public void Save(string savesDir)
     {

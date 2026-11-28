@@ -178,11 +178,14 @@ public sealed class Guildmasters
         try
         {
             string p = new SaveFolder(savesDir).GuildmastersFile;
-            if (File.Exists(p)) return JsonSerializer.Deserialize<Guildmasters>(File.ReadAllText(p)) ?? new Guildmasters();
+            if (File.Exists(p)) return FromJson(File.ReadAllText(p));
         }
         catch { }
         return new Guildmasters();
     }
+
+    /// <summary>guildmasters.json's text as <see cref="Load"/> reads it, nobody seeded; throws on text that is no such file.</summary>
+    public static Guildmasters FromJson(string json) => JsonSerializer.Deserialize<Guildmasters>(json) ?? new Guildmasters();
 
     public void Save(string savesDir)
     {

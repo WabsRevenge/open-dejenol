@@ -428,6 +428,15 @@ level files; the iCloud Saves mod syncs them as it syncs every `*.json` (not `du
 A level file is never taken for a damaged character (`SaveRecovery.MayBeCharacter`). Checked in
 `selfcheck` (the dungeon's files section).
 
+### The 0.2 binary world files (not yet written)
+
+From 0.2 the shared files above - the automap, the dungeon's levels, the Library, the Hall of
+Records, the store, the pens, the guild log - become small binary files in one container format,
+the automap and the dungeon a file per level. The format is in [SAVE_FORMAT.md](SAVE_FORMAT.md):
+the container, its damage and too-new refusals, and each kind's payload byte by byte. The code
+exists and is checked (`selfcheck`, the 0.2 binary world files section) but the game does not
+write these files yet: it saves the files above until the 0.2 layout is switched on.
+
 ## The installers (`InstallerUnpack`)
 
 ### Legacy ZIP package

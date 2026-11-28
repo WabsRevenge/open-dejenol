@@ -39,10 +39,16 @@ public static class SaveFormat
         {
             string p = PathFor(savesDir);
             if (!File.Exists(p)) return (0, "");
-            var m = JsonSerializer.Deserialize<Marker>(File.ReadAllText(p));
-            return m == null ? (0, "") : (m.Format, m.WrittenBy ?? "");
+            return Parse(File.ReadAllText(p));
         }
         catch { return (0, ""); }
+    }
+
+    /// <summary>The marker's text as <see cref="Read"/> reads it; throws on text that is no marker.</summary>
+    public static (int Format, string WrittenBy) Parse(string json)
+    {
+        var m = JsonSerializer.Deserialize<Marker>(json);
+        return m == null ? (0, "") : (m.Format, m.WrittenBy ?? "");
     }
 
     /// <summary>The folder was written by a newer game than this one, which must leave it alone.</summary>

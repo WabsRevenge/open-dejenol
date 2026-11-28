@@ -122,7 +122,13 @@ echo "$UI_BUILD" | grep -E " error |Build succeeded" | head -5
 if [ "$UI_RC" -ne 0 ]; then
     echo "  FAIL  the window checks did not build (exit $UI_RC)"
     UI=1
-elif timeout 120 "$UI_EXE" "$GAME"; then UI=0; else UI=1; fi
+# 300 s: the window checks took about 117 s alone by 2026-11-28 and grow with every window check;
+# a run killed by the limit says so, rather than ending in a bare "SOMETHING IS WRONG"
+elif timeout 300 "$UI_EXE" "$GAME"; then UI=0; else
+    UI_TIMED=$?
+    [ "$UI_TIMED" -eq 124 ] && echo "  FAIL  the window checks ran past 300 s and were stopped"
+    UI=1
+fi
 
 # and a short game played through those windows - two characters made, a guild joined, gear
 # bought, two fights, two levels, a spell set as a Combat Setting and cast - on the invented test

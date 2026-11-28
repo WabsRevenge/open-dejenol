@@ -165,14 +165,23 @@ public sealed class Confinement
         try
         {
             string p = new SaveFolder(savesDir).ConfinementFile;
-            if (File.Exists(p) && JsonSerializer.Deserialize<Confinement>(File.ReadAllText(p)) is Confinement read)
-            {
-                read._idKeyed = read.KeyedBy != ByRef;
-                return read;
-            }
+            if (File.Exists(p) && FromJson(File.ReadAllText(p)) is Confinement read) return read;
         }
         catch { }
         return new Confinement();
+    }
+
+    /// <summary>
+    /// confinement.json's text as the file is read, before any moving across (<see cref="FromIdKeys"/>,
+    /// <see cref="RepairUnaligned"/>, which need the creature table): null for a file that holds
+    /// nothing; throws on text that is no such file. A file keyed by Id stays marked so, and is not
+    /// written back as keyed by Ref (<see cref="KeyedBy"/>).
+    /// </summary>
+    public static Confinement? FromJson(string json)
+    {
+        if (JsonSerializer.Deserialize<Confinement>(json) is not Confinement read) return null;
+        read._idKeyed = read.KeyedBy != ByRef;
+        return read;
     }
 
     public void Save(string savesDir)
