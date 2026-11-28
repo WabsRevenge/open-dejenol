@@ -42,6 +42,16 @@ public sealed class BinReader
 
     public ushort U16() => BinaryPrimitives.ReadUInt16LittleEndian(Take(2, "a 16-bit field"));
 
+    public ulong U64() => BinaryPrimitives.ReadUInt64LittleEndian(Take(8, "a 64-bit field"));
+
+    /// <summary>A character id: 8 bytes, the top four bits 0.</summary>
+    public string Id()
+    {
+        ulong bits = U64();
+        if (bits > CharacterId.MaxBits) throw Bad("a character id with bits past its 60");
+        return CharacterId.FromBits(bits);
+    }
+
     public ulong VarUInt()
     {
         ulong v = 0;

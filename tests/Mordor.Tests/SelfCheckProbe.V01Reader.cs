@@ -108,7 +108,7 @@ public static partial class SelfCheckProbe
         Check("V01Reader 0.1.8: read as the game loads a character: race, guild, level, pack", aldric == null ? "" :
               $"{aldric.Race} {aldric.Guild.Guild} {aldric.Guild.Level} {aldric.Inventory.Count} {string.Join(",", aldric.ModsWhenLoaded ?? new())}",
               "Plainfolk Nomad 12 3 QoL@1.13.0,Kaizen@1.3.0,DpsMeter@1.1.0,Cartographer@1.1.0");
-        Check("V01Reader 0.1.8: no ids yet (step 5)", w.Characters.All(c => c.Id == null), true);
+        Check("V01Reader 0.1.8: the read gives no ids (SaveWorld.AssignIds does)", w.Characters.All(c => c.Id == null && c.Character?.Id == null), true);
         Check("V01Reader 0.1.8: the notes",
               string.Join(" | ", w.Notes.Select(n => $"{n.Kind} {n.Subject}")),
               "UnknownFolder BACKUP-OLD | CaseTwins Bob.json bob.json | Damaged Broken.json | CharacterInModFile kaizen.json | UnsplitDungeon dungeon.json"

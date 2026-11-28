@@ -5239,6 +5239,7 @@ public static partial class SelfCheckProbe
         Section(() => SaveCodecsChecks());
         Section(() => SaveFolderChecks(dir));
         Section(() => V01ReaderChecks(dir));
+        Section(() => CharacterIdsChecks(dir));
         Section(() => FixtureChecks(dir));
 
         Console.WriteLine(_failed == 0 ? "\nall checks passed" : $"\n{_failed} CHECK(S) FAILED");

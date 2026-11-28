@@ -221,9 +221,17 @@ public static partial class SelfCheckProbe
             // Every field of every type written to a save, nested types too. An older game reading a
             // newer save would drop the fields it does not know of the next time it saved, so a change
             // here must come with SaveFormat.Current raised and the fingerprint for the new number added.
+            // Layout 1 changed its fingerprint once without a new number, on purpose (the 0.2 saves,
+            // step 5): 0.1.7 and 0.1.8 wrote "221 fields, 2A75F30B4581C0C0", of which the character's
+            // computed properties (Title, RaceDef, ActiveGuildDef and the rest, and a window place's
+            // HasSize) were written and never read, by any version; they are [JsonIgnore] now, and
+            // the character ids check proves no save loses anything by it. The fields added with
+            // them - Character.Format, Id, Review, CarryingCharacterId and a guildmaster's Id - are
+            // null in this layout and a null is not written, so a 0.1.8 game neither sees nor drops
+            // one. A field that is written must still come with a new number.
             var layouts = new Dictionary<int, string>
             {
-                [1] = "221 fields, 2A75F30B4581C0C0",   // 0.1.7
+                [1] = "169 fields, 0894355A04DFABE7",   // 0.1.7 and 0.1.8 store the same; see above
             };
             string layout = SaveLayoutFingerprint();
             Check($"the save layout is the one SaveFormat.Current ({SaveFormat.Current}) stands for - if a saved type changed, "

@@ -40,6 +40,15 @@ public sealed class BinWriter
 
     public void U32(uint v) => BinaryPrimitives.WriteUInt32LittleEndian(Grow(4), v);
 
+    public void U64(ulong v) => BinaryPrimitives.WriteUInt64LittleEndian(Grow(8), v);
+
+    /// <summary>A character id (<see cref="CharacterId"/>) as its 60 bits in 8 bytes, little-endian; anything that is not an id is refused.</summary>
+    public void Id(string id)
+    {
+        if (!CharacterId.TryToBits(id, out ulong bits)) throw new ArgumentException($"\"{id}\" is not a character id", nameof(id));
+        U64(bits);
+    }
+
     /// <summary>Unsigned LEB128: seven bits a byte, low first, the top bit set on every byte but the last.</summary>
     public void VarUInt(ulong v)
     {

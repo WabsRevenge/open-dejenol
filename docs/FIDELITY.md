@@ -3898,6 +3898,33 @@ showable, storable and unambiguous in every save format. The new refusals' boxes
 in the original's "Sorry!" box. Step 1 of the 0.2 saves work: `NameRules` and its checks are in, the
 creation window is not changed yet (step 6), so for now it still refuses only as above.
 
+**Guildmasters by id from 0.2 - DEVIATION, decided for 0.2 (2026-11-28).** The original knows a
+guild's master only by the name on its MDATA7 record, and compares it with the character's: the
+guild hall's line, sub294F (FRMCTYG.BAS:832), says "You are the GuildMaster" to any character whose
+right-trimmed name is the record's; a level made, cmdMake_Click (FRMCTYG.BAS:436) has the fanfare
+and the "became the new GuildMaster" line only when the name changes; and a delete, sub2D18
+(FRMMENU.BAS:176), clears every record that bears the deleted character's name. So a name is a
+loophole, not a rule a player could know: a character named `Crashland` is told it is the Nomads'
+master, which sub0565 (MAINMOD.BAS:571) seeded at level 64 for nobody, and takes the chair from that
+record with no fanfare; a deleted master's guild passes to the next character given the name; and
+deleting a character who merely shares the name empties the seat. From 0.2 a record holds the
+master's character id beside the name, which is kept for display (`Guildmasters.Holder.Id`,
+`world/guildmasters.bin`, docs/SAVE_FORMAT.md), and `Guildmasters.IsHolder` - used by `Describe`,
+`Claim` and `Vacate` - compares ids. The twelve seeded masters, and a deleted master kept as a
+name, have no id and are nobody's: a character of that name sees them as anybody else does, and
+takes the chair by out-ranking them, with the fanfare. A renamed master keeps the seat. The
+levels, the crest and every word are the original's. The conversion from 0.1 maps a record to the
+character of exactly that name, except a record that is still its guild's seeded master (name and
+level, `Guildmasters.IsSeeded`), which stays nobody's (`SaveWorld.AssignIds`). **Until step 6 of
+the 0.2 saves work** the game still plays the 0.1 layout, where no character has an id, and there
+`IsHolder` compares names exactly as the three routines above: 0.1 play is unchanged.
+
+**Remembered parties by id from 0.2 - DEVIATION, decided for 0.2 (2026-11-28).** The original files
+a remembered party under the leader's name, fn179B (MULTIMOD.BAS:387-444), so a new character
+given a deleted leader's name inherits that leader's party. From 0.2 `world/parties.bin` keys it by
+the leader's id, and a deleted leader's party goes with the leader. The autoload's tests and lines
+are unchanged. Until step 6 the game keeps `party-<leader>.json` by name, as 0.1 does.
+
 Left unsettled: what a dead character in town may do. The original city form has no dead check at
 all (its Dungeon button just sets level 1), and the rest lives in routines not yet traced, so the
 port's "You are dead. Visit the Morgue to be revived first." and "You are dead. The Morgue can

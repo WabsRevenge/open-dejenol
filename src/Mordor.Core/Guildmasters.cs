@@ -18,9 +18,37 @@ public sealed class Guildmasters
 
     public sealed class Holder
     {
+        /// <summary>
+        /// The holder's name. In the 0.1 layout it is who holds the guild, as in the original; from
+        /// 0.2 it is for display, and <see cref="Id"/> is who holds it (docs/design/SAVES-0.2.md 3.2).
+        /// </summary>
         public string Name { get; set; } = "";
         public int Level { get; set; }
+
+        /// <summary>
+        /// The holding character's id (<see cref="Character.Id"/>); null for one of the twelve seeded
+        /// masters, who are nobody's, for a deleted master kept as a name, and always in the 0.1
+        /// layout, where it is not written.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? Id { get; set; }
     }
+
+    /// <summary>
+    /// Whether <paramref name="h"/> is this character. By id when the character has one (the 0.2
+    /// saves): a seeded master, or a deleted one kept as a name, is then nobody, whatever the
+    /// character is called - a deliberate deviation (docs/FIDELITY.md, "Guildmasters by id").
+    /// Without one (the 0.1 layout until step 6 of the saves work, where no character has an id)
+    /// by name, as the original compares them: <paramref name="name"/> is the character's name as the
+    /// calling routine compares it: sub294F (FRMCTYG.BAS:832), cmdMake_Click (FRMCTYG.BAS:436) and
+    /// sub2D18 (FRMMENU.BAS:176).
+    /// </summary>
+    public static bool IsHolder(Holder h, Character c, string name) =>
+        c.Id is string id ? string.Equals(h.Id, id, StringComparison.Ordinal) : h.Name == name;
+
+    /// <summary>Whether a guild's record is its seeded master, as <see cref="Seed"/> installs it: the name and the level, and no id.</summary>
+    public static bool IsSeeded(int guild, Holder h) =>
+        h.Id == null && guild >= 0 && guild < Seeded.Length && h.Name == Seeded[guild].Name && h.Level == Seeded[guild].Level;
 
     /// <summary>Guild index → who holds it. A guild nobody has claimed is simply absent.</summary>
     public Dictionary<int, Holder> Held { get; set; } = new();
@@ -82,9 +110,24 @@ public sealed class Guildmasters
     public string Describe(int guild, Character viewer)
     {
         var h = For(guild);
-        if (h.Name == viewer.Name) return " You are the GuildMaster";
+        if (IsHolder(h, viewer, viewer.Name)) return " You are the GuildMaster";
         if (h.Name == "") return " There is no GuildMaster";
         return $" {h.Name} (Level {h.Level})";
+    }
+
+    /// <summary>
+    /// <c>sub2D18</c> (FRMMENU.BAS:174-181), a character deleted: every guild it has a level in and
+    /// holds loses its holder, name and id. The holder is found by <see cref="IsHolder"/>, by the
+    /// right-trimmed name in the 0.1 layout as the original compares it. The caller then runs
+    /// <see cref="Seed"/>, the original's <c>sub0565 True</c>.
+    /// </summary>
+    public void Vacate(Character ch)
+    {
+        foreach (var m in ch.Guilds.Where(m => m.Level > 0))
+        {
+            int g = GuildData.IndexOf(m.Guild);
+            if (g >= 0 && Held.TryGetValue(g, out var h) && IsHolder(h, ch, ch.Name.TrimEnd())) { h.Name = ""; h.Id = null; }
+        }
     }
 
     // ---- the title ----
@@ -107,8 +150,8 @@ public sealed class Guildmasters
         var held = table.For(guild);
         if (held.Level >= level && held.Name != "") return (false, false);
 
-        bool changedHands = held.Name != c.Name;
-        table.Held[guild] = new Holder { Name = c.Name, Level = level };
+        bool changedHands = !IsHolder(held, c, c.Name);
+        table.Held[guild] = new Holder { Name = c.Name, Level = level, Id = c.Id };
         return (true, changedHands);
     }
 

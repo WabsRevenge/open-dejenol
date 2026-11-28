@@ -507,11 +507,7 @@ public partial class TitleWindow : Window
         // the guildmasters first (178-185): every guild this character held loses the name, and sub0565
         // True refills every empty seat, not only the ones just vacated
         var masters = Guildmasters.Load(SavesDir);
-        foreach (var m in ch.Guilds.Where(m => m.Level > 0))
-        {
-            int g = GuildData.IndexOf(m.Guild);
-            if (g >= 0 && masters.Held.TryGetValue(g, out var h) && h.Name == ch.Name.TrimEnd()) h.Name = "";
-        }
+        masters.Vacate(ch);
         masters.Seed(SavesDir);
 
         // then the record; the original has no box for a failed delete, so the system's own message is shown

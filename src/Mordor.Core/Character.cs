@@ -212,6 +212,35 @@ public static class Binding
 /// <summary>A player character. Persisted as JSON for now (native save format, not MDATA4 yet).</summary>
 public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserialized
 {
+    // ---- the fields of the 0.2 saves (docs/design/SAVES-0.2.md 3.1, 4.1), CarryingCharacterId
+    // among them below. Each is null in the 0.1 layout, which the game still writes until step 6 of
+    // that work, and a null is not written: a 0.1 save has none of them, and 0.1.8 (which skips
+    // what it does not know, then drops it on its next save) never sees one.
+
+    /// <summary>The layout a character record from 0.2 is in (<see cref="RecordFormat"/>); null for a 0.1 file, which has none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Format { get; set; }
+
+    /// <summary>The character record layout 0.2 writes (docs/design/SAVES-0.2.md 4.1).</summary>
+    public const int RecordFormat = 2;
+
+    /// <summary>
+    /// The character's id (<see cref="CharacterId"/>): given at creation, at conversion or when brought
+    /// in from another world, and never changed - a rename keeps it. Null in the 0.1 layout, where a
+    /// character is known by its name. The world refers to a character by it from 0.2: the roster, the
+    /// remembered parties, a carried body and the guildmasters (3.2).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Id { get; set; }
+
+    /// <summary>
+    /// Why this character must be looked at in the Save Tool before it is played: set by the
+    /// converter when its 0.1 file was shared with a world or mod file (docs/design/SAVES-0.2.md
+    /// 7.4), cleared only by the tool. Null when there is nothing to look at.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Review { get; set; }
+
     public string Name { get; set; } = "";
     public string Race { get; set; } = "Human";
     public Alignment Alignment { get; set; } = Alignment.Neutral;
@@ -377,6 +406,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
         EndEveryAilment(item);
     }
 
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public string AilmentText => string.Join(" ", new[] { Poisoned ? "POISONED" : "", Diseased ? "DISEASED" : "", Stoned ? "STONE" : "" }.Where(s => s != ""));
 
     // ---- what spells are holding up (the original's M591F and M592F) ----
@@ -420,6 +450,16 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     public string CarryingCharacter { get; set; } = "";
 
     /// <summary>
+    /// The fallen character you are carrying out, by id (<see cref="Id"/>), in the 0.2 saves, where it
+    /// takes the place of <see cref="CarryingCharacter"/> (docs/design/SAVES-0.2.md 3.2, 4.1); null
+    /// when nobody is carried, and always null in the 0.1 layout, where the name is what is kept and
+    /// what the game reads until step 6 of that work. The converter fills it from the name
+    /// (<see cref="Storage.SaveWorld.AssignIds"/>).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CarryingCharacterId { get; set; }
+
+    /// <summary>
     /// The part of <c>sub0930</c> that a death does to what travels with you
     /// (MAINMOD2.BAS:3026-3030): every companion slot let go, and <c>M5943 = -1</c> - which puts
     /// down a carried body from the morgue list as well as a carried companion.
@@ -432,6 +472,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     }
 
     /// <summary>You can carry one thing at a time, and not while raising the dead.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public bool IsCarrying => CarryingCompanion >= 0 || CarryingCharacter != "";
 
     /// <summary>
@@ -453,6 +494,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// "Carrying " and the slot's name, for any slot number below four - it does not ask whether
     /// the slot still holds anybody.
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public string CarryText =>
         CarryingCharacter != "" ? $"Carrying \"{CarryingCharacter}\"."
         : CarryingCompanion >= 0 && CarryingCompanion < CompanionSlots.Slots
@@ -498,6 +540,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     public int RaiseKind { get; set; }
 
     /// <summary>Whether anything about your whereabouts is unknown. The recovery rolls hang off this.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public bool IsLost => LostPosition || LostLevel;
 
     /// <summary>All three at once - what a chute or a teleport into unmapped ground does.</summary>
@@ -873,6 +916,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// Whether this character asks for a password at all - <c>If Len(RTrim(l00DA.M594C))</c>
     /// (FRMMENU.BAS:221).
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public bool HasPassword => Password.TrimEnd().Length > 0;
 
     /// <summary>
@@ -887,6 +931,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     public CompanionSlots Companions { get; set; } = new();
     /// <summary>Four, flat. MAINMOD2.BAS keeps a fixed array of four companion slots (mc00E0).</summary>
     public const int MaxCompanionSlots = 4;
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public int MaxCompanions => MaxCompanionSlots;
 
     // dungeon position (0 = in town)
@@ -923,17 +968,21 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// Set Sanctuary has been cast somewhere, so Sanctuary has a place to return to. The original
     /// refuses when *either* coordinate is zero (MAINMOD2.BAS:1339).
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public bool HasSanctuary => SanctuaryX != 0 && SanctuaryY != 0;
 
     /// <summary>Automap: explored cell indices (y * width + x) per dungeon level, persisted with the character.</summary>
     public Dictionary<int, List<int>> Explored { get; set; } = new();
 
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public int AgeYears => Age / 365;   // the original divides by 365 to display it
 
     /// <summary>The bare title, <c>fn12C4</c> - "Rover", with no level after it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public string GuildTitle => GuildTitles.Of(Guild.Guild, Guild.Level);
 
     /// <summary>The title as the character sheet shows it, with the level in brackets.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public string Title => $"{GuildTitle} ({Guild.Level})";
 
     /// <summary>
@@ -1017,6 +1066,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// </summary>
     public Dictionary<int, int> MonstersSeen { get; set; } = new();
     /// <summary>Library: item ids this character has identified or bought.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(SortedIntSetJson))]   // written in order (docs/design/SAVES-0.2.md 4.1)
     public HashSet<int> ItemsSeen { get; set; } = new();
 
     public void NoteMonster(int id, bool killed)
@@ -1025,11 +1075,15 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
         MonstersSeen[id] = n + (killed ? 1 : 0);
     }
 
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public int TotalLevel => Guilds.Sum(g => g.Level);
 
     /// <summary>The highest level across every guild, which is fn1373 in MAINMOD2.BAS.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public int TopGuildLevel => Guilds.Count == 0 ? 0 : Guilds.Max(g => g.Level);
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public string PrimaryGuild => Guilds.Count > 0 ? Guilds[0].Guild : "Nomad";
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public GuildMembership Guild => Guilds[0];
 
     public int GetStat(Stat s) => Stats[(int)s];
@@ -1286,13 +1340,16 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     }
 
     /// <summary>Stats raised by the last LevelUp, for the message.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public List<string> LastLevelGains { get; } = new();
 
     // ---- Progression ----
 
     /// <summary>This character's race definition, for the things that come from the race table.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public Race RaceDef => RaceData.ByName(Race);
 
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public GuildDef ActiveGuildDef => GuildData.ByName(Guild.Guild);
     /// <summary><c>fn12A1</c> (MAINMOD2.BAS:2118-2138) for the current guild, ported with its Currency roundings.</summary>
     public long ExpForNextLevel() => Rules.Fn12A1(Guild.Level, ActiveGuildDef.ExpFactor, RaceDef.ExpFactor);
@@ -1456,6 +1513,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// "Pinned": you have all the experience this level can hold and cannot earn another point
     /// until you make the level. Only a pinned character is offered the forfeit.
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written (docs/design/SAVES-0.2.md 4.1)
     public bool IsPinned => Guild.Experience >= ExperienceCap();
 
     /// <summary>
