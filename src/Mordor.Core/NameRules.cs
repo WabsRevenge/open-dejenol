@@ -145,7 +145,9 @@ public static class NameRules
         {
             UnicodeCategory.Control => NameProblem.Control,
             UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator => NameProblem.LineBreak,
-            UnicodeCategory.Format => r.Value is Zwj or Zwnj ? NameProblem.None : NameProblem.Invisible,
+            // ZWJ and ZWNJ, and the tag characters (U+E0020-E007F) that spell a subdivision flag such as
+            // England or Scotland after a black flag: the owner allowed both (2026-11-28)
+            UnicodeCategory.Format => r.Value is Zwj or Zwnj or (>= 0xE0020 and <= 0xE007F) ? NameProblem.None : NameProblem.Invisible,
             UnicodeCategory.Surrogate => NameProblem.NotText,
             UnicodeCategory.PrivateUse => NameProblem.PrivateUse,
             UnicodeCategory.OtherNotAssigned => NameProblem.Unassigned,

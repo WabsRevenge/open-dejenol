@@ -25,6 +25,8 @@ public static partial class SelfCheckProbe
         static string Rep(string s, int n) => string.Concat(Enumerable.Repeat(s, n));
 
         const string Family = "\U0001F468\u200D\U0001F469\u200D\U0001F467";   // man ZWJ woman ZWJ girl: one grapheme, 18 bytes
+        const string England = "\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F";   // black flag + tags g b e n g + cancel tag: one grapheme, 28 bytes
+        const string Scotland = "\U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F";
         const string Grin = "\U0001F600";                                        // one grapheme, 4 bytes
         const string GTilde = "g\u0303";                                         // no precomposed form: two code points, 3 bytes
 
@@ -85,6 +87,9 @@ public static partial class SelfCheckProbe
             // ZWJ and ZWNJ allowed inside
             ("ZWJ: a family emoji", Family, NameProblem.None, Family),
             ("ZWJ: the family in a name", "Bob " + Family, NameProblem.None, "Bob " + Family),
+            // the tag characters that spell a subdivision flag (allowed 2026-11-28)
+            ("tag: the England flag", England, NameProblem.None, England),
+            ("tag: the Scotland flag in a name", "Ada " + Scotland, NameProblem.None, "Ada " + Scotland),
             ("ZWNJ: Persian mi-khaham", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645", NameProblem.None, "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"),
             ("a flag (two regional indicators)", "\U0001F1EB\U0001F1F7", NameProblem.None, "\U0001F1EB\U0001F1F7"),
             ("Greek with breathing and accent", "\u1F08\u03C7\u03B9\u03BB\u03BB\u03B5\u03CD\u03C2", NameProblem.None, "\u1F08\u03C7\u03B9\u03BB\u03BB\u03B5\u03CD\u03C2"),
@@ -94,6 +99,7 @@ public static partial class SelfCheckProbe
             ("look-alikes allowed: Cyrillic o in Bob", "B\u043Eb", NameProblem.None, "B\u043Eb"),
             // no visible character
             ("only a ZWJ", "\u200D", NameProblem.NoVisible, null),
+            ("only tag characters", "\U000E0067\U000E007F", NameProblem.NoVisible, null),
             ("only ZWNJ, space, ZWJ", "\u200C \u200D", NameProblem.NoVisible, null),
             ("only a combining acute", "\u0301", NameProblem.NoVisible, null),
             ("only a variation selector", "\uFE0F", NameProblem.NoVisible, null),

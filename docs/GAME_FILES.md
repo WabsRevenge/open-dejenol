@@ -281,7 +281,8 @@ swallow `"` as the original's does.
    Zp), invisible format character (Cf: zero-width space, soft hyphen, BOM, the bidi embeddings,
    overrides and isolates), lone surrogate (Cs, text that is not valid UTF-16), private-use
    character (Co) or code point this system's Unicode does not know (Cn) - **except** the
-   zero-width joiner and non-joiner (U+200D, U+200C), which emoji sequences and some scripts need;
+   zero-width joiner and non-joiner (U+200D, U+200C), which emoji sequences and some scripts need,
+   and the tag characters (U+E0020-E007F), which spell the subdivision flags (England, Scotland, Wales);
 6. refused unless at least one character is a letter, number, punctuation or symbol (L, N, P, S):
    a name of joiners, accents and spaces only is not a name;
 7. refused when longer than 30 user-perceived characters (grapheme clusters,
