@@ -38,3 +38,12 @@ dist/
 
 /src/Mordor.App/Properties/launchSettings.json
 /.vs
+
+# The maintainer's private research, linked in from a checkout beside this one (decompiled original,
+# saved dejenol.com pages): the fidelity checks read them when present and skip themselves otherwise.
+/decompiled
+/decompiled-named
+/docs/dejenol-formulas
+# The maintainer's own launchers
+/Play Mordor (native).bat
+/Run Browser.bat
