@@ -260,6 +260,50 @@ the first macOS builds and already has `~/.config/OpenDejenol`: that folder, wit
 settings and per-user saves, goes on being used where it is. Nothing is moved, so nothing can be
 lost or split between the two. Checked with given inputs in `selfcheck` (the game files section).
 
+### Character names (`NameRules`, from 0.2)
+
+The rules a character's name is held to from 0.2 (docs/design/SAVES-0.2.md, section 6), in
+`Mordor.Core.NameRules`, which character creation, the tool's rename, the converter and the
+load-time check are to share. **Not wired in yet:** creation still applies only the original's two
+refusals (below) until the game moves to the 0.2 layout, and that step also makes the name box
+swallow `"` as the original's does.
+
+`NameRules.Clean(raw)` gives the name to store and, if it is refused, why (`NameProblem`):
+
+1. normalised to Unicode NFC (`string.Normalize`), so an é typed as one character and as e plus
+   an accent are the same stored name;
+2. trimmed at both ends of every Unicode White_Space character (`string.Trim()`: ordinary and
+   no-break spaces, the ideographic space, tabs and line breaks), not only ASCII spaces;
+3. refused when nothing is left - the original's "No Name Defined!" (NO NAME!);
+4. refused for a `|` - the original's "The character '|' is not allowed in a Character name."
+   (Sorry!) - and for a `"`, which the original's box swallows;
+5. refused for any control character (General Category Cc), line or paragraph separator (Zl,
+   Zp), invisible format character (Cf: zero-width space, soft hyphen, BOM, the bidi embeddings,
+   overrides and isolates), lone surrogate (Cs, text that is not valid UTF-16), private-use
+   character (Co) or code point this system's Unicode does not know (Cn) - **except** the
+   zero-width joiner and non-joiner (U+200D, U+200C), which emoji sequences and some scripts need;
+6. refused unless at least one character is a letter, number, punctuation or symbol (L, N, P, S):
+   a name of joiners, accents and spaces only is not a name;
+7. refused when longer than 30 user-perceived characters (grapheme clusters,
+   `StringInfo.LengthInTextElements`: an emoji family or a letter with its accents counts once) -
+   the original's field is `String * 30` (MAIN.TXT:306) - or than 120 bytes in UTF-8, which bounds
+   the save files' strings in any script.
+
+Any other printable character is allowed, inner spaces included, as are mixed scripts and
+look-alikes (a Latin `a` and a Cyrillic `а` are two different names): the player's choice.
+
+**One name, one character.** `NameRules.Key(name)` is the name's NFC form, trimmed, in
+`ToUpperInvariant` - the simple, culture-invariant case mapping `OrdinalIgnoreCase` uses - and
+`NameRules.Same(a, b)` compares two keys. `Bob` and `BOB`, `Ébène` and `ÉBÈNE` are one name, on
+every system and under every culture (a Turkish culture's capital of `i` does not count);
+`Straße` and `STRASSE` are two, since ß has no one-letter capital in that mapping - accepted.
+The normalisation and the categories are .NET's own, from the system (ICU on Linux and macOS,
+Windows' own on Windows) and the .NET version, so a character very recently added to Unicode may be
+judged differently on two systems; the letters players type are not. The refusals' boxes are
+`NameRules.Box`. Checked by `selfcheck` (the name rules section): a table of names, every refused
+kind with an example, the 30-character and 120-byte edges, the keys under two cultures, and the
+original's two boxes word for word against CHARCREA.BAS.
+
 ## Files the port writes (`PortFiles`)
 
 The port never writes into the game folder except CHARSTAT.TXT, as the original does, and only

@@ -3884,6 +3884,20 @@ help file; the port had a popup of five sentences of its own. A small `OriginalB
 windows without their own a titled OK or Yes/No box. On screen: Save Character with no name puts up
 "NO NAME!" / "No Name Defined!".
 
+**A character's name follows the port's rules from 0.2 - DEVIATION, decided for 0.2 (2026-11-28).**
+The original refuses only an empty name and a `|` (`cmdSave_Click`, CHARCREA.BAS:125-130) and
+swallows the `"` key (`txtName_KeyPress`, CHARCREA.BAS:416-423), in a field of `String * 30`
+(MAIN.TXT:306); it does not even trim, so a name of spaces is taken. From 0.2 the port holds a name
+to `NameRules` (docs/GAME_FILES.md, "Character names"): normalised to NFC and trimmed, the original's
+two refusals in the original's words, `"` refused when pasted, and besides them, the port's own:
+control, invisible, private-use and unassigned characters and lone surrogates refused (the two
+joiners allowed), at least one visible character, at most 30 user-perceived characters and 120
+UTF-8 bytes, and one name per character in any case of its letters. The port's names are Unicode
+and saved as such, where the original's were bytes in the ANSI code page; the rules keep a name
+showable, storable and unambiguous in every save format. The new refusals' boxes are the port's,
+in the original's "Sorry!" box. Step 1 of the 0.2 saves work: `NameRules` and its checks are in, the
+creation window is not changed yet (step 6), so for now it still refuses only as above.
+
 Left unsettled: what a dead character in town may do. The original city form has no dead check at
 all (its Dungeon button just sets level 1), and the rest lives in routines not yet traced, so the
 port's "You are dead. Visit the Morgue to be revived first." and "You are dead. The Morgue can

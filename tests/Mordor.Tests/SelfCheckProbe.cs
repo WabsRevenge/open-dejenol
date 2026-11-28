@@ -5205,6 +5205,7 @@ public static partial class SelfCheckProbe
         Section(() => DungeonReviewChecks(dir));
         Section(() => ObjectsFormChecks(dir));
         Section(() => AccentChecks());
+        Section(() => NameRulesChecks());
         Section(() => StatsPageChecks(dir));
         Section(() => LibrarySightingChecks(dir));
         Section(() => LibraryFindChecks(dir));
