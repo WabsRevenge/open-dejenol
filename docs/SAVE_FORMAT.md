@@ -8,7 +8,7 @@ exactly what is in them, enough to write a reader from it. The code is
 **Status: not yet written by the game.** The container and the codecs exist and are checked, but
 the game still saves the 0.1 JSON files ([GAME_FILES.md](GAME_FILES.md), "Files the port writes")
 until the 0.2 layout is switched on. The format marker, `saves-format.json`, stays JSON and is not
-described here. The character files are JSON too (one append-only log each), also not here.
+described here. The character files are JSON too, one append-only log each: [CHARACTER_LOG.md](CHARACTER_LOG.md).
 
 ## The container
 
