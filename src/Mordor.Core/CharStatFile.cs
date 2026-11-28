@@ -34,7 +34,7 @@ public static class CharStatFile
     public const string Version = "1.1";
 
     /// <summary>The file the original writes, in the game's own directory rather than the saves.</summary>
-    public const string FileName = "CHARSTAT.TXT";
+    public const string FileName = SaveFolder.CharStatName;
 
     /// <summary>
     /// Appends this character's page to the first writable of <see cref="PortFiles.CharStatPlaces(string)"/>:

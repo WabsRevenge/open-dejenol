@@ -19,11 +19,12 @@ internal static class ModStartup
     {
         try
         {
-            string settings = PortSettings.PathFor(Saves.DirFor(gameDir));
+            var folder = SaveFolder.For(gameDir);
+            string settings = folder.SettingsFile;
             // Every line - what loaded, each Harmony patch, a mod's own Info - goes to mods.log beside
             // settings.ini, begun afresh each start; only the problems go to crash.log as well, so a
             // start with mods that work leaves crash.log alone (docs/MODDING.md, Safeguards)
-            string modsLog = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settings) ?? ".", "mods.log");
+            string modsLog = folder.ModsLogFile;
             bool begun = false;
             var gate = new object();
             void Log(string line)

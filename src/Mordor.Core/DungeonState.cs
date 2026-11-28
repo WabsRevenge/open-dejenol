@@ -183,23 +183,13 @@ public sealed class DungeonState
     /// </summary>
     private const int Layout = 2;
 
-    private static string PathFor(string savesDir) => Path.Combine(savesDir, "dungeon.json");
+    /// <summary>A level's own file: dungeon-01.json for level 1, and so on (<see cref="SaveFolder.DungeonLevelFile"/>).</summary>
+    public static string LevelPath(string savesDir, int level) => new SaveFolder(savesDir).DungeonLevelFile(level);
 
-    /// <summary>A level's own file: dungeon-01.json for level 1, and so on.</summary>
-    public static string LevelPath(string savesDir, int level) =>
-        Path.Combine(savesDir, "dungeon-" + level.ToString("D2", CultureInfo.InvariantCulture) + ".json");
+    /// <summary>Whether a file is one of the levels' own files (dungeon-NN.json), not a character (<see cref="SaveFolder.IsDungeonLevelFile"/>).</summary>
+    public static bool IsLevelFile(string path) => SaveFolder.IsDungeonLevelFile(path);
 
-    private static readonly Regex LevelName = new(@"^dungeon-(-?\d+)\.json$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    /// <summary>Whether a file is one of the levels' own files (dungeon-NN.json), not a character.</summary>
-    public static bool IsLevelFile(string path) => LevelOfFile(Path.GetFileName(path)) != null;
-
-    private static int? LevelOfFile(string name)
-    {
-        var m = LevelName.Match(name);
-        return m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int level)
-            ? level : null;
-    }
+    private static int? LevelOfFile(string name) => SaveFolder.LevelOfFile(name);
 
     private static bool Split(string key, out int level, out int area)
     {
@@ -322,7 +312,7 @@ public sealed class DungeonState
     {
         var state = new DungeonState { _whole = false };
         TopFile? top = null;
-        string p = PathFor(savesDir);
+        string p = new SaveFolder(savesDir).DungeonFile;
         try
         {
             if (File.Exists(p)) top = JsonSerializer.Deserialize<TopFile>(File.ReadAllText(p));
@@ -338,7 +328,7 @@ public sealed class DungeonState
         try
         {
             if (Directory.Exists(savesDir))
-                foreach (string f in Directory.GetFiles(savesDir, "dungeon-*.json"))
+                foreach (string f in new SaveFolder(savesDir).DungeonLevelCandidates())
                 {
                     if (LevelOfFile(Path.GetFileName(f)) is not int level) continue;
                     try
@@ -424,7 +414,7 @@ public sealed class DungeonState
                 foreach (string key in _rooms.Keys) if (Split(key, out int level, out _)) levels.Add(level);
                 foreach (int level in Tally.Keys) levels.Add(level);
                 if (Directory.Exists(savesDir))
-                    foreach (string f in Directory.GetFiles(savesDir, "dungeon-*.json"))
+                    foreach (string f in new SaveFolder(savesDir).DungeonLevelCandidates())
                         if (LevelOfFile(Path.GetFileName(f)) is int level) levels.Add(level);
             }
             bool topDue = _topDirty || _whole || _legacyPending || DeepestReached != _writtenDeepest;
@@ -453,7 +443,7 @@ public sealed class DungeonState
             if (_legacyPending) KeepLegacy(savesDir);
             if (topDue)
             {
-                Write(PathFor(savesDir), JsonSerializer.SerializeToUtf8Bytes(new TopFile { Format = Layout, DeepestReached = DeepestReached }, Compact));
+                Write(new SaveFolder(savesDir).DungeonFile, JsonSerializer.SerializeToUtf8Bytes(new TopFile { Format = Layout, DeepestReached = DeepestReached }, Compact));
                 _writtenDeepest = DeepestReached;
                 _topDirty = false;
             }
@@ -476,14 +466,15 @@ public sealed class DungeonState
     /// </summary>
     private static void KeepLegacy(string savesDir)
     {
-        string top = PathFor(savesDir);
+        var folder = new SaveFolder(savesDir);
+        string top = folder.DungeonFile;
         if (!File.Exists(top)) return;
         byte[] old = File.ReadAllBytes(top);
-        string keep = top + ".old";
+        string keep = folder.DungeonKept(1);
         for (int n = 2; File.Exists(keep); n++)
         {
             if (File.ReadAllBytes(keep).AsSpan().SequenceEqual(old)) return;   // kept already, by a split cut short
-            keep = top + ".old" + n;
+            keep = folder.DungeonKept(n);
         }
         Write(keep, old);
     }

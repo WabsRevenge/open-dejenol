@@ -206,7 +206,7 @@ public partial class CharacterCreationWindow : Window
         {
             using var journal = SaveJournal.Because("Create a Character");
             System.IO.Directory.CreateDirectory(saveDir);
-            ch.Save(System.IO.Path.Combine(saveDir, Character.SafeFileName(name) + ".json"));
+            ch.Save(new SaveFolder(saveDir).CharacterFile(name));
             // fn04ED (MAINMOD.BAS:384-402): the new record goes into the first blank one, or on the end
             Roster.Added(saveDir, ch.Name, Roster.Saved(saveDir).Select(p => p.Ch.Name));
             // CHARCREA.BAS:258 - the guild you are born into records your arrival

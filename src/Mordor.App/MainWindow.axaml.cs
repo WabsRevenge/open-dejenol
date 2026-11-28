@@ -30,7 +30,7 @@ public partial class MainWindow : Window
         string dir = PathBox.Text ?? "";
         string saveDir = Saves.DirFor(dir);
         var files = System.IO.Directory.Exists(saveDir)
-            ? System.IO.Directory.GetFiles(saveDir, "*.json").OrderBy(f => f).ToList()
+            ? new SaveFolder(saveDir).CharacterCandidates().OrderBy(f => f).ToList()
             : new List<string>();
         if (files.Count == 0) { StatusText.Text = "No saved characters yet."; return; }
 

@@ -25,7 +25,7 @@ namespace Mordor.Core;
 /// </summary>
 public static class SaveJournal
 {
-    public const string FileName = "saves-journal.log";
+    public const string FileName = SaveFolder.JournalName;
 
     /// <summary>The size past which the oldest half is dropped. Settable for the tests.</summary>
     public static long Cap { get; set; } = 1_000_000;
@@ -70,7 +70,7 @@ public static class SaveJournal
             lock (Gate)
             {
                 _folder = Path.GetFullPath(savesDir);
-                _path = Path.Combine(_folder, FileName);
+                _path = new SaveFolder(_folder).JournalFile;
                 _closed = false;
                 Waiting.Clear();
                 Writes.Clear();
@@ -123,14 +123,14 @@ public static class SaveJournal
         if (_folder is not string folder) return;
         try
         {
-            string want = file != null ? Path.GetFileName(file) : Character.SafeFileName(ch.Name) + ".json";
+            string want = file != null ? Path.GetFileName(file) : SaveFolder.CharacterFileName(ch.Name);
             var names = Listing(folder);
             string onDisk = names.FirstOrDefault(n => n == want)
                          ?? names.FirstOrDefault(n => string.Equals(n, want, StringComparison.OrdinalIgnoreCase))
                          ?? want;
             var twins = names.Where(n => n != onDisk && string.Equals(n, onDisk, StringComparison.OrdinalIgnoreCase)).ToList();
             byte[]? bytes = null;
-            try { bytes = SafeFile.ReadAllBytes(Path.Combine(folder, onDisk)); } catch { }
+            try { bytes = SafeFile.ReadAllBytes(new SaveFolder(folder).Named(onDisk)); } catch { }
             var sb = new StringBuilder($"LOAD \"{ch.Name.TrimEnd()}\" how: {how}; ");
             if (bytes == null) sb.Append($"file \"{onDisk}\" could not be read");
             else
@@ -161,7 +161,7 @@ public static class SaveJournal
             {
                 true => "saved as it happened",
                 false => "NOT saved as it happened",
-                null => LastByThisRun(Character.SafeFileName(ch.Name) + ".json"),
+                null => LastByThisRun(SaveFolder.CharacterFileName(ch.Name)),
             };
             lock (Gate) Append($"UNLOAD \"{ch.Name.TrimEnd()}\" how: {how}; {said}");
         }

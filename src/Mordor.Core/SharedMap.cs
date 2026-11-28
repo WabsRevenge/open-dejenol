@@ -80,13 +80,11 @@ public sealed class SharedMap
         if (!bits.Contains(bit)) bits.Add(bit);
     }
 
-    private static string PathFor(string savesDir) => Path.Combine(savesDir, "automap.json");
-
     public static SharedMap Load(string savesDir)
     {
         try
         {
-            string p = PathFor(savesDir);
+            string p = new SaveFolder(savesDir).AutomapFile;
             if (File.Exists(p)) return JsonSerializer.Deserialize<SharedMap>(File.ReadAllText(p)) ?? new SharedMap();
         }
         catch { }
@@ -98,7 +96,7 @@ public sealed class SharedMap
         try
         {
             Directory.CreateDirectory(savesDir);
-            SafeFile.WriteAllText(PathFor(savesDir), JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(new SaveFolder(savesDir).AutomapFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
     }

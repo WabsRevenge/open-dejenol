@@ -751,7 +751,7 @@ public sealed class Party
     {
         Directory.CreateDirectory(savesDir);
         foreach (var c in Members)
-            try { c.Save(Path.Combine(savesDir, Character.SafeFileName(c.Name) + ".json")); } catch { }
+            try { c.Save(new SaveFolder(savesDir).CharacterFile(c.Name)); } catch { }
     }
 
     /// <summary>
@@ -763,7 +763,7 @@ public sealed class Party
         try { Directory.CreateDirectory(savesDir); } catch { return false; }
         bool all = true;
         foreach (var c in Members)
-            try { c.Save(Path.Combine(savesDir, Character.SafeFileName(c.Name) + ".json")); } catch { all = false; }
+            try { c.Save(new SaveFolder(savesDir).CharacterFile(c.Name)); } catch { all = false; }
         return all;
     }
 
@@ -775,9 +775,6 @@ public sealed class Party
     // with the leader is the party as it stood when they last left, and only if the answer then was Yes.
 
     private sealed class Roster { public string Leader { get; set; } = ""; public List<string> Members { get; set; } = new(); }
-
-    private static string RosterPath(string savesDir, string leader) =>
-        Path.Combine(savesDir, "party-" + Character.SafeFileName(leader) + ".json");
 
     /// <summary>sub16CC's box title (MAINMOD2.BAS:5928).</summary>
     public const string ReloadTitle = "Save Party?";
@@ -801,7 +798,7 @@ public sealed class Party
     {
         try
         {
-            string p = RosterPath(savesDir, Leader.Name);
+            string p = new SaveFolder(savesDir).PartyFile(Leader.Name);
             if (!remember)
             {
                 if (File.Exists(p)) { File.Delete(p); SaveJournal.Deleted(p); }
@@ -861,14 +858,14 @@ public sealed class Party
         if (leader.IsDead) return party;
         try
         {
-            string p = RosterPath(savesDir, leader.Name);
+            string p = new SaveFolder(savesDir).PartyFile(leader.Name);
             if (!File.Exists(p)) return party;
             var r = JsonSerializer.Deserialize<Roster>(SafeFile.ReadAllText(p));
             if (r == null) return party;
             foreach (var name in r.Members)
             {
                 if (name == leader.Name) continue;
-                string f = Path.Combine(savesDir, Character.SafeFileName(name) + ".json");
+                string f = new SaveFolder(savesDir).CharacterFile(name);
                 Character them;
                 try { them = Character.Load(f); }
                 catch

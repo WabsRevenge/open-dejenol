@@ -136,7 +136,7 @@ public sealed class GameOptions
     /// </summary>
     public static GameOptions Load(string gameDir)
     {
-        var ini = new IniLayers(Ini.Read(PortSettings.PathFor(Saves.DirFor(gameDir))), Ini.Read(PathFor(gameDir)));
+        var ini = new IniLayers(Ini.Read(SaveFolder.For(gameDir).SettingsFile), Ini.Read(PathFor(gameDir)));
         var o = new GameOptions
         {
             No3d = ini.Flag(Section, "No3d"),
@@ -188,7 +188,7 @@ public sealed class GameOptions
     {
         string saves = Saves.DirFor(gameDir);
         try { Directory.CreateDirectory(saves); } catch { }
-        var ini = Ini.Read(PortSettings.PathFor(saves));
+        var ini = Ini.Read(new SaveFolder(saves).SettingsFile);
         void Flag(string key, bool on) => ini.Set(Section, key, on ? "True" : "False");
         Flag("No3d", No3d);
         Flag("NoMusic", NoMusic);
@@ -215,7 +215,7 @@ public sealed class GameOptions
             ini.Set(Fonts, "NonPro", NonProportionalFont);
             ini.Set(Fonts, "NonProSize", NonProportionalSize.ToString());
         }
-        ini.Write(PortSettings.PathFor(saves));
+        ini.Write(new SaveFolder(saves).SettingsFile);
     }
 
     /// <summary>The Default button: "Pro" back to Courier New 9 and "NonPro" to MS Sans Serif 8.</summary>
@@ -247,10 +247,8 @@ public sealed class GameOptions
 /// </summary>
 public sealed class PortSettings
 {
-    public const string FileName = "settings.ini";
+    public const string FileName = SaveFolder.SettingsName;
     private const string Section = "Loading Information";
-
-    public static string PathFor(string savesDir) => Path.Combine(savesDir, FileName);
 
     public string NotFirstTime { get; set; } = "";
     public string Limited { get; set; } = "";
@@ -268,7 +266,7 @@ public sealed class PortSettings
 
     public static PortSettings Load(string savesDir)
     {
-        var ini = Ini.Read(PathFor(savesDir));
+        var ini = Ini.Read(new SaveFolder(savesDir).SettingsFile);
         return new PortSettings
         {
             NotFirstTime = ini.Text(Section, "NotFirstTime"),
@@ -290,9 +288,9 @@ public sealed class PortSettings
     public static bool Write(string savesDir, string key, string value)
     {
         try { Directory.CreateDirectory(savesDir); } catch { }
-        var ini = Ini.Read(PathFor(savesDir));
+        var ini = Ini.Read(new SaveFolder(savesDir).SettingsFile);
         ini.Set(Section, key, value);
-        return ini.Write(PathFor(savesDir));
+        return ini.Write(new SaveFolder(savesDir).SettingsFile);
     }
 }
 

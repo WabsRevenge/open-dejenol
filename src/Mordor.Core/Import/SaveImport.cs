@@ -37,24 +37,25 @@ public static class SaveImport
         foreach (var ic in src.Characters)
         {
             if (ic.Character == null) continue;
-            string file = Character.SafeFileName(ic.Name) + ".json";
+            string file = SaveFolder.CharacterFileName(ic.Name);
             if (!files.Add(file)) continue;   // a second record with the same file name: the first wins (noted when read)
             bool exists = Saves.NameTaken(savesDir, ic.Name) || existing.Contains(ic.Name.TrimEnd());
             chars.Add(new CharacterChoice(ic, exists, file));
         }
+        var folder = new SaveFolder(savesDir);
         var world = new List<WorldChoice>();
         void W(bool have, string file, string holds)
         {
-            if (have) world.Add(new WorldChoice(file, holds, File.Exists(Path.Combine(savesDir, file))));
+            if (have) world.Add(new WorldChoice(file, holds, File.Exists(folder.Named(file))));
         }
-        W(src.Automap != null, "automap.json", "the automap (MDATA8)");
-        W(src.Dungeon != null || src.DeepestReached != null, "dungeon.json", "the rooms, respawn tallies and deepest level (MDATA10, MDATA8)");
-        W(src.Store != null, "store.json", "the General Store's shelves (MDATA6)");
-        W(src.Library != null, "library.json", "the Library (MDATA13)");
-        W(src.Hall != null, "records.json", "the Hall of Records (MDATA14)");
-        W(src.Guildmasters != null, "guildmasters.json", "the guildmasters (MDATA7)");
-        W(src.Pens != null, "confinement.json", "the Confinement's pens (MDATA15)");
-        W(src.GuildLog != null, GuildLog.FileName, "the guild log (MDATA9)");
+        W(src.Automap != null, SaveFolder.AutomapName, "the automap (MDATA8)");
+        W(src.Dungeon != null || src.DeepestReached != null, SaveFolder.DungeonName, "the rooms, respawn tallies and deepest level (MDATA10, MDATA8)");
+        W(src.Store != null, SaveFolder.StoreName, "the General Store's shelves (MDATA6)");
+        W(src.Library != null, SaveFolder.LibraryName, "the Library (MDATA13)");
+        W(src.Hall != null, SaveFolder.RecordsName, "the Hall of Records (MDATA14)");
+        W(src.Guildmasters != null, SaveFolder.GuildmastersName, "the guildmasters (MDATA7)");
+        W(src.Pens != null, SaveFolder.ConfinementName, "the Confinement's pens (MDATA15)");
+        W(src.GuildLog != null, SaveFolder.GuildLogName, "the guild log (MDATA9)");
         return new ImportPlan(chars, world);
     }
 
@@ -65,7 +66,7 @@ public static class SaveImport
         try
         {
             if (!Directory.Exists(savesDir)) return names;
-            foreach (string f in Directory.GetFiles(savesDir, "*.json"))
+            foreach (string f in new SaveFolder(savesDir).CharacterCandidates())
             {
                 if (!Backups.IsCharacterFile(f)) continue;
                 try { names.Add(Character.ReadRaw(f).Name.TrimEnd()); } catch { }
@@ -83,9 +84,10 @@ public static class SaveImport
     public static string? Backup(string savesDir, DateTime now)
     {
         if (!Directory.Exists(savesDir)) return null;
-        var files = Directory.GetFiles(savesDir);
+        var folder = new SaveFolder(savesDir);
+        var files = folder.TopFiles();
         if (files.Length == 0) return null;
-        string first = Path.Combine(savesDir, "BACKUP", "before-import-" + now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
+        string first = folder.BeforeImportDir(now);
         string dir = first;
         for (int n = 2; Directory.Exists(dir); n++) dir = first + "-" + n;
         Directory.CreateDirectory(dir);
@@ -113,7 +115,7 @@ public static class SaveImport
         {
             string name = choice.Imported.Name;
             if (!chosen.Contains(name)) { skipped.Add(name); continue; }
-            choice.Imported.Character!.Save(Path.Combine(savesDir, choice.File));
+            choice.Imported.Character!.Save(new SaveFolder(savesDir).Named(choice.File));
             Roster.Added(savesDir, name, existing);
             if (!existing.Contains(name)) existing.Add(name);
             writtenNames.Add(name);
@@ -125,28 +127,28 @@ public static class SaveImport
         foreach (var p in src.Parties)
         {
             if (!writtenNames.Contains(p.Leader)) continue;
-            string file = "party-" + Character.SafeFileName(p.Leader) + ".json";
-            SafeFile.WriteAllText(Path.Combine(savesDir, file),
+            string file = SaveFolder.PartyFileName(p.Leader);
+            SafeFile.WriteAllText(new SaveFolder(savesDir).Named(file),
                 JsonSerializer.Serialize(new { Leader = p.Leader, Members = p.Members }, new JsonSerializerOptions { WriteIndented = true }));
             written.Add(file);
         }
 
         if (world)
         {
-            if (src.Automap != null) { src.Automap.Save(savesDir); written.Add("automap.json"); }
+            if (src.Automap != null) { src.Automap.Save(savesDir); written.Add(SaveFolder.AutomapName); }
             if (src.Dungeon != null || src.DeepestReached != null)
             {
                 var d = src.Dungeon ?? DungeonState.Load(savesDir);
                 if (src.DeepestReached is int deepest) d.DeepestReached = deepest;
                 d.Save(savesDir);
-                written.Add("dungeon.json");
+                written.Add(SaveFolder.DungeonName);
             }
-            if (src.Store != null) { src.Store.Save(savesDir); written.Add("store.json"); }
-            if (src.Library != null) { src.Library.Save(savesDir); written.Add("library.json"); }
-            if (src.Hall != null) { src.Hall.Save(savesDir); written.Add("records.json"); }
-            if (src.Guildmasters != null) { src.Guildmasters.Save(savesDir); written.Add("guildmasters.json"); }
-            if (src.Pens != null) { src.Pens.Save(savesDir); written.Add("confinement.json"); }
-            if (src.GuildLog != null) { GuildLog.Rewrite(savesDir, src.GuildLog); written.Add(GuildLog.FileName); }
+            if (src.Store != null) { src.Store.Save(savesDir); written.Add(SaveFolder.StoreName); }
+            if (src.Library != null) { src.Library.Save(savesDir); written.Add(SaveFolder.LibraryName); }
+            if (src.Hall != null) { src.Hall.Save(savesDir); written.Add(SaveFolder.RecordsName); }
+            if (src.Guildmasters != null) { src.Guildmasters.Save(savesDir); written.Add(SaveFolder.GuildmastersName); }
+            if (src.Pens != null) { src.Pens.Save(savesDir); written.Add(SaveFolder.ConfinementName); }
+            if (src.GuildLog != null) { GuildLog.Rewrite(savesDir, src.GuildLog); written.Add(SaveFolder.GuildLogName); }
         }
         return new ImportResult(backup, written, skipped);
     }

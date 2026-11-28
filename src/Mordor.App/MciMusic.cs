@@ -101,7 +101,7 @@ internal static class MusicPlayers
         if (SavesDir is not string dir) return false;
         try
         {
-            return Mordor.Core.Ini.Read(Mordor.Core.PortSettings.PathFor(dir))
+            return Mordor.Core.Ini.Read(new Mordor.Core.SaveFolder(dir).SettingsFile)
                 .Text("Loading Information", SettingKey).Trim().Equals(SoundfontValue, StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }

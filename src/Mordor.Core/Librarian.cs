@@ -430,7 +430,7 @@ public static class Librarian
             if (there.Id == 0) there.Id = newer.Id;
         }
 
-        public static string PathFor(string savesDir) => Path.Combine(savesDir, "library.json");
+        public static string PathFor(string savesDir) => new SaveFolder(savesDir).LibraryFile;
 
         /// <summary>
         /// Where a problem with the file is told: the app points it at its crash log. A file that

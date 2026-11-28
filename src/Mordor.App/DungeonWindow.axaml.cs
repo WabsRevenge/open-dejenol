@@ -437,6 +437,7 @@ public partial class DungeonWindow : Window
     }
 
     private string SavesDir => Saves.DirFor(_gameDir);
+    private SaveFolder Folder => new(SavesDir);
 
     /// <summary>Set by the stairs out of level 1, which leave without writing the room back (MAINMOD2.BAS:3955-3959).</summary>
     private bool _noRoomWriteOnClose;
@@ -2034,7 +2035,7 @@ public partial class DungeonWindow : Window
         if (!_party.Remove(leaving)) return;
         // they stay where they are, as a character left behind in the dungeon does
         leaving.DungeonLevel = _level; leaving.X = _nav.X; leaving.Y = _nav.Y;
-        leaving.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(leaving.Name) + ".json"));
+        leaving.Save(Folder.CharacterFile(leaving.Name));
         SaveJournal.Unloaded(leaving, "Leave", saved: true);
         // sub1776's "frmParty!lblCall = "UPDATE"" (MULTIMOD.BAS:755, 701-702): anyone at nought leaves too
         // (FRMGROUP.BAS:321-346), before mdrmulSwitch and sub1536 (756-757)
@@ -2319,7 +2320,7 @@ public partial class DungeonWindow : Window
                 // "l01B0.M59BB = Chars(m00A6).M59BB" (MAINMOD2.BAS:1323), m00A6 = 0: slot 0, the leader,
                 // whoever cast it - X and Y come from the same slot (1321-1322)
                 them.Area = _party.Members[0].Area ?? _nav.Floor.AreaIdAt(_nav.X, _nav.Y);
-                them.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(them.Name) + ".json"));
+                them.Save(Folder.CharacterFile(them.Name));
                 return $"Fetch of \"{them.Name}\" was successful!";
             }
 
@@ -2409,7 +2410,7 @@ public partial class DungeonWindow : Window
             // spot. The chance is off the body's own file - natural CON.
             int chance = Rules.SpellRaiseChance(body.Stats[(int)Stat.Con], effect, body.CauseOfDeath);
             PendingRaise.Initiate(body, _ch, chance, effect);
-            body.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(body.Name) + ".json"));
+            body.Save(Folder.CharacterFile(body.Name));
             RefreshParty();
             // the closing line names the body from the morgue list, whatever the party's size
             // (MAINMOD2.BAS:1374-1375)
@@ -2750,7 +2751,7 @@ public partial class DungeonWindow : Window
         // (MULTIMOD.BAS:454-458), before the dead are turned away - and a refusal from here on
         // unloads them with those flags saved (mdrcharUnload, MAINMOD.BAS:419-423)
         Party.ShareLostFlags(_party.Members[0], who);
-        string whoFile = System.IO.Path.Combine(SavesDir, Character.SafeFileName(who.Name) + ".json");
+        string whoFile = Folder.CharacterFile(who.Name);
         if (who.IsDead)
         {
             // MAINMOD2.BAS:3478-3499, in this order: monsters here, the body in your arms, and then
@@ -2801,7 +2802,7 @@ public partial class DungeonWindow : Window
     private async System.Threading.Tasks.Task<bool> OfferPendingRaise(Character who, bool alone)
     {
         PendingRaise.Prepare(who);
-        string file = System.IO.Path.Combine(SavesDir, Character.SafeFileName(who.Name) + ".json");
+        string file = Folder.CharacterFile(who.Name);
         Audio.Beep();                                       // fn16B5's Beep (MAINMOD2.BAS:336)
         if (!await Confirm(PendingRaise.Offer(who, alone), PendingRaise.OfferTitle)) { who.Save(file); return false; }
         var outcome = PendingRaise.Accept(_rng, who, RaceData.ByName(who.Race), Lookup, alone, out string by);
@@ -3420,7 +3421,7 @@ public partial class DungeonWindow : Window
                 _party.Remove(m);
                 if (wasShown) _party.Select(0);           // sub0908 hands the screen to the leader (MULTIMOD.BAS:78-84)
                 _shownSlot = _party.SelectedIndex;   // M5E4F: sub1536 gv1A84 closes sub0908 (MULTIMOD.BAS:95)
-                m.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(m.Name) + ".json"));
+                m.Save(Folder.CharacterFile(m.Name));
                 SaveJournal.Unloaded(m, "separated from the party (a teleporter)", saved: true);
             }
             // "If l0012 = True Then ... frmParty!lblCall = "UPDATE": sub1776" (MULTIMOD.BAS:88-95): once
@@ -3756,7 +3757,7 @@ public partial class DungeonWindow : Window
     private void Sub0930(Character who)
     {
         who.Sub0930Head(Lookup);   // 3026-3033: companions, carry, sub048C
-        who.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(who.Name) + ".json"));
+        who.Save(Folder.CharacterFile(who.Name));
         if (_party.Size > 1) { PruneTheDead(); return; }
         if (!who.IsDead) SetDead(who);
         SaveChar();
@@ -3776,7 +3777,7 @@ public partial class DungeonWindow : Window
     {
         try
         {
-            string file = System.IO.Path.Combine(SavesDir, Character.SafeFileName(who.Name) + ".json");
+            string file = Folder.CharacterFile(who.Name);
             // UBound(Chars) is 0 here - sub0930 left already for anybody in company - so the
             // offer is the wording for a character run alone
             if (!await OfferPendingRaise(who, alone: true))
@@ -3940,7 +3941,7 @@ public partial class DungeonWindow : Window
         var said = _party.RemoveTheDead(c =>
         {
             using (SaveJournal.Because("death"))
-                c.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(c.Name) + ".json"));
+                c.Save(Folder.CharacterFile(c.Name));
             SaveJournal.Unloaded(c, "death: out of the party", saved: true);
         }, SetDead);
         // "If l0118 = gv1A82 Then l011A = True" (FRMGROUP.BAS:336-338) ... "If l011A = True Then sub1536 Me" (360-361):
@@ -4094,7 +4095,7 @@ public partial class DungeonWindow : Window
             _party.Remove(m);
             if (wasShown) _party.Select(0);   // sub0908 hands the screen to the leader (MULTIMOD.BAS:78-84)
             _shownSlot = _party.SelectedIndex;   // M5E4F: sub1536 gv1A84 closes sub0908 (MULTIMOD.BAS:95)
-            m.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(m.Name) + ".json"));
+            m.Save(Folder.CharacterFile(m.Name));
             SaveJournal.Unloaded(m, "separated from the party (a chute)", saved: true);
         }
         // sub0908's UPDATE once anyone has gone (MULTIMOD.BAS:88-95): anyone at nought left with the
@@ -4273,7 +4274,7 @@ public partial class DungeonWindow : Window
     {
         foreach (var m in _party.Members.Where(m => m.CarryingCharacter != "" && (only == null || m == only)))
         {
-            string path = System.IO.Path.Combine(SavesDir, Character.SafeFileName(m.CarryingCharacter) + ".json");
+            string path = Folder.CharacterFile(m.CarryingCharacter);
             if (!System.IO.File.Exists(path)) { m.CarryingCharacter = ""; continue; }
             try
             {
@@ -6297,7 +6298,7 @@ public partial class DungeonWindow : Window
             _party.Remove(opener);                    // the leader's swap and unload end the same way
             if (wasShown) _party.Select(0);           // sub0908 hands the screen to the leader (MULTIMOD.BAS:78-84)
             _shownSlot = _party.SelectedIndex;   // M5E4F: sub1536 gv1A84 closes sub0908 (MULTIMOD.BAS:95)
-            opener.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(opener.Name) + ".json"));
+            opener.Save(Folder.CharacterFile(opener.Name));
             SaveJournal.Unloaded(opener, "separated from the party (a chest teleport)", saved: true);
             // sub0908 (MONSMOD.BAS:3590) ends, with the opener gone, in frmParty's UPDATE (MULTIMOD.BAS:88-95):
             // anyone the trap left at nought with the leader goes too (FRMGROUP.BAS:321-346)
