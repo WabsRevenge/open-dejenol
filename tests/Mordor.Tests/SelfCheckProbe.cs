@@ -5236,6 +5236,7 @@ public static partial class SelfCheckProbe
         Section(() => SafeSaveChecks(dir));
         Section(() => DungeonFilesChecks(dir));
         Section(() => SaveJournalChecks(dir));
+        Section(() => SaveCodecsChecks());
         Section(() => SaveFolderChecks(dir));
         Section(() => FixtureChecks(dir));
 
