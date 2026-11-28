@@ -25,6 +25,7 @@ public partial class TitleWindow : Window
     /// <summary>The player's Mordor folder, set at start from <see cref="GameFolder"/> before this window is made.</summary>
     public static string GameDir { get; set; } = "";
     private string SavesDir => Saves.DirFor(GameDir);
+    private SaveFolder Folder => new(SavesDir);
     internal bool OfferLegacyImport { get; set; }
 
     /// <summary>Sub Main runs once a run, and with it the limited build's "Public Version" box.</summary>
@@ -285,7 +286,7 @@ public partial class TitleWindow : Window
     private List<(string file, Character ch)> SavedCharacters() =>
         Roster.Saved(SavesDir).Select(p => (p.File, p.Ch)).ToList();
 
-    private string FileFor(Character c) => System.IO.Path.Combine(SavesDir, Character.SafeFileName(c.Name) + ".json");
+    private string FileFor(Character c) => Folder.CharacterFile(c.Name);
 
     /// <summary>
     /// <c>fn04ED</c>, the save: True, or False from its error handler. The menu's own callers

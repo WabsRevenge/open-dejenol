@@ -179,6 +179,8 @@ public sealed class CloudSync
     private readonly Func<string, bool> _isDataless;
 
     public string SavesDir { get; }
+    /// <summary>The saves folder's paths (<see cref="Mordor.Core.SaveFolder"/>): the world files this syncs are found and written through it.</summary>
+    private Mordor.Core.SaveFolder World => new(SavesDir);
     public string CloudDir { get; }
     public string Device { get; }
     public string SnapshotsDir => Path.Combine(CloudDir, SnapshotsFolder);
@@ -196,10 +198,7 @@ public sealed class CloudSync
     /// looked at.
     /// </summary>
     public static bool IsSynced(string name) =>
-        !string.IsNullOrEmpty(name)
-        && !name.StartsWith('.')
-        && ((name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && !Is(name, StateFileName))
-            || Is(name, Mordor.Core.GuildLog.FileName));
+        Mordor.Core.SaveFolder.CarriesWorld(name) && !Is(name, StateFileName);
 
     private static bool Is(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
@@ -208,7 +207,7 @@ public sealed class CloudSync
     {
         var files = new List<LocalFile>();
         if (Directory.Exists(SavesDir))
-            foreach (string p in Directory.GetFiles(SavesDir).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            foreach (string p in World.TopFiles().OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
             {
                 string name = Path.GetFileName(p);
                 if (!IsSynced(name)) continue;
@@ -650,12 +649,12 @@ public sealed class CloudSync
         foreach (var (name, data) in snap.Files)
         {
             // a fresh name each time, created new: never written through whatever might already be there
-            string dest = Path.Combine(SavesDir, name), temp = dest + "." + Guid.NewGuid().ToString("N")[..8] + ".icloud-restore.tmp";
+            string dest = World.Named(name), temp = dest + "." + Guid.NewGuid().ToString("N")[..8] + ".icloud-restore.tmp";
             BeforeRestoreWrite?.Invoke(name);
             using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write)) { fs.Write(data); fs.Flush(flushToDisk: true); }
             File.Move(temp, dest, overwrite: true);
         }
-        foreach (string p in Directory.GetFiles(SavesDir))
+        foreach (string p in World.TopFiles())
         {
             string name = Path.GetFileName(p);
             if (!IsSynced(name) || snap.Files.ContainsKey(name)) continue;
@@ -680,7 +679,7 @@ public sealed class CloudSync
         for (int n = 2; Directory.Exists(dir) || File.Exists(dir); n++) dir = Path.Combine(parent, stem + "-" + n.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(dir);
         if (Directory.Exists(SavesDir))
-            foreach (string p in Directory.GetFiles(SavesDir))
+            foreach (string p in World.TopFiles())
             {
                 string dest = Path.Combine(dir, Path.GetFileName(p));
                 byte[] data = File.ReadAllBytes(p);
@@ -739,9 +738,9 @@ public sealed class CloudSync
             string name = Path.GetFileName(p);
             kept.Add(name);
             if (!IsSynced(name)) continue;
-            try { File.Copy(p, Path.Combine(SavesDir, name), overwrite: true); } catch { ok = false; }
+            try { File.Copy(p, World.Named(name), overwrite: true); } catch { ok = false; }
         }
-        foreach (string p in Directory.GetFiles(SavesDir))
+        foreach (string p in World.TopFiles())
         {
             string name = Path.GetFileName(p);
             if (!IsSynced(name) || kept.Contains(name)) continue;

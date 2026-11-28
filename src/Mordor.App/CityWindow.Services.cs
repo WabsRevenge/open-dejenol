@@ -238,7 +238,7 @@ public partial class CityWindow
             c =>
             {
                 using (SaveJournal.Because("death"))
-                    c.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(c.Name) + ".json"));
+                    c.Save(Folder.CharacterFile(c.Name));
                 SaveJournal.Unloaded(c, "death: out of the party", saved: true);
             },
             c =>

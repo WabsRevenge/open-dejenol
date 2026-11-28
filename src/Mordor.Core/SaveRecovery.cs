@@ -21,21 +21,14 @@ namespace Mordor.Core;
 /// </summary>
 public static class SaveRecovery
 {
-    public const string GoodDir = "last-good";
-    public const string DamagedDir = "damaged";
+    public const string GoodDir = SaveFolder.LastGoodName;
+    public const string DamagedDir = SaveFolder.DamagedName;
 
     /// <summary>How stale the last good copy may grow while a character is played and saved.</summary>
     public static readonly TimeSpan KeepEvery = TimeSpan.FromMinutes(5);
 
     /// <summary>crash.log, set by the program.</summary>
     public static Action<string>? Log { get; set; }
-
-    /// <summary>The saves folder's files that are not characters, and are not read as one.</summary>
-    private static readonly HashSet<string> WorldFiles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "roster.json", "automap.json", "dungeon.json", "store.json", "library.json", "records.json", SaveFormat.FileName,
-        "confinement.json", "guildmasters.json",
-    };
 
     private static readonly object Gate = new();
     private static readonly List<string> Notices = new();
@@ -46,8 +39,8 @@ public static class SaveRecovery
     /// <summary>The mods' own files in the saves folder (<see cref="ModDataFiles"/>), by name.</summary>
     private static readonly HashSet<string> ModFiles = new(StringComparer.OrdinalIgnoreCase);
 
-    public static string GoodPathFor(string path) =>
-        Path.Combine(Path.GetDirectoryName(path) ?? "", GoodDir, Path.GetFileName(path));
+    /// <summary>A character file's last good copy (<see cref="SaveFolder.LastGoodCopyOf"/>).</summary>
+    public static string GoodPathFor(string path) => SaveFolder.LastGoodCopyOf(path);
 
     /// <summary>
     /// Files in the saves folder that a mod keeps for itself - the DPS Meter's dpsmeter.json, the
@@ -73,10 +66,10 @@ public static class SaveRecovery
     public static bool MayBeCharacter(string path)
     {
         string name = Path.GetFileName(path);
-        return name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-            && !name.StartsWith("party-", StringComparison.OrdinalIgnoreCase)
-            && !WorldFiles.Contains(name)
-            && !DungeonState.IsLevelFile(name)   // dungeon-01.json and the rest: the levels, not characters
+        return name.EndsWith(SaveFolder.CharacterExtension, StringComparison.OrdinalIgnoreCase)
+            && !name.StartsWith(SaveFolder.PartyPrefix, StringComparison.OrdinalIgnoreCase)
+            && !SaveFolder.IsWorldFileName(name)
+            && !SaveFolder.IsDungeonLevelFile(name)   // dungeon-01.json and the rest: the levels, not characters
             && !IsModFile(name);
     }
 
@@ -134,8 +127,7 @@ public static class SaveRecovery
                 var copy = Character.Load(good);
                 if (!string.IsNullOrWhiteSpace(copy.Name))
                 {
-                    string damaged = Path.Combine(Path.GetDirectoryName(path) ?? "", DamagedDir,
-                        $"{Path.GetFileNameWithoutExtension(file)}-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+                    string damaged = SaveFolder.DamagedCopyOf(path, DateTime.Now);
                     Directory.CreateDirectory(Path.GetDirectoryName(damaged)!);
                     SafeFile.Copy(path, damaged);
                     DateTime when = File.GetLastWriteTime(good);

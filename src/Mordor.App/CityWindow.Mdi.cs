@@ -846,7 +846,7 @@ public partial class CityWindow
         {
             var p = new FramePlacement(_frameAt.X, _frameAt.Y, Math.Round(_frameSize.Width), Math.Round(_frameSize.Height), _frameMaximised);
             if (!PortSettings.Write(SavesDir, "Frame", p.ToString()))
-                CrashLog.Note("could not write Frame to " + PortSettings.PathFor(SavesDir));
+                CrashLog.Note("could not write Frame to " + new SaveFolder(SavesDir).SettingsFile);
         }
         catch (Exception ex) { CrashLog.Note("could not write Frame to settings.ini: " + ex.Message); }
     }

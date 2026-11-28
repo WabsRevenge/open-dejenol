@@ -60,7 +60,7 @@ internal sealed class ModContext : IModContext
         Directory = mod.Directory;
         Settings = new ModSettings(mod.Id, store, mod.Manifest.Settings, mod.Manifest.Choices);
         Log = new ModLog(mod.Id, sink, errors);
-        DataDirectory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(store.Path)) ?? ".";
+        DataDirectory = Mordor.Core.SaveFolder.OfSettingsFile(store.Path).ModDataDirectory(mod.Id);
     }
 
     public ModGame Game { get; }

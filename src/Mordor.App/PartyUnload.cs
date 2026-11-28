@@ -48,7 +48,7 @@ public static class PartyUnload
             bool wrote = true;
             if (party.Leader.Options.PreloadCharacter) wrote = PortSettings.Write(savesDir, "Character", leader);
             else if (PortSettings.Load(savesDir).Character == leader) wrote = PortSettings.Write(savesDir, "Character", "");
-            if (!wrote) CrashLog.Note("could not write Character to " + PortSettings.PathFor(savesDir));
+            if (!wrote) CrashLog.Note("could not write Character to " + new SaveFolder(savesDir).SettingsFile);
         }
         catch (Exception ex) { CrashLog.Note("could not write Character to settings.ini: " + ex.Message); }
         // the save journal: everyone but the leader, whom the main menu keeps loaded, leaves play here

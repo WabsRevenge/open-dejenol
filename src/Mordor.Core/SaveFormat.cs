@@ -22,9 +22,9 @@ public static class SaveFormat
     /// <summary>The save layout this game writes. Raise it with any change to a saved type's fields.</summary>
     public const int Current = 1;
 
-    public const string FileName = "saves-format.json";
+    public const string FileName = SaveFolder.FormatName;
 
-    public static string PathFor(string savesDir) => Path.Combine(savesDir, FileName);
+    public static string PathFor(string savesDir) => new SaveFolder(savesDir).FormatFile;
 
     private sealed class Marker
     {

@@ -228,8 +228,6 @@ public sealed class HallRecords
 
     // ---- storage ----
 
-    private static string PathFor(string savesDir) => Path.Combine(savesDir, "records.json");
-
     /// <summary>
     /// The twelve records a new game ships with, <c>sub0595</c> (MAINMOD.BAS:662-711, under the
     /// loading caption "Creating Hall File..."). They are not blank: the Hall opens with named
@@ -266,7 +264,7 @@ public sealed class HallRecords
     {
         try
         {
-            string p = PathFor(savesDir);
+            string p = new SaveFolder(savesDir).RecordsFile;
             if (File.Exists(p)) return JsonSerializer.Deserialize<HallRecords>(File.ReadAllText(p)) ?? new HallRecords();
         }
         catch { }
@@ -279,7 +277,7 @@ public sealed class HallRecords
         try
         {
             Directory.CreateDirectory(savesDir);
-            SafeFile.WriteAllText(PathFor(savesDir), JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(new SaveFolder(savesDir).RecordsFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
     }

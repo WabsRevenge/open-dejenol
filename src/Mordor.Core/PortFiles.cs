@@ -22,17 +22,10 @@ namespace Mordor.Core;
 /// </summary>
 public static class PortFiles
 {
-    public const string CrashLogName = "crash.log";
+    public const string CrashLogName = SaveFolder.CrashLogName;
 
     /// <summary><c>%APPDATA%\OpenDejenol</c>: the per-user folder, holding the launch settings and the per-user saves.</summary>
     public static string PerUserRoot => Path.GetDirectoryName(Saves.PerUserDir) ?? Saves.PerUserDir;
-
-    /// <summary>The folder that holds this saves folder, or null when it cannot be told.</summary>
-    public static string? BesideSaves(string savesDir)
-    {
-        try { return Path.GetDirectoryName(Path.GetFullPath(savesDir)); }
-        catch { return null; }
-    }
 
     /// <summary>
     /// The crash log's places, best first. <paramref name="savesDir"/> is null before the game
@@ -41,7 +34,7 @@ public static class PortFiles
     public static List<string> CrashLogPlaces(string? savesDir, string perUserRoot)
     {
         var l = new List<string>();
-        if (savesDir != null && BesideSaves(savesDir) is { Length: > 0 } b) l.Add(Path.Combine(b, CrashLogName));
+        if (savesDir != null && new SaveFolder(savesDir).Beside(CrashLogName) is string beside) l.Add(beside);
         l.Add(Path.Combine(perUserRoot, CrashLogName));
         l.Add(Path.Combine(Path.GetTempPath(), "mordor-crash.log"));
         return Distinct(l);
@@ -55,7 +48,7 @@ public static class PortFiles
     public static List<string> CharStatPlaces(string gameDir, string savesDir, string perUserSaves, string perUserRoot)
     {
         var l = new List<string>();
-        if (!SamePath(savesDir, perUserSaves) && BesideSaves(savesDir) is { Length: > 0 } b) l.Add(Path.Combine(b, CharStatFile.FileName));
+        if (!SamePath(savesDir, perUserSaves) && new SaveFolder(savesDir).Beside(CharStatFile.FileName) is string beside) l.Add(beside);
         if (!string.IsNullOrWhiteSpace(gameDir)) l.Add(Path.Combine(gameDir, CharStatFile.FileName));
         l.Add(Path.Combine(perUserRoot, CharStatFile.FileName));
         return Distinct(l);

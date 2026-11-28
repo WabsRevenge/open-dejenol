@@ -185,15 +185,13 @@ public sealed class StoreStock
     public bool ShelvesSale(Item it, ItemAlignment a) =>
         it.Cursed == 0 && ShelvedBySelling(it, a) && Count(it.Id, a) < ShelfCap;
 
-    public static string PathFor(string savesDir) => Path.Combine(savesDir, "store.json");
-
     /// <summary>
     /// Load the shelf, or build the one a new game starts with. The original ships a stocked
     /// MDATA7.MDR rather than an empty one, so a fresh store is never bare.
     /// </summary>
     public static StoreStock Load(string savesDir, IEnumerable<Item>? items)
     {
-        string p = PathFor(savesDir);
+        string p = new SaveFolder(savesDir).StoreFile;
         if (!File.Exists(p) && items != null)
         {
             var fresh = CreateInitial(items);
@@ -207,7 +205,7 @@ public sealed class StoreStock
     {
         try
         {
-            string p = PathFor(savesDir);
+            string p = new SaveFolder(savesDir).StoreFile;
             if (File.Exists(p)) return JsonSerializer.Deserialize<StoreStock>(File.ReadAllText(p)) ?? new StoreStock();
         }
         catch { }
@@ -219,7 +217,7 @@ public sealed class StoreStock
         try
         {
             Directory.CreateDirectory(savesDir);
-            SafeFile.WriteAllText(PathFor(savesDir), JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(new SaveFolder(savesDir).StoreFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
     }

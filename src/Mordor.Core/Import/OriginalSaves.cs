@@ -203,9 +203,9 @@ public sealed class OriginalSaves
         }
         if (taken < CharacterCount)
             Note(NoteKind.Warning, file, $"the count says {CharacterCount} characters and the file holds {taken}");
-        var dup = Characters.GroupBy(c => Character.SafeFileName(c.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1);
+        var dup = Characters.GroupBy(c => SaveFolder.CharacterFileName(c.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1);
         foreach (var g in dup)
-            Note(NoteKind.Warning, file, $"{g.Count()} characters would share the file name \"{g.Key}.json\"; only the first is imported");
+            Note(NoteKind.Warning, file, $"{g.Count()} characters would share the file name \"{g.Key}\"; only the first is imported");
         return f.RecordCount;
     }
 

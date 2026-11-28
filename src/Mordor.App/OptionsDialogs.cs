@@ -29,7 +29,7 @@ public static class DirectoryDialog
     public static async System.Threading.Tasks.Task<string?> Ask(Window owner, string tag, string savesDir)
     {
         string root = Path.GetFullPath(savesDir);
-        string start = Path.Combine(root, "BACKUP");
+        string start = new SaveFolder(root).BackupDir;
         // the installer made BASE\BACKUP; the port makes saves\BACKUP when it is first wanted
         try { Directory.CreateDirectory(start); } catch { start = root; }
         string current = start;

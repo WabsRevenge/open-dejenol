@@ -173,13 +173,11 @@ public sealed class Guildmasters
 
     // ---- storage ----
 
-    private static string PathFor(string savesDir) => Path.Combine(savesDir, "guildmasters.json");
-
     public static Guildmasters Load(string savesDir)
     {
         try
         {
-            string p = PathFor(savesDir);
+            string p = new SaveFolder(savesDir).GuildmastersFile;
             if (File.Exists(p)) return JsonSerializer.Deserialize<Guildmasters>(File.ReadAllText(p)) ?? new Guildmasters();
         }
         catch { }
@@ -191,7 +189,7 @@ public sealed class Guildmasters
         try
         {
             Directory.CreateDirectory(savesDir);
-            SafeFile.WriteAllText(PathFor(savesDir), JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(new SaveFolder(savesDir).GuildmastersFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
     }

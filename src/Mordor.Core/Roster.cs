@@ -16,14 +16,12 @@ namespace Mordor.Core;
 /// </summary>
 public static class Roster
 {
-    private static string PathFor(string savesDir) => Path.Combine(savesDir, "roster.json");
-
     /// <summary>The records as stored, "" for a blank one. Missing or unreadable is empty.</summary>
     public static List<string> Records(string savesDir)
     {
         try
         {
-            string p = PathFor(savesDir);
+            string p = new SaveFolder(savesDir).RosterFile;
             if (File.Exists(p)) return JsonSerializer.Deserialize<List<string>>(File.ReadAllText(p)) ?? new();
         }
         catch { }
@@ -35,7 +33,7 @@ public static class Roster
         try
         {
             Directory.CreateDirectory(savesDir);
-            SafeFile.WriteAllText(PathFor(savesDir), JsonSerializer.Serialize(records, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(new SaveFolder(savesDir).RosterFile, JsonSerializer.Serialize(records, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
     }
@@ -91,10 +89,10 @@ public static class Roster
         if (!Directory.Exists(savesDir)) return found;
         // a folder a newer game wrote is read, never rearranged (SaveFormat)
         bool mine = !SaveFormat.TooNew(savesDir, out _);
-        foreach (string listed in Directory.GetFiles(savesDir, "*.json").OrderBy(f => f))
+        foreach (string listed in new SaveFolder(savesDir).CharacterCandidates().OrderBy(f => f))
         {
             string f = listed;
-            if (Path.GetFileName(f).StartsWith("party-"))
+            if (Path.GetFileName(f).StartsWith(SaveFolder.PartyPrefix))
             {
                 if (mine) PartyFileNamed(f);
                 continue;
@@ -103,7 +101,7 @@ public static class Roster
             try
             {
                 c = Character.Load(f);
-                if (mine && !string.IsNullOrWhiteSpace(c.Name)) f = FileNamed(f, Character.SafeFileName(c.Name) + ".json");
+                if (mine && !string.IsNullOrWhiteSpace(c.Name)) f = FileNamed(f, SaveFolder.CharacterFileName(c.Name));
             }
             catch (Exception ex) when (SafeFile.IsBusy(ex))
             {
@@ -138,10 +136,10 @@ public static class Roster
     private static string FileNamed(string path, string want)
     {
         string have = Path.GetFileName(path);
-        if (want == ".json" || want == "party-.json" || have == want) return path;
+        if (want == SaveFolder.CharacterFileName("") || want == SaveFolder.PartyFileName("") || have == want) return path;
         if (OperatingSystem.IsWindows() && string.Equals(have, want, StringComparison.OrdinalIgnoreCase)) return path;
         string dir = Path.GetDirectoryName(path) ?? "";
-        string target = Path.Combine(dir, want);
+        string target = new SaveFolder(dir).Named(want);
         bool caseOnly = string.Equals(have, want, StringComparison.OrdinalIgnoreCase);
         try
         {
@@ -152,8 +150,8 @@ public static class Roster
             }
             File.Move(path, target);
             SaveJournal.Renamed(path, target);
-            string good = SaveRecovery.GoodPathFor(path);
-            if (File.Exists(good)) File.Move(good, SaveRecovery.GoodPathFor(target), overwrite: true);
+            string good = SaveFolder.LastGoodCopyOf(path);
+            if (File.Exists(good)) File.Move(good, SaveFolder.LastGoodCopyOf(target), overwrite: true);
             SaveRecovery.Log?.Invoke($"{have} renamed {want}, the name it is saved under on every system");
             return target;
         }
@@ -171,7 +169,7 @@ public static class Roster
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
             if (doc.RootElement.TryGetProperty("Leader", out var leader) && leader.GetString() is { Length: > 0 } name)
-                FileNamed(path, "party-" + Character.SafeFileName(name) + ".json");
+                FileNamed(path, SaveFolder.PartyFileName(name));
         }
         catch { }
     }

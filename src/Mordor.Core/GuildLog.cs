@@ -17,14 +17,14 @@ public static class GuildLog
     /// <summary>mc0020: what a clean leaves behind, counted across the whole log, not per guild.</summary>
     public const int KeepOnClean = 50;
 
-    public const string FileName = "MDATA9.MDR";
-    public const string BackupName = "MDATA9B.MDR";
-    public const string TextName = "GUILDLOG.TXT";
+    public const string FileName = SaveFolder.GuildLogName;
+    public const string BackupName = SaveFolder.GuildLogBackupName;
+    public const string TextName = SaveFolder.GuildLogTextName;
 
     /// <summary>One line of the log: which guild it belongs to, when, and what happened.</summary>
     public sealed record Entry(int Guild, long Day, string Text);
 
-    public static string PathFor(string savesDir) => Path.Combine(savesDir, FileName);
+    public static string PathFor(string savesDir) => new SaveFolder(savesDir).GuildLogFile;
 
     /// <summary>
     /// VB's <c>CLng(Date)</c>: whole days since 30 December 1899. The log stores this and the
@@ -143,7 +143,7 @@ public static class GuildLog
         var discarded = entries.Take(cut).ToList();
         var kept = entries.Skip(cut).ToList();
 
-        try { SafeFile.Copy(PathFor(savesDir), Path.Combine(savesDir, BackupName)); } catch { }
+        try { SafeFile.Copy(PathFor(savesDir), new SaveFolder(savesDir).GuildLogBackupFile); } catch { }
 
         if (writeText)
         {
@@ -160,7 +160,7 @@ public static class GuildLog
                     sb.AppendLine(" DATE: " + FromDaySerial(e.Day).ToString("d"));
                     sb.AppendLine("  LOG: " + e.Text);
                 }
-                File.AppendAllText(Path.Combine(savesDir, TextName), sb.ToString());
+                File.AppendAllText(new SaveFolder(savesDir).GuildLogTextFile, sb.ToString());
             }
             catch { }
         }

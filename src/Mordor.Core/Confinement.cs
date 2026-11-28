@@ -37,7 +37,6 @@ public sealed class Confinement
     /// <summary>The <see cref="KeyedBy"/> of a file keyed as the original's pens are.</summary>
     public const string ByRef = "Ref";
 
-    private static string PathFor(string savesDir) => Path.Combine(savesDir, "confinement.json");
     private static string Key(int tableIndex, ItemAlignment align) => $"{tableIndex}:{(int)align}";
 
     /// <summary>
@@ -75,7 +74,7 @@ public sealed class Confinement
     /// </summary>
     public static Confinement Load(string savesDir, IReadOnlyList<Monster> monsters)
     {
-        string p = PathFor(savesDir);
+        string p = new SaveFolder(savesDir).ConfinementFile;
         if (!File.Exists(p))
         {
             var fresh = Fresh(monsters);
@@ -165,7 +164,7 @@ public sealed class Confinement
     {
         try
         {
-            string p = PathFor(savesDir);
+            string p = new SaveFolder(savesDir).ConfinementFile;
             if (File.Exists(p) && JsonSerializer.Deserialize<Confinement>(File.ReadAllText(p)) is Confinement read)
             {
                 read._idKeyed = read.KeyedBy != ByRef;
@@ -183,7 +182,7 @@ public sealed class Confinement
             if (_idKeyed) return;   // Id keys never go back out labelled as table indices
             Directory.CreateDirectory(savesDir);
             KeyedBy = ByRef;   // every pen this port makes is keyed by table index
-            SafeFile.WriteAllText(PathFor(savesDir), JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(new SaveFolder(savesDir).ConfinementFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
     }

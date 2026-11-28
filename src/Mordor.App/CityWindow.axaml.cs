@@ -723,6 +723,7 @@ public partial class CityWindow : Window
     }
 
     private string SavesDir => Saves.DirFor(_gameDir);
+    private SaveFolder Folder => new(SavesDir);
 
     /// <summary>Smoke tests only: the auto-press of Make Level has already happened.</summary>
     private bool _autoLevelled;
@@ -946,7 +947,7 @@ public partial class CityWindow : Window
         // (MULTIMOD.BAS:454-458), before the dead are turned away - and a refusal from here on
         // unloads them with those flags saved (mdrcharUnload, MAINMOD.BAS:419-423)
         Party.ShareLostFlags(_party.Members[0], who);
-        string whoFile = System.IO.Path.Combine(SavesDir, Character.SafeFileName(who.Name) + ".json");
+        string whoFile = Folder.CharacterFile(who.Name);
         // MAINMOD2.BAS:3478-3499, once loaded. There are no monsters in town, so the combat
         // refusal cannot fire here; the body in your arms can, and then a raise waiting on them
         // is offered (fn16B5) or they are simply dead.
@@ -2404,7 +2405,7 @@ public partial class CityWindow : Window
             if (back)
             {
                 target.DungeonLevel = 0;
-                target.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(target.Name) + ".json"));
+                target.Save(Folder.CharacterFile(target.Name));
             }
             Save();
             ShowMorgue(null, null!);
@@ -2629,7 +2630,7 @@ public partial class CityWindow : Window
     private async System.Threading.Tasks.Task<bool> OfferPendingRaise(Character who, bool alone)
     {
         PendingRaise.Prepare(who);
-        string file = System.IO.Path.Combine(SavesDir, Character.SafeFileName(who.Name) + ".json");
+        string file = Folder.CharacterFile(who.Name);
         Audio.Beep();                                       // fn16B5's Beep (MAINMOD2.BAS:336)
         if (!await Confirm(PendingRaise.OfferTitle, PendingRaise.Offer(who, alone))) { who.Save(file); return false; }
         var outcome = PendingRaise.Accept(_rng, who, RaceData.ByName(who.Race), Lookup, alone, out string by);
@@ -2710,7 +2711,7 @@ public partial class CityWindow : Window
             if (!CharPay(cost)) { await Tell("SORRY!", Morgue.NotEnoughGold); return; }
             // sub0A7C l002C, morgueRaiseChance(l002C, -1), 23 (FRMMORG.BAS:86)
             PendingRaise.Initiate(body, _ch, Morgue.RaiseChance(body.Stats[(int)Stat.Con], body.CauseOfDeath), Raising.ByMorgue);
-            body.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(body.Name) + ".json"));
+            body.Save(Folder.CharacterFile(body.Name));
             Save();
             RefreshSummary();
             await Tell("DONE!", Morgue.TakenCareOf);

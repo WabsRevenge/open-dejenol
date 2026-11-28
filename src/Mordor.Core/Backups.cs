@@ -35,13 +35,13 @@ public static class Backups
     {
         string name = Path.GetFileName(path);
         return !name.EndsWith(SafeFile.TempSuffix, StringComparison.OrdinalIgnoreCase)   // a save that never finished (SafeFile)
-            && !string.Equals(name, GuildLog.BackupName, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(name, PortSettings.FileName, StringComparison.OrdinalIgnoreCase);
+            && !string.Equals(name, SaveFolder.GuildLogBackupName, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(name, SaveFolder.SettingsName, StringComparison.OrdinalIgnoreCase);
     }
 
     public static List<string> GameFilesIn(string dir)
     {
-        try { return Directory.GetFiles(dir).Where(IsGameFile).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList(); }
+        try { return new SaveFolder(dir).TopFiles().Where(IsGameFile).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList(); }
         catch { return new List<string>(); }
     }
 
@@ -57,8 +57,8 @@ public static class Backups
     private static bool IsCharacterFile(string path, bool readable)
     {
         string name = Path.GetFileName(path);
-        if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) return false;
-        if (name.StartsWith("party-", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!name.EndsWith(SaveFolder.CharacterExtension, StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.StartsWith(SaveFolder.PartyPrefix, StringComparison.OrdinalIgnoreCase)) return false;
         try { return !string.IsNullOrWhiteSpace((readable ? Character.Load(path) : Character.ReadRaw(path)).Name); }
         catch { return false; }
     }
@@ -70,7 +70,7 @@ public static class Backups
     {
         // a backup counts when it holds a character the menu's list would show (Roster.Saved),
         // so this one asks for a readable record
-        try { return Directory.Exists(dir) && Directory.GetFiles(dir, "*.json").Any(f => IsCharacterFile(f, readable: true)); }
+        try { return Directory.Exists(dir) && new SaveFolder(dir).CharacterCandidates().Any(f => IsCharacterFile(f, readable: true)); }
         catch { return false; }
     }
 
@@ -111,7 +111,7 @@ public static class Backups
         {
             // each file whole or not at all (SafeFile): a crash half way through a restore leaves
             // every save either as it was or as the backup has it, never cut short
-            try { SafeFile.Copy(f, Path.Combine(toDir, Path.GetFileName(f))); }
+            try { SafeFile.Copy(f, new SaveFolder(toDir).Named(Path.GetFileName(f))); }
             catch { allCopied = false; /* Resume Next */ }
         }
         if (!allCopied) return;
@@ -139,8 +139,6 @@ public static class Backups
     /// <summary>A party roster, the port's share of MDATA12: <c>party-&lt;leader&gt;.json</c>.</summary>
     public static bool IsPartyFile(string path)
     {
-        string name = Path.GetFileName(path);
-        return name.StartsWith("party-", StringComparison.OrdinalIgnoreCase)
-            && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+        return SaveFolder.IsPartyFileName(Path.GetFileName(path));
     }
 }

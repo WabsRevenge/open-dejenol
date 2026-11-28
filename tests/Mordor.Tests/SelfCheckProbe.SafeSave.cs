@@ -253,7 +253,7 @@ public static partial class SelfCheckProbe
             var allowed = new (string File, string Text, string Why)[]
             {
                 ("SaveImport.cs", "File.Copy(f, Path.Combine(dir, Path.GetFileName(f)), overwrite: false)", "copies into a new before-import folder, never over a save"),
-                ("GuildLog.cs", "File.AppendAllText(Path.Combine(savesDir, TextName)", "GUILDLOG.TXT, a printout appended to"),
+                ("GuildLog.cs", "File.AppendAllText(new SaveFolder(savesDir).GuildLogTextFile", "GUILDLOG.TXT, a printout appended to"),
                 ("PortFiles.cs", "File.AppendAllText(p, text)", "crash.log and CHARSTAT.TXT, appended to"),
                 ("GuildLog.cs", "new BinaryWriter(buffer,", "builds the log in memory for SafeFile.WriteAllBytes"),
                 ("SaveJournal.cs", "new FileStream(path, FileMode.Append,", "saves-journal.log, appended to a line at a time"),
