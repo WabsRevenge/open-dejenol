@@ -27,7 +27,7 @@ public static class SafeFile
     public static void WriteAllText(string path, string text) => WriteAllBytes(path, Utf8.GetBytes(text));
 
     /// <summary>A copy of <paramref name="from"/> at <paramref name="to"/>, written safely.</summary>
-    public static void Copy(string from, string to) => WriteAllBytes(to, File.ReadAllBytes(from));
+    public static void Copy(string from, string to) => WriteAllBytes(to, ReadAllBytes(from));
 
     public static void WriteAllBytes(string path, byte[] bytes)
     {
@@ -60,5 +60,53 @@ public static class SafeFile
             SaveJournal.WriteFailed(path, e);
             throw;
         }
+    }
+
+    // ---------------------------------------------------------------- reading
+
+    /// <summary>How many times a read is tried while the file is held by something else.</summary>
+    public const int ReadTries = 5;
+
+    /// <summary>
+    /// File.ReadAllText's job, but a file held for a moment by something else - a mod writing its own
+    /// file beside the saves and moving it over, a virus scanner, a sync client - is tried again a few
+    /// times (<see cref="ReadTries"/>, about a tenth of a second in all) before the read gives up. What
+    /// it gives up with is the system's own exception: <see cref="IsBusy"/> tells a file in use from one
+    /// that is not there or will not read.
+    /// </summary>
+    public static string ReadAllText(string path) => Retried(() => File.ReadAllText(path));
+
+    /// <summary>File.ReadAllBytes's job, retried as <see cref="ReadAllText"/> is.</summary>
+    public static byte[] ReadAllBytes(string path) => Retried(() => File.ReadAllBytes(path));
+
+    private static T Retried<T>(Func<T> read)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try { return read(); }
+            // denied access is tried again too: Windows says that of a file being replaced
+            catch (Exception e) when ((IsBusy(e) || e is UnauthorizedAccessException) && attempt < ReadTries)
+            {
+                Thread.Sleep(10 * attempt);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a failed open or read was the file being in use by something else - a sharing or lock
+    /// violation - and not damage: not a missing file or folder, not content that will not parse (a
+    /// JsonException or InvalidDataException is no IOException). Such a file is whole as far as anyone
+    /// knows, and is never reported as a damaged save (<see cref="SaveRecovery.Damaged"/>). Away from
+    /// Windows, with no sharing modes, it is a plain IOException (a lock another process holds).
+    /// </summary>
+    public static bool IsBusy(Exception e)
+    {
+        if (e is not IOException io
+            || e is FileNotFoundException or DirectoryNotFoundException or PathTooLongException
+                 or EndOfStreamException or DriveNotFoundException)
+            return false;
+        if (OperatingSystem.IsWindows())
+            return (io.HResult & 0xFFFF) is 32 or 33;   // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+        return e.GetType() == typeof(IOException);
     }
 }

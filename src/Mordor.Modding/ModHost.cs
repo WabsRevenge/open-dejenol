@@ -217,6 +217,8 @@ public sealed class ModHost
                     continue;
                 }
                 _discovered.Add(new DiscoveredMod(dir, m, problem));
+                // its files in the saves folder are never characters, the mod on or off
+                Mordor.Core.SaveRecovery.ModDataFiles(m.DataFiles ?? new());
                 if (problem != null) Problem($"mods: {file}: {problem}");
             }
         }
@@ -985,6 +987,18 @@ public sealed class ModHost
     /// <summary>Press a mod's Bank button. True when the vault changed; false for a mod that is disabled or throws.</summary>
     public bool Run(LoadedMod lm, BankCommand c, BankCommandContext ctx) =>
         lm.Running && Guard(lm, "Bank command " + c.Label, () => c.Run(ctx), false);
+
+    /// <summary>
+    /// Whether a running mod frees a window's size (<see cref="ModUI.FreeResize"/>): any one's true
+    /// does; with none, or every answer false, the window is the original's.
+    /// </summary>
+    public bool FreesSize(GameWindow window)
+    {
+        foreach (var lm in Live.ToList())
+            if (lm.Context.UI.FreeResize is { } ask && Guard(lm, "FreeResize", () => ask(window), false))
+                return true;
+        return false;
+    }
 
     /// <summary>A toolbar button's tooltip: the first mod's that gives one, or none (the original).</summary>
     public string? ToolbarTooltip(ToolbarButton button)

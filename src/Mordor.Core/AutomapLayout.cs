@@ -251,6 +251,21 @@ public static class AutomapLayout
     }
 
     /// <summary>
+    /// Where the enlarged map's box - picMaze with its row numbers at its left, its column numbers
+    /// below, and room for the last of those past its right edge when a large font needs it - goes
+    /// in a picture <paramref name="room"/> wide: across, the map itself in the middle
+    /// (<see cref="Centred(double, double, double, double, double)"/>, the row numbers'
+    /// <paramref name="gutterLeft"/> before it and <paramref name="gutterRight"/> after it); down, at
+    /// the picture's top, right under the level row, as the original's picture always sits there at
+    /// full height (FRMAUTOM.BAS:490-493), and any height the zoom leaves over goes below the column
+    /// numbers. Centred down as well, the width-limited zoom of a tall window had put most of that
+    /// height between the level row and the map (the owner, 2026-11-28: a band of grey some 40
+    /// pixels tall at 731x825).
+    /// </summary>
+    public static (double Left, double Top) Enlarged(double room, double size, double gutterLeft, double gutterRight, double renderScaling) =>
+        (Centred(room, size, gutterLeft, gutterRight, renderScaling), 0);
+
+    /// <summary>
     /// A point on picPicture, in the window's units, as a point on the unscaled map: the map drawn
     /// from <paramref name="left"/>, <paramref name="top"/> at <paramref name="scale"/>. Every pointer
     /// test on the map goes through this, so a click lands on the same square at any size.

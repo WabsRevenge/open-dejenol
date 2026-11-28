@@ -863,7 +863,7 @@ public sealed class Party
         {
             string p = RosterPath(savesDir, leader.Name);
             if (!File.Exists(p)) return party;
-            var r = JsonSerializer.Deserialize<Roster>(File.ReadAllText(p));
+            var r = JsonSerializer.Deserialize<Roster>(SafeFile.ReadAllText(p));
             if (r == null) return party;
             foreach (var name in r.Members)
             {

@@ -96,6 +96,13 @@ public sealed class QolMod : IMod, IModLifecycle
     public const string ToolbarTooltips = "ToolbarTooltips";
 
     /// <summary>
+    /// Free window sizes (1.15.0): Objects &amp; Spells and Party Information, which the game holds to
+    /// their proportions, and the General Store, which it does not let be resized, can be dragged to
+    /// any size (ModUI.FreeResize); their lists take the room.
+    /// </summary>
+    public const string FreeResize = "FreeResize";
+
+    /// <summary>
     /// Keys taken out and not carried anywhere: the Sort toggles (1.8.0: the buttons are always
     /// there), Alt+P pools and deposits everything (1.10.0: ALT-p is the game's own again).
     /// (UnlockedStoreAlignment and ToolbarTooltips were taken out by 1.9.0 to 1.11.0; since 1.12.0
@@ -205,6 +212,11 @@ public sealed class QolMod : IMod, IModLifecycle
         // toggle again since 1.12.0 (always on 1.9.0 to 1.11.0)
         ctx.UI.ToolbarTooltip = b => s.Get(ToolbarTooltips) ? Tooltip(b) : null;
 
+        // Free window sizes (1.15.0): Objects & Spells and Party Information dragged to any height, not
+        // only their width, and the General Store, a fixed window in the game, to any size its own or larger;
+        // their lists take the room. Off, each is as the game has it
+        ctx.UI.FreeResize = w => s.Get(FreeResize) && w is GameWindow.ObjectsAndSpells or GameWindow.Group or GameWindow.GeneralStore;
+
         // d. Sort, on the Items page of Objects & Spells: always there with the mod on
         ctx.UI.AddObjectsCommand(new ObjectsCommand("Sort", PackSort.Run, () => true));
 
@@ -308,11 +320,16 @@ public sealed class QolMod : IMod, IModLifecycle
         return m == null ? l : l == null ? m : m with { Then = l };
     }
 
+    /// <summary>
+    /// The " ?" in the game's identification roles (ThemeKeys.IdBarely, IdPartly, IdMostly, 1.14.2):
+    /// red, orange and yellow, Dark's as they always were (230,90,80 / 235,160,50 / 225,215,100) and
+    /// Light's darker, to be read on the form's grey; a change of theme recolours them in place.
+    /// </summary>
     public static PackRowDecoration? IdMark(IdLevel known) => known switch
     {
-        IdLevel.Barely => new PackRowDecoration(" ?", (230, 90, 80), "Barely identified"),
-        IdLevel.Partial => new PackRowDecoration(" ?", (235, 160, 50), "Partly identified"),
-        IdLevel.Mostly => new PackRowDecoration(" ?", (225, 215, 100), "Mostly identified"),
+        IdLevel.Barely => new PackRowDecoration(" ?", Tooltip: "Barely identified") { Ink = ThemeKeys.IdBarely },
+        IdLevel.Partial => new PackRowDecoration(" ?", Tooltip: "Partly identified") { Ink = ThemeKeys.IdPartly },
+        IdLevel.Mostly => new PackRowDecoration(" ?", Tooltip: "Mostly identified") { Ink = ThemeKeys.IdMostly },
         _ => null,
     };
 

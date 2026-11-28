@@ -112,11 +112,25 @@ public static class Palette
     /// <summary>The figure written over a bar: the experience still needed for the level.</summary>
     public static SolidColorBrush BarInk { get; } = Add(ThemeKeys.BarInk, "#000000", "#F5F5F5");
     /// <summary>The figure written over a bar past the level: what is still needed to the pin, and Pinned.</summary>
-    public static SolidColorBrush BarInkPast { get; } = Add(ThemeKeys.BarInkPast, "#5A005A", "#DC8CD7");
+    public static SolidColorBrush BarInkPast { get; } = Add(ThemeKeys.BarInkPast, "#7800A8", "#DC8CD7");
     /// <summary>A guild quest's mark (the Quality of Life mod's "!" before the Next figure).</summary>
     public static SolidColorBrush QuestMark { get; } = Add(ThemeKeys.QuestMark, "#5C4400", "#F0BE32");
     /// <summary>A guild quest done (the tick in its place).</summary>
     public static SolidColorBrush QuestDone { get; } = Add(ThemeKeys.QuestDone, "#155020", "#5AD264");
+
+    // ---- the notes after a list's line (a mod's PackRowDecoration.Ink: the port's own) ----
+    // Dark's are the Quality of Life mod's colours as Dark always drew them. Light's keep their
+    // meaning - a dim grey, and red, orange, yellow from least known to most - dark enough to read
+    // at 4.5:1 on the form's grey, where the pack is drawn: the bright ones were lost on it (the
+    // orange 1.2:1). On a chosen row the chosen row's ink takes their place (ModSlots).
+    /// <summary>A dim note after a line's text: the slot label, " [Waist]".</summary>
+    public static SolidColorBrush RowNote { get; } = Add(ThemeKeys.RowNote, "#4A4A58", "#8C8C9B");
+    /// <summary>An item barely identified: the red " ?".</summary>
+    public static SolidColorBrush IdBarely { get; } = Add(ThemeKeys.IdBarely, "#A00000", "#E65A50");
+    /// <summary>An item partly identified: the orange " ?".</summary>
+    public static SolidColorBrush IdPartly { get; } = Add(ThemeKeys.IdPartly, "#7C3E00", "#EBA032");
+    /// <summary>An item mostly identified: the yellow " ?".</summary>
+    public static SolidColorBrush IdMostly { get; } = Add(ThemeKeys.IdMostly, "#554F00", "#E1D764");
 
     /// <summary>
     /// An ink drawn on a ground, declared so its contrast is checked in every theme without a
@@ -155,6 +169,13 @@ public static class Palette
         foreach (var (ink, over) in drawn)
             foreach (var (what, stack) in over)
                 pairs.Add(new Pair(ink, stack, what));
+        // the notes after a list's line (a mod's PackRowDecoration): on the Items page's pack, drawn
+        // on the form's ground, and on the Bank's list, on a list's
+        foreach (string note in new[] { ThemeKeys.RowNote, ThemeKeys.IdBarely, ThemeKeys.IdPartly, ThemeKeys.IdMostly })
+        {
+            pairs.Add(new Pair(note, new[] { ThemeKeys.Window }, "the pack on the Items page (the form's ground)"));
+            pairs.Add(new Pair(note, new[] { ThemeKeys.List }, "the Bank's list (a list's ground)"));
+        }
         return pairs.ToArray();
     }
 

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Mordor.Modding;
 
 namespace Mordor.Mod.Cartographer;
 
@@ -17,8 +18,14 @@ namespace Mordor.Mod.Cartographer;
 /// </summary>
 internal static class RouteSettingsWindow
 {
-    private static readonly IBrush Heading = Brush.Parse("#8fb0ff");
-    private static readonly IBrush Faint = Brush.Parse("#9a9aae");
+    // the game's colour roles (ThemeKeys, docs/MODDING.md), so the window follows the theme: its ground had been
+    // Dark's near-black in either theme, and the text it leaves to the theme (the hazards' names, the boxes'
+    // captions) came out black on it in Light (1.2.1). Dark's colours when no game publishes them (the mod's checks)
+    private static IBrush Role(string key, IBrush otherwise) => Application.Current?.FindResource(key) as IBrush ?? otherwise;
+    private static IBrush Ground => Role(ThemeKeys.Window, Brush.Parse("#101018"));
+    private static IBrush Heading => Role(ThemeKeys.Navy, Brush.Parse("#8fb0ff"));
+    private static IBrush Faint => Role(ThemeKeys.Muted, Brush.Parse("#9a9aae"));
+    private static IBrush Frame => Role(ThemeKeys.Shadow, Brush.Parse("#3a3a4e"));
 
     private static Window? _open;
 
@@ -68,7 +75,7 @@ internal static class RouteSettingsWindow
         {
             Title = "Route settings",
             SizeToContent = SizeToContent.WidthAndHeight,
-            Background = Brush.Parse("#101018"),
+            Background = Ground,
             FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace"),
             CanResize = false,
             ShowInTaskbar = false,
@@ -146,7 +153,7 @@ internal static class RouteSettingsWindow
 
         Border Group(string caption, string note, Control body) => new()
         {
-            BorderBrush = Brush.Parse("#3a3a4e"),
+            BorderBrush = Frame,
             BorderThickness = new Thickness(1),
             Padding = new Thickness(10, 8),
             Child = new StackPanel

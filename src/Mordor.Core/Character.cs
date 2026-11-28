@@ -1659,11 +1659,11 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// Never for play - that is <see cref="Load"/>.
     /// </summary>
     public static Character ReadRaw(string path) =>
-        JsonSerializer.Deserialize<Character>(File.ReadAllText(path)) ?? throw new InvalidDataException("Bad save file");
+        JsonSerializer.Deserialize<Character>(SafeFile.ReadAllText(path)) ?? throw new InvalidDataException("Bad save file");
 
     public static Character Load(string path)
     {
-        string json = File.ReadAllText(path);
+        string json = SafeFile.ReadAllText(path);   // a file held for a moment is tried again
         var c = JsonSerializer.Deserialize<Character>(json) ?? throw new InvalidDataException("Bad save file");
         c.CheckNames(path);
         c.ModsWhenLoaded = c.Mods;

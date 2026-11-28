@@ -51,7 +51,7 @@ public static partial class SelfCheckProbe
             var map = new SharedMap();
             var nav = new DungeonNav(fl, x, y, facing);
             moved = nav.MoveForward();
-            if (!moved && nav.WallAhead(nav.Facing)) MapRecord.OnBumpInFog(map, fl, nav.X, nav.Y, nav.Facing);
+            if (!moved && nav.WallAhead(nav.Facing)) MapRecord.OnBumpInFog(map, new Character(), fl, nav.X, nav.Y, nav.Facing);
             return map.SeenFlags(fl.LevelNum, x, y, fl.Width);
         }
         var east = new DungeonNav(fl, 29, 25, Facing.East);
@@ -69,7 +69,7 @@ public static partial class SelfCheckProbe
         var westMap = new SharedMap();
         var west = new DungeonNav(fl, 0, 27, Facing.West);
         bool westWall = west.WallAhead(Facing.West);
-        if (!west.MoveForward() && westWall) MapRecord.OnBumpInFog(westMap, fl, 0, 27, Facing.West);
+        if (!west.MoveForward() && westWall) MapRecord.OnBumpInFog(westMap, new Character(), fl, 0, 27, Facing.West);
         Check("fog on the left edge, walked west: a wall to fn0B1B, but no square to write it on (MAINMOD2.BAS:3880)",
               (westWall, Enumerable.Range(0, fl.Width * fl.Height).All(i => westMap.SeenFlags(fl.LevelNum, i % fl.Width, i / fl.Width, fl.Width) == 0)).ToString(),
               "(True, True)");
@@ -79,6 +79,6 @@ public static partial class SelfCheckProbe
 
         string dun = Norm(PortSource("src/Mordor.App", "DungeonWindow.axaml.cs"));
         Check("the dungeon window's blocked step asks WallAhead, fn0B1B's answer",
-              dun.Contains("                    if (_nav.WallAhead(_nav.Facing))\n                        MapRecord.OnBumpInFog(_map, _nav.Floor, _nav.X, _nav.Y, _nav.Facing);"), true);
+              dun.Contains("                    if (_nav.WallAhead(_nav.Facing))\n                        MapRecord.OnBumpInFog(_map, Leader, _nav.Floor, _nav.X, _nav.Y, _nav.Facing);"), true);
     }
 }

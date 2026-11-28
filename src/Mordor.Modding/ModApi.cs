@@ -882,7 +882,7 @@ public sealed record PackRowInfo(Character Character, Item Item, InventorySlot S
 
 /// <summary>What a mod adds after a pack line's text.</summary>
 /// <param name="Suffix">Text drawn after the name.</param>
-/// <param name="Colour">The suffix's colour (red, green, blue), or null for the row's own.</param>
+/// <param name="Colour">The suffix's colour (red, green, blue), drawn as it is in either theme, or null for the row's own. <see cref="Ink"/> is preferred to it.</param>
 /// <param name="Tooltip">A tooltip over the suffix, or null.</param>
 public sealed record PackRowDecoration(string Suffix, (byte R, byte G, byte B)? Colour = null, string? Tooltip = null)
 {
@@ -891,6 +891,15 @@ public sealed record PackRowDecoration(string Suffix, (byte R, byte G, byte B)? 
     /// or null. Null by default, so a single piece is drawn as before.
     /// </summary>
     public PackRowDecoration? Then { get; init; }
+
+    /// <summary>
+    /// The suffix's colour by role (a <see cref="ThemeKeys"/> name: <see cref="ThemeKeys.RowNote"/>,
+    /// <see cref="ThemeKeys.IdBarely"/>, ...), or null: the theme then colours it, Light and Dark each
+    /// with its own value, and a change of theme recolours it in place. Preferred to
+    /// <see cref="Colour"/>, which is used when this is null or names no role the game has. On a
+    /// chosen row the chosen row's own ink takes the place of either (Light's white on navy). API version 18.
+    /// </summary>
+    public string? Ink { get; init; }
 }
 
 /// <summary>A line of the Messages window, about to be drawn (see <see cref="ModUI.MessageLineColour"/>).</summary>
@@ -913,9 +922,17 @@ public sealed record StoreCellQuery(Character Character, Item Item, Func<short, 
 
 /// <summary>
 /// A cell's text with a tooltip and a colour, for a column slot that takes one (a Store column).
-/// A plain string is drawn as the row's own text.
+/// A plain string is drawn as the row's own text. <c>Colour</c> is drawn as it is in either theme.
 /// </summary>
-public sealed record ModCell(string Text, string? Tooltip = null, (byte R, byte G, byte B)? Colour = null);
+public sealed record ModCell(string Text, string? Tooltip = null, (byte R, byte G, byte B)? Colour = null)
+{
+    /// <summary>
+    /// The text's colour by role (a <see cref="ThemeKeys"/> name), or null: the theme then colours
+    /// it, Light and Dark each with its own value. Preferred to <c>Colour</c>, which is used when
+    /// this is null or names no role the game has. API version 18.
+    /// </summary>
+    public string? Ink { get; init; }
+}
 
 // ------------------------------------------------------------------------------------ UI slots
 
@@ -1134,6 +1151,18 @@ public sealed class ModUI
     /// drawn as it is in either theme. The first mod with a non-null answer decides. API version 15.
     /// </summary>
     public Func<MessageLineInfo, string?>? MessageLineInk { get; set; }
+
+    /// <summary>
+    /// Whether a game window may be dragged to any size: true frees it, false or null leaves it as
+    /// the original has it. Any running mod's true frees it. The host frees the windows whose
+    /// contents it can lay out at any shape - Objects &amp; Spells and Party Information, which the
+    /// original holds to their proportions (FRMCHAR3.BAS:419-429, FRMGROUP.BAS:112-121), and the
+    /// General Store, a Fixed Double form the original does not let be resized at all - and asks
+    /// again whenever a mod setting changes; a window freed is zoomed by the smaller of its two
+    /// ratios and its lists take the rest of the room. Asked of other windows too, and ignored for
+    /// them for now. API version 18.
+    /// </summary>
+    public Func<GameWindow, bool>? FreeResize { get; set; }
 
     private readonly List<BankCommand> _bank = new();
 

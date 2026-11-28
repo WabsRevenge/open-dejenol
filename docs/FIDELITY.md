@@ -147,7 +147,7 @@ lines from `decompiled/` (the renamer adds header comments); a MODULE-style cita
 | Guild log: Clean appears only once the log passes fifty entries a guild, keeps the newest fifty of all of them, and optionally prints the rest to GUILDLOG.TXT | **decompiled source**, FRMGLDL.BAS:44 and sub316B |
 | The eighteen sub0578 call sites, which between them write sixteen distinct lines (his/her and party/alone are the two variant pairs), word for word - counted, and the call-site list and every wording checked against the .BAS files by `selfcheck` | **decompiled source**, CHARCREA, FRMCTYG, MODULE2/3/4/6/11 |
 | "You are Alone" only when the party is one; otherwise "Character N of M" | **decompiled source**, MODULE6.BAS:5636 |
-| Being lost: three separate flags - the floor, the square, the facing - each hiding its own part of the readout, with the automap neither recording nor showing you while any of the first two hold | **decompiled source**, MODULE3.BAS M59F4, set at 118/1729/1816, and FRMAUTOM.BAS:303-333 |
+| Being lost: three separate flags - the floor, the square, the facing - each hiding its own part of the readout, with the automap not showing you while either of the first two holds, and recording nothing while any of the three does | **decompiled source**, MODULE3.BAS M59F4, set at 118/1729/1816, and FRMAUTOM.BAS:303-333 |
 | A chute or a teleport onto a square you have never mapped loses all three | **decompiled source**, MODULE3.BAS:116 and 1815, both guarded by fn0A34 - is this square on the map? |
 | A rotator square gives you an outright random facing, Int(Rnd*4)+1, and takes the square and the facing unless perception beats Rnd*70 + dungeonLevel*2 | **decompiled source**, MODULE3.BAS:1727 |
 | Working it out again: Log(perception)^2 over 15 for the floor, 20 for the facing, 25 for the lot, each against Rnd*100, every step | **decompiled source**, MODULE3.BAS:1541-1562 |
@@ -258,7 +258,7 @@ lines from `decompiled/` (the renamer adds header comments); a MODULE-style cita
 | The game does not tell you what square you are standing on. Perception does, or fails to: `Int(Rnd * 100) + 1 > your perception` and you notice nothing at all | **decompiled source**, `sub087C` MAZEMOD.BAS:614-625; the help: "Characters with a high perception ability are usually able to detect a difference in the maze when walking around" |
 | Only the square types you cannot see are ever spoken about - the four facing squares, the extinguisher, the rotator, anti-magic and the stud. A pit or water announces itself by what it does to you | **decompiled source**, the eight `sub087C` call sites at MAZEMOD.BAS:1703-1726 and 1785 |
 | Noticing something and working out what it is are two rolls. The second is against *half* your perception, and only that one puts the square on your automap | **decompiled source**, MAZEMOD.BAS:630-646. The port kept that answer in a notebook of its own and never wrote it to the map, so the six things perception exists for - rotator, teleporter, anti-magic, extinguisher, stud, rock - could be identified and still never appear. `fn0ABD` at MAZEMOD.BAS:641 writes the bit into the automap file itself, which is one store, not two |
-| **The party perceives the square ahead as well as the one it is on.** Every step and every turn, the best perception in the party rolls against each of eight things in the square you are facing - quicksand, both staircases, a teleporter, a chute, a pit, a rotator, an extinguish square - and says so: "You detect a Pit ahead of you." alone, or "Tester" detects a Pit ahead of the party." in company | **decompiled source**, `mdrmazPerceiveAhead` (MAZEMOD.BAS:450-600), run at the end of `mdrmazShowMaze` (1487). The port did not have it at all |
+| **The party perceives the square ahead as well as the one it is on.** Every step and every turn, the best perception in the party rolls against each of eight things in the square you are facing - quicksand, both staircases, a teleporter, a chute, a pit, a rotator, an extinguish square - and says so: "You detect a Pit ahead of you." alone, or "Tester" detects a Pit ahead of the party." in company | **decompiled source**, `mdrmazPerceiveAhead` (MAZEMOD.BAS:450-600), run at the end of `mdrmazShowMaze` (1488). The port did not have it at all. It speaks while lost too: no M59F4 test in it, only the leader's No Perception Messages (464) (corrected 2026-11-27; the port had kept it quiet while lost) |
 | The square you are standing on announces itself in one line at a time: "There are Stairs Up here.", "There are Stairs Down here.", "There is a chute here.  Select TAKE to use.", "You are hovering over a pit.", "You have fallen into a pit for 12 hits." | **decompiled source**, `lblSquareInfo` - MAZEMOD.BAS:1545 blanks it each square and 1766, 1774, 1780, 1783 and 1863 overwrite each other in that order, so a square with both staircases reads about the down ones. The port had built a list of its own instead: "You see stairs up, water." |
 | A guild does not list what you are missing - it speaks: "We don't accept Elfs!", "You're Evil!  Go away!", "Your natural stats are too low to join!", or "Welcome, Visitor." More than one refusal can be said at once, in that order | **decompiled source**, `sub2962` (FRMCTYG.BAS:782-812). A guild you already belong to says "Welcome, Brother." or "Welcome, Sister." and its button reads Re-Acquaint |
 | A won fight is not announced. What is said is the gold: "Your share is 129 Gold!", or "Your share is 129 and you recovered 40 Gold!" when you killed something that had robbed you | **decompiled source**, `monGetGold` (MONSMOD.BAS:2144-2178). The port had written "Victory! You gain 27 experience and 173 gold.", which is neither the wording nor the shape - the experience is only mentioned when it takes somebody past a level |
@@ -372,12 +372,12 @@ lines from `decompiled/` (the renamer adds header comments); a MODULE-style cita
 | **The automap is drawn from what has been recorded, never from the maze.** The original keeps a flag word per square per level in its own file, and every cell the plot routine puts on screen comes from that | **decompiled source**, `fn2EB5` (FRMAUTOM.BAS:520) and `medPlotMaze` (FRMAUTOM.BAS:390-440) |
 | Only some flags are ever written down: the square's own east and north walls and doors, and seven features - pit, stairs up, stairs down, water, quicksand, fog and chute | **decompiled source**, MAZEMOD.BAS:1583 and 1609 |
 | A teleporter, rotator, anti-magic square, rock, stud, extinguisher or facing square is **never** recorded, however often you cross it. That is what Perception is for | **decompiled source**, the same `Select Case` - those bits have no branch |
-| **A secret door is written down as a plain wall** until you notice it, and you get one roll each time you step beside one: `Int(Rnd * 100) < fn122A(char, 5, False) / 5`, a fifth of your perception. Notice it and the wall is cleared and the door written in its place | **decompiled source**, MAZEMOD.BAS:1589-1607 |
+| **A secret door is written down as a plain wall** until you notice it, and you get one roll each time you step beside one: `Int(Rnd * 100) < fn122A(char, 5, False) / 5`, a fifth of the party leader's perception. Notice it and the wall is cleared and the door written in its place | **decompiled source**, MAZEMOD.BAS:1589-1607; the roll is on `m00C0`, the leader (1598, 1655, 1680), and the port had rolled on the character on screen (corrected 2026-11-27) |
 | Walking through a door or a secret door records it outright - the reliable way to find one | **decompiled source**, MAINMOD2.BAS:3765-3800 |
 | Stepping onto a square also records the east side of the square to your west and the north side of the square to your south, because you can see those from where you stand | **decompiled source**, MAZEMOD.BAS:1637-1686 |
 | In fog none of the edges are recorded - only the features | **decompiled source**, MAZEMOD.BAS:1585 (`If fn0380(gc1D3E, l027E) = False`), where `gc1D3E` is the fog bit |
 | The far east and north edges of the grid record as walls | **decompiled source**, MAZEMOD.BAS:1618-1623 |
-| Nothing is recorded at all while you are lost | **decompiled source**, MAZEMOD.BAS:1580 |
+| Nothing is recorded at all while you are lost - not on any of the three flags, the facing included, and by no route: every write goes through fn0ABD, which refuses them all (corrected 2026-11-27; the port had written on the facing flag, and wherever the caller had no test of its own) | **decompiled source**, MAZEMOD.BAS:1500-1509, and the step's own test at 1586 and 1639 |
 | **Rooms repopulate on a clock with no date.** The original compares `Abs(Timer - reference)`, and VB's `Timer` is seconds since midnight, so: a whole day away leaves a room exactly as you left it; coming back 23h40m later reads as twenty minutes *before* and the room stays empty; once the clock wraps past midnight every older room comes back at once; and a room emptied at midnight to the second stores a zero, which reads as "never set" so it repopulates on the next visit | **decompiled source**, `sub0A91` (MONSMOD.BAS:691-716): `Abs(Timer - Foes(0).M4EE6)` and `Or Foes(0).M4EE6 = 0` (703, 708); `DungeonState.RefillDue`. Dungeon_Respawn_Time_Formula documents all four as quirks. The port had subtracted two `DateTime`s and quietly fixed every one of them |
 | The delay is `1200s + (5 x floor/2) x 60s` - 150 seconds a floor - **less** 5 seconds for every room on the floor emptied and not yet refilled (the header's area count less the level's tally), never under 120 seconds: 22.5 minutes on floor 1 and 57.5 on floor 15 with nothing emptied | **decompiled source**, `sub0A91` (MONSMOD.BAS:698-700; `DungeonState.RespawnDelay`), with the tally `fn0DDC` (2211-2215) taken down by a won fight (779) and put back by a refill (714-716). Dungeon_Respawn_Time_Formula has the five seconds *added* per spawn area, and the port had followed it (corrected; see `RespawnDelay`) |
 | A room you emptied uses that delay; a room that **still has its monsters** uses **twice** it, counted from when they appeared. That is how ground you keep walking past changes what is standing on it | **decompiled source**, `sub0A91` (MONSMOD.BAS:701-705, `> (l01B4 * 2)`), the stamp set when the room is generated (`fn0D4D`, 1883) and when it is emptied (`sub0C53`, 776). Dungeon_Respawn_Time_Formula says the same ("2x +-respawnTime from the time the room was spawned"). The port had no doubling at all |
@@ -3001,6 +3001,27 @@ Msgs. and Auto Change Lev. are all on `FRMCONTR` and in the help's own screensho
 (game_files/bm0.png). "No Party Sound", which the help describes between them, has no control on
 the form and no `M5914` slot that anything reads. Left out, like "Party Settings".
 
+### Window sizes the original fixes; a mod may free them (2026-11-28)
+
+**The base game is the original's.** Four forms put their height back in proportion to their width on every resize:
+the character window, the Dungeon, Objects & Spells (FRMCHAR3.BAS:419-429: the floor at half the default, then
+`Me.Height = gv19C2(mc0158).M5E2D * l01A0`) and Party Information (FRMGROUP.BAS:112-121, the same with `l005C`). With
+no mod, or with the mod's setting off, the port holds all four so (`WindowLayout.KeepsAspect`), as before. The
+General Store, frmCityStore, has a Fixed Double border (FRMCTYS.FRM, BorderStyle 3) and cannot be resized at all; with
+no mod the port's Store is its form's size, with no grip, as before.
+
+**Free window sizes is the Quality of Life mod's** (1.15.0, on by default once the mod is on; docs/MODDING.md). Through
+the mod API's `ModUI.FreeResize` (API version 18) it frees Objects & Spells and Party Information: the grip drags
+their height as freely as their width (the floors stay half the default), each drawing is zoomed by the smaller of
+its two ratios so nothing is cut off or run together, and the room left goes to the lists - more pack and spell
+rows in a taller Objects & Spells, the lists and the tab control across a wider one; Party Information's rows spread
+down a taller window as its Elastic moves every top, and a wider one's room goes to the names (`MdiFrame.FollowMods`,
+`ObjectsForm.Reflow`, `CityWindow.WirePartyRoom`). The character window and the Dungeon keep their proportions with
+it. It frees the General Store too: the window gets a grip and drags to any size its form's or larger, and the Buy
+Items panel and list take the room - more rows down, a wider Item column across - with the lines under the list
+moving down with its foot (ShowStore's `Lay`). A free size is saved with the party as any placement is; unticked, the
+two are held to their proportions again at once and the Store goes back to its form's size. No rule, number or message changes either way.
+
 ## House rules - there are none
 
 The port has no house rules: no rule of the game departs from the original on purpose, and there is
@@ -4917,7 +4938,9 @@ It scales the drawing to the window both ways (ShrinkToFit.Grow), with no body m
 buttons show at the default size and at any saved size. Since 2026-09-27 it zooms as Form_Resize does: by the width
 (sub07C5's font ratio), with each control's top moved in proportion to the height, as the Elastic moves it
 (ShrinkToFit.ByWidth, ElasticCanvas). It had scaled by the smaller of the two ratios, which left a blank band beside
-or under the drawing and put Leave out past the drawing's right edge; a window's height already follows its width. The port's text is 11 pixels, the form data's 8.25 points.
+or under the drawing and put Leave out past the drawing's right edge; a window's height already follows its width. With the
+Quality of Life mod's Free window sizes the window is free in both directions and zooms by the smaller ratio instead
+(see [the entry](#window-sizes-the-original-fixes-a-mod-may-free-them-2026-11-28)). The port's text is 11 pixels, the form data's 8.25 points.
 After a resize sub07C5 sets MS Sans Serif controls to NonProSize, 8 points, times the width ratio: 11 pixels too, and
 since 2026-09-28 the Options window's NonPro font and size ("The Options fonts are applied", below). A mod
 column (docs/MODDING.md) still widens the drawing through ShrinkToFit.ExtraWidth; Leave stays 4 pixels from the
@@ -5655,6 +5678,32 @@ longer plays BYE.WAV.
     port had asked the square's wall bit alone, and a fog square on the top or right edge never had its outer side
     drawn - corrected 2026-11-27 (issue #11, `DungeonNav.WallAhead`). The south and west edges have no square to
     write on (MAINMOD2.BAS:3880) and are drawn from the square you stood on, as above.
+  - **Nothing is written to the map while the leader is lost - corrected 2026-11-27.** fn0ABD (MAZEMOD.BAS:1500-1509)
+    is the one routine that puts a square's word into the map file, and it skips the Put unless the leader is on
+    levels 1 to 15 and all three lost flags are clear: M59F4(1), (0) and (2) - the square, the floor and the facing
+    (mc007E, m0088, mc00B2 in that module). Every map write goes through it: the step (1640, 1663, 1688),
+    perception (595, 641), the door walked through (MAINMOD2.BAS:3782, 3802, 3822, 3842), the wall bumped in fog
+    (3889), rock and Detect Rock (1199, 1241, 1251, 4565, 5872). The port had written while lost wherever the caller
+    made no lost test of its own - the wall bumped in fog, the rock of a walk or a teleport into it, Detect Rock's
+    "been here" bit - and nearly everywhere else with the facing flag alone up, which the callers' own tests do not
+    look at: the step, the door, perception of the square and ahead, the anti-magic refusal, Detect Rock's rock,
+    and the "been here" bit on a level first entered. Now every game write goes through `MapRecord.MayWrite`
+    (`MapRecord.Record`, `Unrecord`, `RecordWorkedOut`, and `DungeonNav.Mapping`). A step with only the facing lost
+    still makes its secret-door rolls, as the step's own two-flag test (1586, 1639) lets it, and writes nothing; a
+    secret door found - the door set and the wall cleared in the same word - is refused like any other write.
+    `BackfillExplored`, the port's repair of a save from before the map kept a record, is not a game write and is
+    not gated. Selfcheck "nothing is written to the automap while lost".
+  - **Three more on being lost - corrected 2026-11-27.** (a) The look ahead, `mdrmazPerceiveAhead`
+    (MAZEMOD.BAS:450-608), tests no lost flag: its one gate is the leader's No Perception Messages,
+    `Chars(m00C0).M5914(mc017E)` (464), and mdrmazShowMaze runs it unconditionally (1488). So while lost it
+    rolls and says what it sees as ever, and only its write is refused, by fn0ABD (595). The port had said nothing
+    while the square or the floor was lost, and read the option off the character on screen. (b) A step is written
+    to the map before the square does anything: sub0835's writes (1640, 1663, 1688) come before its effects
+    (1703-1893), so a rotator that loses you (1730-1741) does so after the square is down, and a teleporter or
+    chute square is written before it carries you off. The port had made the write in the Redraw after the
+    effects, so such a step went unrecorded. (c) The step's secret-door rolls are the leader's,
+    `abilityChance(m00C0, mc0180, False) / 5` (1598, 1655, 1680), not the perception of whoever is on screen.
+    Selfcheck "the look ahead, the step's write and its secret-door rolls, lost or not".
   - The arrow blinks every 500 ms unless "No Automap Cursor Blink" is set, which is read on every tick
     (FRMAUTOM.BAS:321, 608-632).
 - **Creation.** The Guilds Allowed list is drawn in the form's black on silver, where bold, plain and italic are the
@@ -5765,6 +5814,21 @@ one thickness. The bitmap is exactly the device pixels it covers and is shown on
 nothing scales it again. The cost is that squares differ by one device pixel (say 22 and 23 at 1.6), which reads as
 nothing next to walls that wobble. The numbers round the map are text in a box scaled by the same factor.
 
+Where it sits (AutomapLayout.Enlarged). Across, the map itself is in the middle of the picture, its row numbers hanging
+off its left. Down, it is at the top of the picture, right under the level row, where the original's picture always is
+at full height (FRMAUTOM.BAS:490-493), and whatever height the zoom leaves over goes below the column numbers. Until
+2026-11-28 it was centred down as well, and on a window taller than the map's shape - where the width decides the
+factor - most of that spare height went between the level row and the map: the owner's 731x825 window had a band of
+grey some 40 pixels tall there. The column numbers' strip under the map, a fixed 13 pixels, was shorter than a line of
+the form's bold text, and the box that scales the numbers with the map clips to itself, so their bottoms were cut off,
+the more the bigger the map; the strip is now their line's height and a pixel, 15 pixels in the default font, never
+less than 13 (see "Bold MS Sans Serif is drawn in Tahoma Bold" below for a larger font). Mordor.UiCheck
+(AutomapPlaceCheck) lays the window out at 458x493, 560x600, the owner's 731x825, 1400x700, 700x1300 and 1300x1050, in
+Light, in Dark and in a 14-point Options font, and checks that the column numbers are whole inside the box and the
+picture, that the map's top is right under the level row, that the map itself is centred across, and that a point on
+your square is that square. At 458x493 itself the picture is shorter than the map (about 394 pixels for 436), so the
+map is its own size at the top and its last rows and the numbers run past the picture's foot, as before.
+
 It is drawn again only when the size or what is on the map changes, never per frame. A change to the map (a step, a
 level paged, a re-plot) draws it at once. A single resize - a double click, a maximise - draws it once the layout has
 settled. A drag draws at its first move and then stretches that bitmap (nearest neighbour, briefly uneven) until the
@@ -5780,9 +5844,9 @@ the pointer is on the map as drawn (AutomapLayout.ToMap, OnMaze), and the double
 bar and the labels are untouched; the level shown is kept across resizes, and the size across levels. Checked by
 Mordor.UiCheck (headless) and selfcheck.
 
-How big the window has to be: the map with its numbers is 438x434, and the window round the picture takes about 30
+How big the window has to be: the map with its numbers is 438x436, and the window round the picture takes about 30
 across and 110 down (title bar, border, the level row, the margins), so the map starts to grow once the window is
-past about 472x548, at either scaling, and grows with every pixel after that - the shorter way deciding, so a window
+past about 472x550, at either scaling, and grows with every pixel after that - the shorter way deciding, so a window
 2000x800 enlarges it by about 1.58 and one 800x1600 by about 1.75. Mordor.UiCheck drags the grip to 100 past full
 size, to 1300x1150, 1900x1500, 2000x800 and 800x1600, maximises and restores, at 100% and at 125%. Every case comes out
 at exactly the factor the picture's room gives, with the bitmap the device size DeviceEdges gives, shown one to one,
@@ -6298,7 +6362,9 @@ has the layout, in twips:
   buttons stand right of the bar instead of over the rows; the Spells list shows whole rows and widens the names; the
   Companions page's right-hand slots and buttons move right and its lower slots down (`CompanionsPage.Grow`). The Spells list also keeps five whole rows where the Options fonts make a row taller than
   the form's 14 pixels, taking the room the form leaves under Cast and Info. At the form's own size the buttons
-  still stand over the list's lower right, as bm14.png shows. Mordor.UiCheck checks both sizes.
+  still stand over the list's lower right, as bm14.png shows. Mordor.UiCheck checks both sizes. With the Quality
+  of Life mod's Free window sizes the window is also free in both directions, its lists taking a taller window's
+  height too (see [the entry](#window-sizes-the-original-fixes-a-mod-may-free-them-2026-11-28)).
 
 The port now draws these rectangles at 271x207 in Microsoft Sans Serif 11, in town and in the dungeon alike, and it
 scales the drawing to the window both ways (ShrinkToFit.Grow) with no body margin. The pack list is a list of rows
@@ -6722,6 +6788,11 @@ default fonts and with Consolas 10 / Segoe UI 10 found text run together or agai
 - **The automap.** sub2E18 prints the row numbers at CurrentX -2 (FRMAUTOM.BAS:517); the port keeps a 17-pixel strip
   for them, which "30" and "28" filled in a larger font. The strip is now 17 pixels or the widest number in the chosen
   face and 2 pixels, whichever is wider.
+  The column numbers along the bottom had the same trouble the other way (2026-11-28): their 13-pixel strip under the
+  map was shorter than their bold line even in the default font, and the box that scales them with an enlarged map
+  clips to itself, so their bottoms were cut off. The strip is now their line's height and a pixel, never under 13 (15
+  in the default font, 24 at 14 points); and where a larger font runs the last number ("30") past the map's right
+  edge, the box is that much wider, so its last digit is not cut off either.
 - **The Mods page** keeps its text clear of the scroll bar the theme draws over its right edge.
 - **MsgBox.** The town's and the dungeon's Tell and Confirm and `OriginalBox` took their frame's Cascadia Mono. MsgBox
   is drawn by Windows in its message font, which no sub0784 reaches, so never the Options fonts: on the Windows the

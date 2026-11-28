@@ -1092,15 +1092,63 @@ public partial class CityWindow
         // A mod's columns widen the list by their own width, and with it the Buy Items panel, the
         // page and the window (PlaceService); EXIT and the check boxes keep their place from the
         // right. With none, nought: the form's own size.
-        void StoreWidth(double extra)
+        //
+        // The window freed by a mod (ModUI.FreeResize, the Quality of Life mod's Free window sizes;
+        // frmCityStore itself is a Fixed Double form and cannot be resized) and dragged larger than
+        // its form gives the room to the list the same way: across as a mod's columns do, and down to
+        // the list too - the Buy Items panel and the list take the height, so more rows show, and the
+        // selected item's line, Buy, Info and the search line under the list move down with its foot;
+        // EXIT keeps its place from the lower right. The Uncurse, Combine and Identify panels keep
+        // theirs. At the form's own size, nought either way.
+        double modExtra = 0, roomW = 0, roomH = 0;
+        double listFoot = Canvas.GetTop(buyList) + buyList.Height;
+        var belowList = buyBox.Children.Where(c => Canvas.GetTop(c) >= listFoot - 0.5).Select(c => (Control: c, Top: Canvas.GetTop(c))).ToList();
+        void Lay()
         {
+            double extra = modExtra + roomW;
             page.Width = form.Client.Width + extra;
-            if (buyBox.Parent is Control panel) panel.Width = form.PixelsX(ServiceForms.Store.BuyBox.Width) + extra;
+            page.Height = form.Client.Height + roomH;
+            if (buyBox.Parent is Control panel)
+            {
+                panel.Width = form.PixelsX(ServiceForms.Store.BuyBox.Width) + extra;
+                panel.Height = form.PixelsY(ServiceForms.Store.BuyBox.Height) + roomH;
+            }
             buyList.Width = form.PixelsX(listArea.Width) + extra;
+            buyList.Height = form.PixelsY(listArea.Height) + roomH;
+            foreach (var (c, top) in belowList) Canvas.SetTop(c, top + roomH);
             Canvas.SetLeft(exitBtn, form.PixelsX(ServiceForms.Store.cmdExit.Left) + extra);
+            Canvas.SetTop(exitBtn, form.PixelsY(ServiceForms.Store.cmdExit.Top) + roomH);
             if (optionsHost != null)
                 optionsHost.Width = form.PixelsX(ServiceForms.Store.ClientW - 60 - buyCaption.Left - buyCaption.Width) + extra;
         }
+        void StoreWidth(double extra) { modExtra = extra; Lay(); }
+        // the window's room over its form, read whenever it is resized or placed: nought unless a mod
+        // frees it. The size the window was given (PlaceService, the grip) is read before the size it
+        // was last drawn at, which lags it until the next layout pass - as AutomapWindow.FormSize does.
+        // The Store opened again in a window already at the size it was dragged to has no resize to
+        // hear, so the new page is laid out for it once it is in (below, after ShowForm); without that
+        // it was drawn at its form's size in the middle of the larger window until the next resize.
+        var storeWindow = _svc.Child;
+        void Room()
+        {
+            bool free = StoreFreed(GameWindow.GeneralStore);
+            double ww = double.IsNaN(storeWindow.Width) ? storeWindow.Bounds.Width : storeWindow.Width;
+            double wh = double.IsNaN(storeWindow.Height) ? storeWindow.Bounds.Height : storeWindow.Height;
+            double w = free ? Math.Max(0, Math.Floor(ww - (form.Client.Width + FormChromeW + modExtra))) : 0;
+            double h = free ? Math.Max(0, Math.Floor(wh - (form.Client.Height + FormChromeH))) : 0;
+            if (w == roomW && h == roomH) return;
+            roomW = w; roomH = h;
+            Lay();
+        }
+        void Resized(object? s, SizeChangedEventArgs e) => Room();
+        void Sized(object? s, Avalonia.AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == Layoutable.WidthProperty || e.Property == Layoutable.HeightProperty) Room();
+        }
+        storeWindow.SizeChanged += Resized;
+        storeWindow.PropertyChanged += Sized;
+        page.DetachedFromVisualTree += (_, _) => { storeWindow.SizeChanged -= Resized; storeWindow.PropertyChanged -= Sized; };
+        bool wasFree = StoreFreed(GameWindow.GeneralStore);
         // frmCityStore!lblCall = "UPDATE", lblCall_Change (FRMCTYS.BAS:479-502): the Identify panel,
         // the combine list and the Uncurse panel emptied and their buttons greyed, and the rows
         // redrawn (vsbItems_Change, which returns at once while the choice holds the list, 981).
@@ -1134,6 +1182,13 @@ public partial class CityWindow
                     StoreWidth(extra);
                     InServiceWindow(GameWindow.GeneralStore, () => ServiceExtraWidthChanged(extra));
                 }
+                // freed or held again (ModUI.FreeResize): placed again, at the size it was left or the form's
+                if (StoreFreed(GameWindow.GeneralStore) is var free && free != wasFree)
+                {
+                    wasFree = free;
+                    InServiceWindow(GameWindow.GeneralStore, () => { SaveServicePlacement(); PlaceService(); });
+                    Room();
+                }
                 if (!choosing || unlocked) RefreshShelf();
             }); };
             Mordor.Modding.ModHost.Active.Changed += again;
@@ -1151,6 +1206,9 @@ public partial class CityWindow
             if (_storeModRedraw == modRedraw) _storeModRedraw = null;
         };
         ShowForm(form);
+        // the window placed for the page (PlaceService, from ShowForm): the page laid out for the size it
+        // has, though it may be the size it already had and so no resize comes; at its form's, nought
+        Room();
     }
 
     /// <summary><c>frmCityStore!lblCall = "UPDATE"</c> for the open General Store; null when it is shut.</summary>

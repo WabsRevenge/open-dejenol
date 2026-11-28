@@ -12,6 +12,12 @@ namespace Mordor.Core;
 /// kept in the <c>damaged</c> folder for a bug report - and the player is told
 /// (<see cref="TakeNotices"/>, shown by the menu). Both folders sit inside the saves folder, where
 /// nothing that walks its top level for saves or backups looks.
+///
+/// Only a file that reads and will not parse is damaged. One that cannot be opened because something
+/// else has it at that moment - a mod moving its own file over, a virus scanner - is tried again
+/// (<see cref="SafeFile.ReadAllText"/>) and, still held, is said in crash.log and left out of that
+/// one list (<see cref="Busy"/>): nothing is put back and the player is shown no box. Nor is a
+/// mod's own file in the saves folder ever taken for a character (<see cref="ModDataFiles"/>).
 /// </summary>
 public static class SaveRecovery
 {
@@ -35,18 +41,58 @@ public static class SaveRecovery
     private static readonly List<string> Notices = new();
     /// <summary>A damaged file is reported once a run for each state of it, not at every list.</summary>
     private static readonly HashSet<string> Reported = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>A file in use is said once a run for each state of it, as a damaged one is.</summary>
+    private static readonly HashSet<string> ReportedBusy = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The mods' own files in the saves folder (<see cref="ModDataFiles"/>), by name.</summary>
+    private static readonly HashSet<string> ModFiles = new(StringComparer.OrdinalIgnoreCase);
 
     public static string GoodPathFor(string path) =>
         Path.Combine(Path.GetDirectoryName(path) ?? "", GoodDir, Path.GetFileName(path));
 
-    /// <summary>Whether a file that will not read as a character may be one (not a world file).</summary>
+    /// <summary>
+    /// Files in the saves folder that a mod keeps for itself - the DPS Meter's dpsmeter.json, the
+    /// Kaizen mod's kaizen.json - as its mod.json names them (<c>dataFiles</c>, read by the mod host
+    /// for every mod found, on or off). Never characters: one that will not read is no damaged save,
+    /// and the save journal does not count its writes (<see cref="IsModFile"/>). Bare names only.
+    /// </summary>
+    public static void ModDataFiles(IEnumerable<string> names)
+    {
+        lock (Gate)
+            foreach (string n in names)
+                if (!string.IsNullOrWhiteSpace(n) && Path.GetFileName(n) == n) ModFiles.Add(n.Trim());
+    }
+
+    /// <summary>Whether a mod has said this file is its own (<see cref="ModDataFiles"/>).</summary>
+    public static bool IsModFile(string path)
+    {
+        string name = Path.GetFileName(path);
+        lock (Gate) return ModFiles.Contains(name);
+    }
+
+    /// <summary>Whether a file that will not read as a character may be one (not a world file, nor a mod's).</summary>
     public static bool MayBeCharacter(string path)
     {
         string name = Path.GetFileName(path);
         return name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
             && !name.StartsWith("party-", StringComparison.OrdinalIgnoreCase)
             && !WorldFiles.Contains(name)
-            && !DungeonState.IsLevelFile(name);   // dungeon-01.json and the rest: the levels, not characters
+            && !DungeonState.IsLevelFile(name)   // dungeon-01.json and the rest: the levels, not characters
+            && !IsModFile(name);
+    }
+
+    /// <summary>
+    /// A file that could not be read because something else had it open (<see cref="SafeFile.IsBusy"/>),
+    /// still so after the read's retries: no damage is known of it, so nothing is put back and the
+    /// player is not told. It is said in crash.log, once a run for each state of the file, and the
+    /// list it was being read for goes without it this time.
+    /// </summary>
+    public static void Busy(string path, Exception why)
+    {
+        bool first;
+        lock (Gate) first = ReportedBusy.Add(path + "|" + SafeStamp(path));
+        if (first)
+            Log?.Invoke($"save file {path} was in use by something else and could not be read just now "
+                      + $"({why.GetType().Name}: {why.Message}); it is left out of this list, not taken for damaged");
     }
 
     /// <summary>A character file that has just read: copied to last-good, unless that copy is recent.</summary>
@@ -69,6 +115,8 @@ public static class SaveRecovery
     /// </summary>
     public static Character? Damaged(string path, Exception why)
     {
+        // a file in use is not a damaged one: said in crash.log, and nothing more
+        if (SafeFile.IsBusy(why)) { Busy(path, why); return null; }
         string file = Path.GetFileName(path);
         bool first;
         lock (Gate)

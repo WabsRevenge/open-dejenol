@@ -51,8 +51,9 @@
             The map is never shrunk: shrinking a picture of one-pixel lines drops whole columns and
             rows of it. Below full size it is drawn at its own size and only moved (see
             AutomapWindow.Place). On a full-size form the port - not the original, which only ever
-            BitBlts it 1:1 - enlarges it to fill the picture and centres it (AutomapLayout.Zoom, a
-            GUI deviation in docs/FIDELITY.md).
+            BitBlts it 1:1 - enlarges it to fill the picture, centred across and at the top, under the
+            level row (AutomapLayout.Zoom and AutomapLayout.Enlarged, a GUI deviation in
+            docs/FIDELITY.md).
 
             MapBox holds the numbers alone, scaled with the map. picMaze, MapImage, is beside it
             rather than in it: its bitmap is drawn at the device's own pixels for the size shown

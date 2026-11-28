@@ -24,6 +24,10 @@ using Mordor.Core;
 //
 //   Mordor.UiCheck <gamedir>        exit code 1 if anything failed
 //   add --body-recovery-only for the fatal-step/pickup regression alone
+//   add --automap-place-only [--automap-shots <dir>] for the Automap's place and numbers alone (AutomapPlaceCheck),
+//     saving a PNG of each case into <dir>
+//   add --resize-only for Free window sizes alone (ResizeCheck: Objects & Spells, Party Information, the Store;
+//   MORDOR_RESIZE_SHOTS=<dir> saves each window as drawn at three shapes)
 //   Mordor.UiCheck <fixture dir> --playthrough   a scripted game on the fixture alone (PlaythroughCheck)
 //   Mordor.UiCheck --compare <baseline dir> <current dir> <out dir>   CI: two runs' pictures (PictureTools)
 //   Mordor.UiCheck --gallery <artifacts root> <out dir>               CI: every machine's pictures in one page
@@ -44,6 +48,9 @@ if (args.Length > 0 && args[0] == "--gallery") return PictureTools.GalleryMain(a
 // --selftest-pictures: the checks of those two tools alone (the full run makes them too, at its end)
 if (args.Length == 1 && args[0] == "--selftest-pictures") return PictureTools.SelfTest() == 0 ? 0 : 1;
 string game = args.Length > 0 ? args[0] : Path.Combine("..", "game_files");
+// --automap-shots <dir>: the Automap's place check (AutomapPlaceCheck) saves a PNG of each case there;
+// with --automap-place-only, that check alone
+string? AutomapShots() { int i = Array.IndexOf(args, "--automap-shots"); return i > 0 && i + 1 < args.Length ? args[i + 1] : null; }
 string mdr = Path.Combine(game, "MDATA11.MDR");
 if (!File.Exists(mdr)) { Console.WriteLine($"  FAIL  no dungeon file at {mdr}"); return 1; }
 // --playthrough: a short game played through the windows (PlaythroughCheck). It makes characters and
@@ -79,12 +86,14 @@ Environment.SetEnvironmentVariable("MORDOR_ART_CACHE", artRoot);
 string? artError = Art.Prepare(game);
 if (artError != null) { Console.WriteLine($"  FAIL  the game's art could not be read: {artError}"); return 1; }
 
-if (args.Skip(1).Any(a => a is "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--contrast-only" or "--themes-only" or "--playthrough"))
+if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--playthrough"))
 {
     try
     {
         return args.Contains("--playthrough") ? (PlaythroughCheck.Run(game) == 0 ? 0 : 1)
+            : args.Contains("--automap-place-only") ? (AutomapPlaceCheck.Run(game, AutomapShots()) == 0 ? 0 : 1)
             : args.Contains("--themes-only") ? ThemeRegressionCheck.Run(game)
+            : args.Contains("--resize-only") ? (ResizeCheck.Run(game) == 0 ? 0 : 1)
             : args.Contains("--contrast-only") ? ContrastCheck.Run(game)
             : args.Contains("--store-exit-only") ? StoreExitCheck.Run(game)
             : args.Contains("--m1full-only") ? LegacyInstallerCheck.Run(game)
@@ -113,8 +122,6 @@ void Apart() => Thread.Sleep(600);
 
 var floors = MdrLoader.LoadDungeon(mdr);
 int width = floors[0].Width;
-// the column numbers' gutter below the map (AutomapWindow.GutterBottom)
-int GutterBottom = (int)typeof(AutomapWindow).GetField("GutterBottom", BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue()!;
 var map = new SharedMap();
 for (int l = 1; l <= 3; l++) map.Merge(l, new[] { (2, 2), (3, 2), (5, 5) }, width);
 
@@ -287,8 +294,8 @@ Console.WriteLine("\nthe enlarged map (a GUI deviation, docs/FIDELITY.md)");
     Check("keeping its shape", (box.Width, box.Height), (nw * zoom, nh * zoom));
     Check("filling the picture the shorter way, but for the snapping's spare",
           Math.Abs(Math.Min(clip.Bounds.Width - box.Width, clip.Bounds.Height - box.Height) - AutomapLayout.SnapSlack / top.RenderScaling) < 1e-6, true);
-    Check("centred across", Canvas.GetLeft(box), AutomapLayout.Centred(clip.Bounds.Width, nw * zoom, Field<int>("GutterLeft") * zoom, 0, top.RenderScaling));
-    Check("and down", Canvas.GetTop(box), AutomapLayout.Centred(clip.Bounds.Height, nh * zoom, 0, GutterBottom * zoom, top.RenderScaling));
+    Check("centred across", Canvas.GetLeft(box), AutomapLayout.Centred(clip.Bounds.Width, nw * zoom, Field<int>("GutterLeft") * zoom, Field<int>("GutterRight") * zoom, top.RenderScaling));
+    Check("and down at the picture's top, under the level row (AutomapLayout.Enlarged)", Canvas.GetTop(box), 0d);
     Check("fitting in the picture", box.Width <= clip.Bounds.Width && box.Height <= clip.Bounds.Height, true);
     {
         // the map itself in the middle across, its row numbers hanging off its left: the whole box
@@ -400,8 +407,8 @@ Console.WriteLine("\nthe enlarged map at large sizes, dragged by the grip, at 10
         Check($"{what}: at least {atLeast}x", zoom >= atLeast - 1e-9, true);
         Check($"{what}: the box is the map times the zoom", (box.Width, box.Height), (nw * zoom, nh * zoom));
         Check($"{what}: inside the picture", box.Width <= clip.Bounds.Width + 1e-9 && box.Height <= clip.Bounds.Height + 1e-9, true);
-        if (zoom > 1) Check($"{what}: centred across", Canvas.GetLeft(box), AutomapLayout.Centred(clip.Bounds.Width, box.Width, Field<int>("GutterLeft") * zoom, 0, rs));
-        if (zoom > 1) Check($"{what}: centred down", Canvas.GetTop(box), AutomapLayout.Centred(clip.Bounds.Height, box.Height, 0, GutterBottom * zoom, rs));
+        if (zoom > 1) Check($"{what}: centred across", Canvas.GetLeft(box), AutomapLayout.Centred(clip.Bounds.Width, box.Width, Field<int>("GutterLeft") * zoom, Field<int>("GutterRight") * zoom, rs));
+        if (zoom > 1) Check($"{what}: at the picture's top, under the level row", Canvas.GetTop(box), 0d);
         // a full size form whose picture is smaller than the map: where modAdjustMap puts it (476, 493)
         if (zoom == 1) Check($"{what}: unenlarged, at the picture's top left", (Canvas.GetLeft(box), Canvas.GetTop(box)), (0d, 0d));
         Drawn(what);
@@ -1408,7 +1415,7 @@ Console.WriteLine("\nmods switched on the main menu, and the in-game Mods page:"
         var featureBoxes = qw.GetVisualDescendants().OfType<CheckBox>().Where(c => !qw.GroupBoxes.ContainsValue(c)).ToList();
         Check("QoL settings: a box per feature, every one editable in the game",
               (string.Join(" | ", featureBoxes.Select(c => c.Content)), featureBoxes.All(c => c.IsEnabled)),
-              ("Unlocked Store alignment choice | Toolbar tooltips | Next column (XP to next level) | HP/SP bars | XP bar | Quest marks | Unidentified-item marks | Slot and Worn columns | Sortable column headings | Note what a sale stocks | Color-coded combat messages", true));
+              ("Unlocked Store alignment choice | Toolbar tooltips | Free window sizes | Next column (XP to next level) | HP/SP bars | XP bar | Quest marks | Unidentified-item marks | Slot and Worn columns | Sortable column headings | Note what a sale stocks | Color-coded combat messages", true));
         Check("QoL settings: every feature box's tooltip is its description",
               featureBoxes.All(c => ToolTip.GetTip(c) is string tip && tip == qolMod.Manifest.Settings.Single(s => s.Label == (string)c.Content!).Description), true);
         Check("QoL settings: every group heading's tooltip is the group's line",
@@ -1613,7 +1620,7 @@ Console.WriteLine("\nthe mods' windows, children of the game's frame:");
         Check("ModWin: the Mods page offers no Open button (the windows open from the toolbar)", OpenButtons(menuPage).Count, 0);
         // each mod: its name and version as the heading (its description the tooltip), then the Enabled box
         var dpsGroup = menuPage.GetVisualDescendants().OfType<StackPanel>()
-            .First(p => p.Children.OfType<TextBlock>().Any(t => t.Text == "DPS Meter 1.1.0"));
+            .First(p => p.Children.OfType<TextBlock>().Any(t => t.Text == "DPS Meter 1.1.1"));
         var dpsLines = ((StackPanel)dpsGroup.Children[1]).Children.Where(c => c.IsVisible).ToList();
         Check("ModWin: a mod's group is its heading, its description the heading's tooltip, then the Enabled box (no inline description)",
               (dpsLines.Count, (dpsLines[0] as CheckBox)?.Content, ToolTip.GetTip(dpsGroup.Children[0]) as string),
@@ -2868,9 +2875,11 @@ failed += StoreExitCheck.Run(game);
 failed += LegacyInstallerCheck.Run(game);
 failed += BodyRecoveryCheck.Run(game);
 failed += FogEdgeCheck.Run(game);
+failed += AutomapPlaceCheck.Run(game, AutomapShots());
 failed += StatItemSaveCheck.Run(game);
 failed += ContrastCheck.Run(game);
 failed += ThemeRegressionCheck.Run(game);
+failed += ResizeCheck.Run(game);
 failed += PictureTools.SelfTest();
 
 Environment.SetEnvironmentVariable("MORDOR_ART_CACHE", artWas);

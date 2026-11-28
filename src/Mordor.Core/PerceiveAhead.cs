@@ -120,7 +120,7 @@ public static class PerceiveAhead
     /// coming up. The one exception is quicksand, and it is not a fix: the line is held back only
     /// while you are *standing in* quicksand yourself, and the bit is still written to the map.
     /// </summary>
-    public static List<string> Look(SharedMap map, Floor fl, int x, int y, Facing facing,
+    public static List<string> Look(SharedMap map, Character leader, Floor fl, int x, int y, Facing facing,
                                     Random rng, double bestPerception, string who, bool inParty)
     {
         var said = new List<string>();
@@ -133,9 +133,10 @@ public static class PerceiveAhead
             if (!fl.Has(ax, ay, bit)) continue;
             if (!(rng.NextDouble() * 100 < bestPerception)) continue;
 
-            // fn0ABD writes it into the automap file, found or not said
-            map.Record(fl.LevelNum, ax, ay, fl.Width, bit);
-            map.Note(fl.LevelNum, ax, ay, fl.Width, bit);
+            // fn0ABD writes it into the automap file, found or not said (MAZEMOD.BAS:595) - unless
+            // the leader is lost in any of the three ways: the routine itself never asks, but
+            // fn0ABD does (MapRecord.MayWrite), so the line is still said and nothing is written
+            MapRecord.RecordWorkedOut(map, leader, fl.LevelNum, ax, ay, fl.Width, bit);
 
             if (bit == Floor.QUICKSAND && standingInQuicksand) continue;
             said.Add(inParty ? InParty(who, bit) : Alone(bit));

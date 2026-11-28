@@ -40,6 +40,15 @@ static class ThemePairsCheck
         bool enough = themes.Contains("Light") && themes.Contains("Dark") && Palette.Pairs.Count > 0;
         Console.WriteLine($"  {(enough ? "ok  " : "FAIL")}  Light and Dark both there, and pairs declared");
         if (!enough) failed++;
+        // the notes a mod draws after a list's line (PackRowDecoration.Ink): each declared on the pack's
+        // ground (the form's) and the Bank list's (a list's), so neither can go unweighed
+        string[] notes = { "Mordor.Ink.RowNote", "Mordor.Ink.IdBarely", "Mordor.Ink.IdPartly", "Mordor.Ink.IdMostly" };
+        var undeclared = notes.SelectMany(n => new[] { "Mordor.Ground.Window", "Mordor.Ground.List" }
+                .Where(g => !Palette.Pairs.Any(p => p.Ink == n && p.Ground.Length == 1 && p.Ground[0] == g)).Select(g => $"{n} on {g}"))
+            .ToList();
+        Console.WriteLine($"  {(undeclared.Count == 0 ? "ok  " : "FAIL")}  the notes after a list's line declared on the form's and a list's ground"
+                          + (undeclared.Count == 0 ? "" : $": not {string.Join(", ", undeclared)}"));
+        if (undeclared.Count > 0) failed++;
 
         // every role defined in every theme
         foreach (string theme in themes)

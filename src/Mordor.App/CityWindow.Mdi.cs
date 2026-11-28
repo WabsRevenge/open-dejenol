@@ -139,10 +139,92 @@ public partial class CityWindow
     /// <summary>
     /// The window's height for a width, frmParty's own proportion (Form_Resize) with the grown
     /// drawing's: taller by the rows' growth, and less tall again by the width's, since the wider
-    /// drawing is zoomed down to the same window width.
+    /// drawing is zoomed down to the same window width. In a window a mod has freed
+    /// (<see cref="MdiFrame.FollowMods"/>) it is only the height a placement at the form's own
+    /// proportion opens at (<see cref="MdiChild.FormHeight"/>).
     /// </summary>
     internal static Func<double, double> PartyAspect(Avalonia.Size drawn) =>
         w => WindowLayout.AspectHeight(GameWindow.Group, w) * (drawn.Height / PartyDrawnAt.Height) / (drawn.Width / PartyDrawnAt.Width);
+
+    /// <summary>
+    /// The room a Party Information window a mod has freed (<see cref="Mordor.Modding.ModUI.FreeResize"/>,
+    /// the Quality of Life mod's Free window sizes) leaves its drawing at another shape than the
+    /// form's, which is then zoomed by the smaller of the two ratios (<see cref="ShrinkToFit.ByWidth"/> off):
+    /// <list type="bullet">
+    /// <item>across, the room goes to the names, as the Spells list's does on Objects &amp; Spells:
+    /// lblName's column, the heading's and every row's, is that much wider, and the columns after it
+    /// (mod columns too) move over with it, so no blank band is left beside Option;</item>
+    /// <item>down, the rows spread out with the rest of the Elastic (<see cref="ElasticCanvas"/>):
+    /// each member's row is centred in a slot of its own pitch times the stretch, as a second
+    /// Elastic would move each lblName's top.</item>
+    /// </list>
+    /// At the form's own proportion there is no room either way and nothing moves; held to its
+    /// proportions, as the original and the base game hold it, nothing ever does.
+    /// </summary>
+    internal static void WirePartyRoom(ElasticCanvas box, Grid header, StackPanel rows)
+    {
+        double spare = 0, gap = 0;
+        void Lay(Grid row)
+        {
+            if (row.ColumnDefinitions.Count > 0) row.ColumnDefinitions[0].Width = new Avalonia.Controls.GridLength(PartyColumns[0] * PartyGrowthX + spare);
+            // lblName and lblHits, the first two cells PartyRowGrid makes
+            if (row.Children.Count >= 2 && row.Children[0] is TextBlock name && row.Children[1] is TextBlock hits)
+            {
+                var (nameRoom, hitsRight) = PartyNameAndHits(hits.Text ?? "", spare);
+                name.Width = nameRoom;
+                hits.Width = hitsRight;
+            }
+        }
+        void LayAll()
+        {
+            if (header.ColumnDefinitions.Count > 0) header.ColumnDefinitions[0].Width = new Avalonia.Controls.GridLength(PartyColumns[0] * PartyGrowthX + spare);
+            foreach (var row in rows.Children.OfType<Grid>()) Lay(row);
+            rows.Spacing = gap;
+            rows.Margin = new Avalonia.Thickness(0, gap / 2, 0, 0);
+        }
+        void Measure(Avalonia.Size size)
+        {
+            // held to its proportions (ShrinkToFit.ByWidth, the original's and the base game's): the
+            // drawing is never laid out wider than it is drawn, and its rows lie as the form has them
+            bool freed = box.Parent is ShrinkToFit { ByWidth: false };
+            double laidOut = box.Parent is ShrinkToFit fit ? fit.LaidOutWidth : size.Width;
+            double across = freed ? Math.Max(0, Math.Floor(size.Width - laidOut)) : 0;
+            double k = box.DrawnHeight > 0 ? size.Height / box.DrawnHeight : 1;
+            // under a pixel between rows (the default window's client is a little taller than the
+            // drawing's proportion) they stay as the form lays them
+            double down = freed && PartyRowHeight * (k - 1) >= 1 ? PartyRowHeight * (k - 1) : 0;
+            if (across == spare && Math.Abs(down - gap) < 0.01) return;
+            spare = across;
+            gap = down;
+            LayAll();
+        }
+        box.SizeChanged += (_, e) => Measure(e.NewSize);
+        // freed or held again: laid out afresh once the zoom has changed
+        if (box.Parent is ShrinkToFit zoom)
+            zoom.ByWidthChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => Measure(box.Bounds.Size), Avalonia.Threading.DispatcherPriority.Background);
+        // the rows are built again on every change of the party: each new one laid out for the room as it is
+        rows.Children.CollectionChanged += (_, e) =>
+        {
+            if (e.NewItems == null || (spare == 0 && gap == 0)) return;
+            foreach (var row in e.NewItems.OfType<Grid>()) Lay(row);
+        };
+    }
+
+    /// <summary>
+    /// A row's lblName room and lblHits right edge for its hits figure, with <paramref name="spare"/>
+    /// more room across given to the names (<see cref="WirePartyRoom"/>). See <see cref="PartyRowGrid"/>.
+    /// </summary>
+    private static (double NameRoom, double HitsRight) PartyNameAndHits(string hits, double spare)
+    {
+        double gx = PartyGrowthX;
+        // lblHits ends 5 pixels short of its column's right; its text begins that figure's width before it
+        double hitsRight = (PartyColumns[0] + PartyColumns[1] - 5) * gx + spare;
+        double hitsLeft = hitsRight - UiFonts.TextWidth(hits, DesignFonts.Party.Pass, DesignFonts.PlainSans);
+        // lblName is 15 twips right of the header's Name, and was cut at the column's edge
+        double nameLeft = 1 * gx;
+        double nameRoom = Math.Max(0, Math.Min(PartyColumns[0] * gx + spare, hitsLeft) - PartyNameGap * gx - nameLeft);
+        return (nameRoom, hitsRight);
+    }
 
     /// <summary>
     /// One member's row of Party Information, the same in town and below: frmParty's five labels
@@ -164,12 +246,9 @@ public partial class CityWindow
         double gx = PartyGrowthX;
         var colour = PartyRowColours.NameAndHits(selected);
         string hits = $"{m.CurHits}/{m.MaxHits}";
-        // lblHits ends 5 pixels short of its column's right; its text begins that figure's width before it
-        double hitsRight = (PartyColumns[0] + PartyColumns[1] - 5) * gx;
-        double hitsLeft = hitsRight - UiFonts.TextWidth(hits, DesignFonts.Party.Pass, DesignFonts.PlainSans);
-        // lblName is 15 twips right of the header's Name, and was cut at the column's edge
+        var (nameRoom, hitsRight) = PartyNameAndHits(hits, 0);
+        // lblName is 15 twips right of the header's Name
         double nameLeft = 1 * gx;
-        double nameRoom = Math.Max(0, Math.Min(PartyColumns[0] * gx, hitsLeft) - PartyNameGap * gx - nameLeft);
         var row = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions(string.Join(",", PartyColumns.Select(c => (c * gx).ToString(System.Globalization.CultureInfo.InvariantCulture)))),
@@ -262,6 +341,8 @@ public partial class CityWindow
         var partyDrawn = FitPartyDrawing(PartyBox, PartyHeader);
         _partyChild = _frame.Adopt(GameWindow.Group, "Party Information", PartyBox, partyDrawn, grow: true);
         if (partyDrawn != PartyDrawnAt) _partyChild.AspectHeight = PartyAspect(partyDrawn);
+        // freed by a mod (MdiFrame.FollowMods): the room another shape leaves goes to the names and the rows
+        WirePartyRoom(PartyBox, PartyHeader, PartyRows);
         // the form's own offsets are in the drawing; the port's 4-pixel body margin would take
         // eight pixels off a client the drawing is meant to fill
         _partyChild.BodyMargin = new Avalonia.Thickness(0);
@@ -293,6 +374,10 @@ public partial class CityWindow
             // which ends in the Store's "UPDATE" (FRMCHAR3.BAS:583)
             () => { Save(); RefreshPack(); Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch)); _storeUpdate?.Invoke(); });
         ModSlots.OnModsChanged(this, RefreshParty);   // a mod party column switched on or off
+        // a mod freeing Objects & Spells and Party Information to any size (ModUI.FreeResize, the QoL's
+        // Free window sizes), or holding them to their proportions again: as the mods ask now, and on every change
+        _frame.FollowMods();
+        ModSlots.OnModsChanged(this, _frame.FollowMods);
         ModSlots.OnLiveModsChanged(this, RefreshPack);   // a mod's pack-line marks switched on or off
         // the city is a child of frmMain, whose close box says to use the EXIT buttons (FRMMAIN.BAS:171-175)
         // and any other close - a session ending - is FRMMAIN.BAS:176-192: in town there are no
@@ -475,14 +560,25 @@ public partial class CityWindow
             h = which == GameWindow.Dungeon ? Math.Max(ph, r.HasSize ? r.Height : dh) : ServicePageHeight(w);
             // a service drawn to its form's data (ShowForm) is exactly the form's client inside the
             // window's frame, and wider only by a mod's columns
+            bool free = StoreFreed(which);
             if (_serviceForm is Avalonia.Size client)
             {
                 w = client.Width + FormChromeW + _serviceExtraWidth;
                 h = client.Height + FormChromeH;
+                // the General Store freed by a mod (ModUI.FreeResize, the QoL's Free window sizes): no
+                // smaller than its form, and as large as the player left it - a size it was given at the
+                // form's own proportion (a new character's, Reset's) is not one the player chose
+                _serviceChild.MinWidth = free ? w : 0;
+                _serviceChild.MinHeight = free ? h : 22;
+                if (free && r.HasSize && Math.Abs(r.Height - WindowLayout.AspectHeight(which, r.Width)) > 0.5)
+                {
+                    w = Math.Max(w, r.Width + _serviceExtraWidth);
+                    h = Math.Max(h, r.Height);
+                }
             }
             placed = !(r.Left == 0 && r.Top == 0);
             x = r.Left; y = r.Top;
-            _serviceChild.Chrome(sizable: false, minButton: false, maxButton: false,
+            _serviceChild.Chrome(sizable: free, minButton: false, maxButton: false,
                                  closeBox: which == GameWindow.Seer);
         }
         else if (_serviceForm is Avalonia.Size own)
@@ -594,6 +690,16 @@ public partial class CityWindow
         _serviceChild.BodyMargin = new Avalonia.Thickness(4);
     }
 
+    /// <summary>
+    /// Whether a running mod frees the General Store's size (<see cref="Mordor.Modding.ModUI.FreeResize"/>,
+    /// the Quality of Life mod's Free window sizes). frmCityStore has a Fixed Double border (BorderStyle
+    /// 3) and cannot be resized at all, as the port has it with no mod; freed, its window can be dragged
+    /// to any size its form's or larger, and the Buy Items list takes the room (ShowStore). No other
+    /// service is freed.
+    /// </summary>
+    private static bool StoreFreed(GameWindow which) =>
+        which == GameWindow.GeneralStore && Mordor.Modding.ModHost.Active.FreesSize(which);
+
     /// <summary>The window's height for the page laid out across a window <paramref name="w"/> wide.</summary>
     private double ServicePageHeight(double w)
     {
@@ -616,10 +722,12 @@ public partial class CityWindow
         if (which == GameWindow.Dungeon) { _deadScreenAt = p.Position; return; }
         // the width a mod's Store columns added is not the window's own: it is kept as it would be with none
         double width = _serviceExtraWidth > 0 ? Math.Max(1, p.Width - _serviceExtraWidth) : p.Width;
+        bool free = StoreFreed(which);
         foreach (var c in _party.Members)
         {
             var r = c.WindowFor(which);
-            if (_serviceForm != null)
+            // the General Store freed by a mod keeps the size it was dragged to, as any sizable form does
+            if (_serviceForm != null && !free)
             {
                 // a form drawn at its own size: Me.Width and Me.Height are what Form_Load gave it,
                 // the character's entry or, with none, the table's default (the form's own size)

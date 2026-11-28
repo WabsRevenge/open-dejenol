@@ -67,6 +67,15 @@ public sealed class MdiChild : Border
     public Func<double, double>? AspectHeight { get; set; }
 
     /// <summary>
+    /// For a window free in both directions whose drawing a larger Options font made taller (Party
+    /// Information): the height its drawing asks for at a width. Nothing holds the window to it -
+    /// the grip drags the height freely - but a placement at the form's own proportion (a new
+    /// character's, Reset's, or one saved when the height still followed the width) opens at it
+    /// instead (<see cref="MdiFrame.Apply"/>). Null: the placement as it is.
+    /// </summary>
+    public Func<double, double>? FormHeight { get; set; }
+
+    /// <summary>
     /// A window this one is kept above (the town for its service windows): whenever that one is
     /// brought to the front, this one, if shown, is brought up over it again
     /// (<see cref="MdiHost.BringToFront"/>). A GUI choice of the port's.

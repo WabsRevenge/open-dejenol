@@ -145,6 +145,8 @@ public partial class DungeonWindow
         var partyDrawn = CityWindow.FitPartyDrawing(PartyBox, PartyHeader);
         _partyChild = _frame.Adopt(GameWindow.Group, "Party Information", PartyBox, partyDrawn, grow: true);
         if (partyDrawn != CityWindow.PartyDrawnAt) _partyChild.AspectHeight = CityWindow.PartyAspect(partyDrawn);
+        // freed by a mod (MdiFrame.FollowMods): the room another shape leaves goes to the names and the rows
+        CityWindow.WirePartyRoom(PartyBox, PartyHeader, PartyRows);
         _partyChild.BodyMargin = new Thickness(0);   // the form's own offsets are in the drawing, as in town
         _messagesChild = _frame.Adopt(GameWindow.Messages, "Messages", MessagesBox);
         _messagesChild.Restored += _ => Avalonia.Threading.Dispatcher.UIThread.Post(ShowMessages, Avalonia.Threading.DispatcherPriority.Background);
@@ -197,6 +199,10 @@ public partial class DungeonWindow
         ModSlots.AddObjectsCommands(PackModButtons, () => new Mordor.Modding.ObjectsCommandContext(_ch, inDungeon: true, inCombat: Engaged, Say, Lookup),
             () => { SaveChar(); RefreshPack(); RefreshBuffers(); Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch)); });
         ModSlots.OnModsChanged(this, RefreshParty);   // a mod party column switched on or off
+        // a mod freeing Objects & Spells and Party Information to any size (ModUI.FreeResize, the QoL's
+        // Free window sizes), or holding them to their proportions again: as the mods ask now, and on every change
+        _frame.FollowMods();
+        ModSlots.OnModsChanged(this, _frame.FollowMods);
         ModSlots.OnLiveModsChanged(this, RefreshPack);   // a mod's pack-line marks switched on or off
     }
 

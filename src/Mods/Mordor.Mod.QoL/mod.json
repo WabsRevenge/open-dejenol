@@ -1,7 +1,7 @@
 {
   "id": "QoL",
   "name": "Quality of Life",
-  "version": "1.14.1",
+  "version": "1.15.0",
   "author": "OpenDejenol",
   "gameVersion": "1.1",
   "assembly": "Mordor.Mod.QoL.dll",
@@ -24,6 +24,7 @@
   "settings": [
     { "key": "UnlockedStoreAlignment", "label": "Unlocked Store alignment choice", "description": "Another item can be picked while Select Alignment is up in the Store.", "default": true },
     { "key": "ToolbarTooltips", "label": "Toolbar tooltips", "description": "Each toolbar button names its function and key under the mouse.", "default": true },
+    { "key": "FreeResize", "label": "Free window sizes", "description": "Objects & Spells, Party Information and the General Store can be dragged to any size; lists use the room.", "default": true },
     { "key": "XpToNextColumn", "label": "Next column (XP to next level)", "description": "A Next column in Party Information with the experience still needed.", "default": true },
     { "key": "HpSpBars", "label": "HP/SP bars", "description": "Hit point and spell point bars in Party Information.", "default": true },
     { "key": "XpBar", "label": "XP bar", "description": "A bar to the next level, then to the pin, behind the Next column's figure.", "default": true },
@@ -37,7 +38,7 @@
   "settingsWindow": {
     "title": "Quality of Life settings",
     "groups": [
-      { "label": "General", "description": "The Store's unlocked alignment choice and the toolbar's tooltips.", "keys": [ "UnlockedStoreAlignment", "ToolbarTooltips" ] },
+      { "label": "General", "description": "The Store's unlocked alignment choice, the toolbar's tooltips and free window sizes.", "keys": [ "UnlockedStoreAlignment", "ToolbarTooltips", "FreeResize" ] },
       { "label": "Town gold", "description": "In town, gold kept in the bank for you and charges covered from it. The dungeon's gold is always split evenly.", "keys": [ "TownGold" ] },
       { "label": "Enhanced character UI", "description": "Adds a Next column, HP/SP and XP bars, quest marks and unidentified-item marks.", "keys": [ "XpToNextColumn", "HpSpBars", "XpBar", "MarkActiveQuests", "MarkUnidentified" ] },
       { "label": "Enhanced store UI", "description": "Adds Slot and Worn columns, sortable headings, and a note of what a sale stocks to the Store.", "keys": [ "StoreSlotColumns", "StoreSortable", "SayStoreShelved" ] },

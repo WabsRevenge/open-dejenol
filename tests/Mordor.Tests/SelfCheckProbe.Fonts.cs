@@ -265,6 +265,10 @@ public static partial class SelfCheckProbe
               Src("ExchangeWindow.cs").Contains("double clientW = (Math.Max(3195 + 3090, 4530 + 1740) + Margin) / 15.0 * grow.X, clientH = (5070 + 345 + Margin) / 15.0 * grow.Y;"), true);
         Check("the automap's row numbers have room for the widest in the chosen font",
               Src("AutomapWindow.axaml.cs").Contains("GutterLeft = GutterFor(h);"), true);
+        Check("... and its column numbers room below for their line, and past the map for the last one's end (2026-11-28)",
+              Src("AutomapWindow.axaml.cs").Contains("(GutterBottom, GutterRight) = ColumnGutters(w);")
+              && Src("AutomapWindow.axaml.cs").Contains("MapArea.Width = GutterLeft + bw + GutterRight;")
+              && Src("AutomapWindow.axaml.cs").Contains("MapArea.Height = bh + GutterBottom;"), true);
         Check("the Quality of Life mod's own views set no font: they take the game's where they are put",
               fontLine.IsMatch(PortSource("src/Mods", "Mordor.Mod.QoL", "Views.cs")), false);
         Check("the Store's mod check box is VB's compact box in the Store's face",

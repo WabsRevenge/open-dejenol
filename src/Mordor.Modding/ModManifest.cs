@@ -146,6 +146,14 @@ public sealed class ModManifest
     /// null: its settings are then listed on the Mods page itself.
     /// </summary>
     public ModSettingsWindowSpec? SettingsWindow { get; set; }
+    /// <summary>
+    /// The files the mod keeps for itself in the saves folder (<see cref="IModContext.DataDirectory"/>),
+    /// by bare name - the DPS Meter's <c>dpsmeter.json</c> (API version 18). The game never takes one
+    /// for a character: one that will not read, or is caught mid-write, is no damaged save
+    /// (SaveRecovery.ModDataFiles), and the save journal does not log its writes. Read for every mod
+    /// found, on or off, as its file stays in the folder either way. Empty by default.
+    /// </summary>
+    public List<string> DataFiles { get; set; } = new();
 
     private static readonly JsonSerializerOptions Options = new()
     {

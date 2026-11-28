@@ -49,20 +49,20 @@ public static partial class ModProbe
             Check("QoL manifest found", qol != null, true);
             Check("QoL manifest has no problem", qol?.Problem, null);
             Check("QoL name", qol?.Manifest.Name, "Quality of Life");
-            Check("QoL declares a toggle per feature again (1.11.0; General's two again, 1.12.0), in its settings window's order", string.Join(",", qol?.Manifest.Settings.Select(t => t.Key) ?? Array.Empty<string>()),
-                  "UnlockedStoreAlignment,ToolbarTooltips,XpToNextColumn,HpSpBars,XpBar,MarkActiveQuests,MarkUnidentified,StoreSlotColumns,StoreSortable,SayStoreShelved,ColorCodedCombatMessages");
-            Check("QoL version", qol?.Manifest.Version, "1.14.1");
+            Check("QoL declares a toggle per feature again (1.11.0; General's two again, 1.12.0; Free window sizes, 1.15.0), in its settings window's order", string.Join(",", qol?.Manifest.Settings.Select(t => t.Key) ?? Array.Empty<string>()),
+                  "UnlockedStoreAlignment,ToolbarTooltips,FreeResize,XpToNextColumn,HpSpBars,XpBar,MarkActiveQuests,MarkUnidentified,StoreSlotColumns,StoreSortable,SayStoreShelved,ColorCodedCombatMessages");
+            Check("QoL version", qol?.Manifest.Version, "1.15.0");
             var qolWin = qol?.Manifest.SettingsWindow;
             Check("QoL has a settings window of its own: its title and five groups, General first, Town gold one choice",
                   $"{qolWin?.Title}: {string.Join(" | ", qolWin?.Groups.Select(g => g.Label + " (" + string.Join(",", g.Keys) + ")") ?? Array.Empty<string>())}",
-                  "Quality of Life settings: General (UnlockedStoreAlignment,ToolbarTooltips) | Town gold (TownGold) | Enhanced character UI (XpToNextColumn,HpSpBars,XpBar,MarkActiveQuests,MarkUnidentified) | Enhanced store UI (StoreSlotColumns,StoreSortable,SayStoreShelved) | Color-coded combat messages (ColorCodedCombatMessages)");
+                  "Quality of Life settings: General (UnlockedStoreAlignment,ToolbarTooltips,FreeResize) | Town gold (TownGold) | Enhanced character UI (XpToNextColumn,HpSpBars,XpBar,MarkActiveQuests,MarkUnidentified) | Enhanced store UI (StoreSlotColumns,StoreSortable,SayStoreShelved) | Color-coded combat messages (ColorCodedCombatMessages)");
             Check("every group and setting has a short description (the tooltips)",
                   (qolWin?.Groups.All(g => g.Description != "") ?? false) && (qol?.Manifest.Settings.All(t => t.Description != "" && t.Description.Length <= 110) ?? false), true);
             Check("every key a group names is declared, and every toggle is in a group",
                   (qolWin?.Groups.SelectMany(g => g.Keys).All(k => qol!.Manifest.Settings.Any(t => t.Key == k) || qol.Manifest.Choices.Any(c => c.Key == k)) ?? false)
                   && (qol?.Manifest.Settings.All(t => qolWin!.Groups.Any(g => g.Keys.Contains(t.Key))) ?? false), true);
             Check("the group lines", string.Join(" | ", qolWin?.Groups.Select(g => g.Description) ?? Array.Empty<string>()),
-                  "The Store's unlocked alignment choice and the toolbar's tooltips. | In town, gold kept in the bank for you and charges covered from it. The dungeon's gold is always split evenly. | Adds a Next column, HP/SP and XP bars, quest marks and unidentified-item marks. | Adds Slot and Worn columns, sortable headings, and a note of what a sale stocks to the Store. | Colours combat lines in the Messages window by kind.");
+                  "The Store's unlocked alignment choice, the toolbar's tooltips and free window sizes. | In town, gold kept in the bank for you and charges covered from it. The dungeon's gold is always split evenly. | Adds a Next column, HP/SP and XP bars, quest marks and unidentified-item marks. | Adds Slot and Worn columns, sortable headings, and a note of what a sale stocks to the Store. | Colours combat lines in the Messages window by kind.");
             Check("QoL's one choice: Town gold, Everyone's own bank by default (1.13.0; Party gold and its All to the leader gone)",
                   string.Join(";", qol?.Manifest.Choices.Select(c => $"{c.Key} {c.Label}: {string.Join("|", c.Options)} ({c.Default}) {c.Description}") ?? Array.Empty<string>()),
                   "TownGold Town gold: Off|Everyone's own bank|Leader's bank (Everyone's own bank) Where the party's gold is kept in town, and who covers a charge the payer is short of.");
@@ -77,7 +77,7 @@ public static partial class ModProbe
                 or "PartyGold" or "AutoDepositInTown" or "SaleGoldToBank" or "PartyCoversShortfall" or "DepositOnArrival") ?? Array.Empty<string>()), "");
             Check("the old gold keys are not choices either", string.Join(",", qol?.Manifest.Choices.Select(c => c.Key).Where(k => k != "TownGold") ?? Array.Empty<string>()), "");
             Check("the feature labels", string.Join(" | ", qol?.Manifest.Settings.Select(t => t.Label) ?? Array.Empty<string>()),
-                  "Unlocked Store alignment choice | Toolbar tooltips | Next column (XP to next level) | HP/SP bars | XP bar | Quest marks | Unidentified-item marks | Slot and Worn columns | Sortable column headings | Note what a sale stocks | Color-coded combat messages");
+                  "Unlocked Store alignment choice | Toolbar tooltips | Free window sizes | Next column (XP to next level) | HP/SP bars | XP bar | Quest marks | Unidentified-item marks | Slot and Worn columns | Sortable column headings | Note what a sale stocks | Color-coded combat messages");
 
             // ---- mods off: the original's answers ----
             Console.WriteLine("mods off (nothing enabled - the default):");
@@ -87,6 +87,8 @@ public static partial class ModProbe
             Check("Store: row change while choosing", off.StoreAllowsRowChangeWhileChoosing(), false);
             Check("town ALT-p", off.CityAltP(new CityAltPRequest(party, party.Selected)).Action, CityAltPAction.PoolOnHand);
             Check("toolbar tooltip", off.ToolbarTooltip(new ToolbarButton("Automap", "AutoMap", "F8")), null);
+            Check("no window freed to any size: each as the original has it (ModUI.FreeResize)",
+                  Enum.GetValues<GameWindow>().Count(off.FreesSize), 0);
             Check("Objects & Spells commands", off.ObjectsCommands.Count(), 0);
             Check("Bank commands: none, the Bank is the original's (and the port's two buttons)", off.BankCommands.Count(), 0);
             Check("party columns", off.ShownPartyColumns().Count, 0);
@@ -134,6 +136,11 @@ public static partial class ModProbe
             Check("tooltip AutoMap", on.ToolbarTooltip(new ToolbarButton("Automap", "AutoMap", "F8")), "AutoMap (F8)");
             Check("tooltip Control Panel", on.ToolbarTooltip(new ToolbarButton("ControlPanel", "Control Panel", "F10")), "Control Panel (F10)");
             Check("tooltip Page (no key)", on.ToolbarTooltip(new ToolbarButton("Page", "Page", null)), "Page");
+            Check("Free window sizes (1.15.0): Objects & Spells, Party Information and the General Store freed, and nothing else",
+                  string.Join(",", Enum.GetValues<GameWindow>().Where(on.FreesSize)), "ObjectsAndSpells,GeneralStore,Group");
+            lm!.Settings.Set("FreeResize", false);
+            Check("... and with it unticked, none", Enum.GetValues<GameWindow>().Count(on.FreesSize), 0);
+            lm.Settings.Set("FreeResize", true);
             Check("no mod window (the Combat Log is gone, 1.9.0)", on.Windows.Count(), 0);
             Check("Messages keeps the original's 20 (the Combat Log's 200 gone with it)", on.MessagesKept(MessageList.Kept), 20);
             Check("combat colours: the party's side, the foes', a chest, a join, the rest",
@@ -143,7 +150,7 @@ public static partial class ModProbe
             Check("Sort command added", sort.Command != null, true);
             Check("Sort shown", sort.Command != null && on.IsShown(sort.Mod, sort.Command), true);
             Check("party columns shown (the XP bar rides in Next)", string.Join(",", on.ShownPartyColumns().Select(c => c.Column.Header)), "HP/SP,Next");
-            Check("save tag", string.Join(",", on.SaveTag() ?? new List<string>()), "QoL@1.14.1");
+            Check("save tag", string.Join(",", on.SaveTag() ?? new List<string>()), "QoL@1.15.0");
             Check("a save's missing mods", string.Join(",", on.MissingFrom(new[] { "QoL@1.0.0", "Other@2" })), "Other@2");
             Check("an untagged save misses none", on.MissingFrom(null).Count, 0);
 
@@ -749,13 +756,13 @@ public static partial class ModProbe
         {
             var d = on.PackRowDecoration(ch, usable, new InventorySlot { ItemId = usable.Id, Known = known }, 1);
             var parts = new List<string>();
-            for (; d != null; d = d.Then) parts.Add($"'{d.Suffix}' {d.Colour} {d.Tooltip}");
+            for (; d != null; d = d.Then) parts.Add($"'{d.Suffix}' {d.Ink} {d.Colour?.ToString() ?? "-"} {d.Tooltip}");
             return parts.Count == 0 ? "none" : string.Join(" | ", parts);
         }
         on.Settings.WriteFlag("QoL", "StoreSlotColumns", false);   // the marks alone first
-        Check("Barely", Mark(IdLevel.Barely), "' ?' (230, 90, 80) Barely identified");
-        Check("Partial", Mark(IdLevel.Partial), "' ?' (235, 160, 50) Partly identified");
-        Check("Mostly", Mark(IdLevel.Mostly), "' ?' (225, 215, 100) Mostly identified");
+        Check("Barely", Mark(IdLevel.Barely), "' ?' Mordor.Ink.IdBarely - Barely identified");
+        Check("Partial", Mark(IdLevel.Partial), "' ?' Mordor.Ink.IdPartly - Partly identified");
+        Check("Mostly", Mark(IdLevel.Mostly), "' ?' Mordor.Ink.IdMostly - Mostly identified");
         Check("All: no mark", Mark(IdLevel.All), "none");
         on.Settings.WriteFlag("QoL", "MarkUnidentified", false);
         Check("toggle off: no mark", Mark(IdLevel.Barely), "none");
@@ -817,11 +824,11 @@ public static partial class ModProbe
         string l = Label(Character.WearClassOf(usable));
         string tip = $"{Mdata1.ItemDescriptions[Character.WearClassOf(usable)].Name.Trim()} - {Mdata1.ItemTypeName(usable.Type).Trim()}";
         on.Settings.WriteFlag("QoL", "StoreSlotColumns", true);
-        Check("Barely: the mark alone, no label", mark(IdLevel.Barely), "' ?' (230, 90, 80) Barely identified");
-        Check("Partial: the mark, then the label", mark(IdLevel.Partial), $"' ?' (235, 160, 50) Partly identified | ' [{l}]' (140, 140, 155) {tip}");
-        Check("All: the label alone", mark(IdLevel.All), $"' [{l}]' (140, 140, 155) {tip}");
+        Check("Barely: the mark alone, no label", mark(IdLevel.Barely), "' ?' Mordor.Ink.IdBarely - Barely identified");
+        Check("Partial: the mark, then the label", mark(IdLevel.Partial), $"' ?' Mordor.Ink.IdPartly - Partly identified | ' [{l}]' Mordor.Ink.RowNote - {tip}");
+        Check("All: the label alone", mark(IdLevel.All), $"' [{l}]' Mordor.Ink.RowNote - {tip}");
         on.Settings.WriteFlag("QoL", "MarkUnidentified", false);
-        Check("marks off: Mostly has the label alone", mark(IdLevel.Mostly), $"' [{l}]' (140, 140, 155) {tip}");
+        Check("marks off: Mostly has the label alone", mark(IdLevel.Mostly), $"' [{l}]' Mordor.Ink.RowNote - {tip}");
         Check("marks off: Barely has nothing", mark(IdLevel.Barely), "none");
         on.Settings.WriteFlag("QoL", "MarkUnidentified", true);
         // pack slot 0 is the Hands, MDATA3's item 0 (sub0F74, MAINMOD2.BAS:1723): no "[Weapon]" after them
@@ -1244,12 +1251,12 @@ public static partial class ModProbe
         string Mark(IdLevel known)
         {
             var d = on.BankRowDecoration(ch, one, new InventorySlot { ItemId = one.Id, Known = known }, 3);
-            return d == null ? "none" : $"'{d.Suffix}' {d.Colour} {d.Tooltip}{(d.Then == null ? "" : " and more")}";
+            return d == null ? "none" : $"'{d.Suffix}' {d.Ink} {d.Colour?.ToString() ?? "-"} {d.Tooltip}{(d.Then == null ? "" : " and more")}";
         }
         on.Settings.WriteFlag("QoL", "StoreSlotColumns", true);   // the pack would add its slot label; the Bank does not
-        Check("Bank line, Barely", Mark(IdLevel.Barely), "' ?' (230, 90, 80) Barely identified");
-        Check("Bank line, Partial", Mark(IdLevel.Partial), "' ?' (235, 160, 50) Partly identified");
-        Check("Bank line, Mostly", Mark(IdLevel.Mostly), "' ?' (225, 215, 100) Mostly identified");
+        Check("Bank line, Barely", Mark(IdLevel.Barely), "' ?' Mordor.Ink.IdBarely - Barely identified");
+        Check("Bank line, Partial", Mark(IdLevel.Partial), "' ?' Mordor.Ink.IdPartly - Partly identified");
+        Check("Bank line, Mostly", Mark(IdLevel.Mostly), "' ?' Mordor.Ink.IdMostly - Mostly identified");
         Check("Bank line, All: no mark", Mark(IdLevel.All), "none");
         on.Settings.WriteFlag("QoL", "MarkUnidentified", false);
         Check("Bank line, mark toggle off: none", Mark(IdLevel.Barely), "none");

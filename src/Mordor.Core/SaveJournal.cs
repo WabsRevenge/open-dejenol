@@ -130,7 +130,7 @@ public static class SaveJournal
                          ?? want;
             var twins = names.Where(n => n != onDisk && string.Equals(n, onDisk, StringComparison.OrdinalIgnoreCase)).ToList();
             byte[]? bytes = null;
-            try { bytes = File.ReadAllBytes(Path.Combine(folder, onDisk)); } catch { }
+            try { bytes = SafeFile.ReadAllBytes(Path.Combine(folder, onDisk)); } catch { }
             var sb = new StringBuilder($"LOAD \"{ch.Name.TrimEnd()}\" how: {how}; ");
             if (bytes == null) sb.Append($"file \"{onDisk}\" could not be read");
             else
@@ -276,7 +276,7 @@ public static class SaveJournal
     /// <summary>The first 12 hex digits of the SHA-256.</summary>
     public static string Short(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant();
 
-    /// <summary>The file's name when it is one the journal follows: in the saves folder itself, not the journal, a .tmp or an .ini.</summary>
+    /// <summary>The file's name when it is one the journal follows: in the saves folder itself, not the journal, a .tmp, an .ini, or a mod's own file (SaveRecovery.ModDataFiles: the DPS Meter's tally, written every quiet second of a fight, would push the characters' history out).</summary>
     private static string? InJournal(string path)
     {
         if (_folder is not string folder) return null;
@@ -287,7 +287,7 @@ public static class SaveJournal
             return null;
         string name = Path.GetFileName(full);
         if (name == FileName || name.EndsWith(SafeFile.TempSuffix, StringComparison.OrdinalIgnoreCase)
-            || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) return null;
+            || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) || SaveRecovery.IsModFile(name)) return null;
         return name;
     }
 

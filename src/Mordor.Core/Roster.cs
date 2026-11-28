@@ -105,6 +105,14 @@ public static class Roster
                 c = Character.Load(f);
                 if (mine && !string.IsNullOrWhiteSpace(c.Name)) f = FileNamed(f, Character.SafeFileName(c.Name) + ".json");
             }
+            catch (Exception ex) when (SafeFile.IsBusy(ex))
+            {
+                // held by something else past the read's retries (a mod moving its own file over, a
+                // virus scanner): not damage - said in crash.log if it may be a character, and left
+                // out of this list only
+                if (SaveRecovery.MayBeCharacter(f)) SaveRecovery.Busy(f, ex);
+                continue;
+            }
             catch (Exception ex)
             {
                 // a character file that will not read is reported and, if it can be, put back from

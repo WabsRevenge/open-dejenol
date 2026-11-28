@@ -46,6 +46,60 @@ public static class MapRecord
     public static int WallBehind(int secretBit) =>
         secretBit == Floor.SECRET_DOOR_EAST ? Floor.WALL_EAST : Floor.WALL_NORTH;
 
+    /// <summary>mc015C = 15, the deepest level the map write below takes (MAZEMOD.BAS:25, 1502).</summary>
+    public const int LastLevel = 15;
+
+    /// <summary>
+    /// <c>fn0ABD(x, y, flags)</c> (MAZEMOD.BAS:1500-1509), the one routine in the original that puts
+    /// a square's word into the automap file, writes only when the character is on a dungeon level -
+    /// <c>DungeonLevel &gt;= 1 And DungeonLevel &lt;= mc015C</c> - and none of the three lost flags is
+    /// up: <c>M59F4(mc007E)</c>, <c>M59F4(m0088)</c> and <c>M59F4(mc00B2)</c>, which are 1, 0 and 2 in
+    /// that module (MAZEMOD.BAS:8, 9, 11) - the square, the floor and the facing. Otherwise the Put is
+    /// skipped and the routine still answers True, so no caller can tell. Every write in the original
+    /// goes through it - the step (MAZEMOD.BAS:1640, 1663, 1688), perception (595, 641), the door
+    /// walked through and the wall bumped in fog (MAINMOD2.BAS:3782, 3802, 3822, 3842, 3889), rock
+    /// and Detect Rock (1199, 1241, 1251, 4565, 5872) - so whatever a caller tests for itself, the
+    /// facing flag alone stops the write. The port had written while lost wherever the caller made
+    /// no test of its own, and on the facing flag everywhere.
+    ///
+    /// The flags are <c>Chars(m00C0)</c>'s, the leader's, which sub0848 hands to the whole party.
+    /// The level is the one being written, which in the original is always that character's own.
+    /// </summary>
+    public static bool MayWrite(Character leader, int level) =>
+        level >= 1 && level <= LastLevel
+        && !leader.LostPosition && !leader.LostLevel && !leader.LostFacing;
+
+    /// <summary>Set a flag on the map through <see cref="MayWrite"/>, as every fn0ABD write is.</summary>
+    public static void Record(SharedMap map, Character leader, int level, int x, int y, int width, int bit)
+    {
+        if (MayWrite(leader, level)) map.Record(level, x, y, width, bit);
+    }
+
+    /// <summary>
+    /// Clear a flag on the map through <see cref="MayWrite"/>. The original never clears a bit on
+    /// its own: a secret door found clears the wall in the same word it sets the door in, and
+    /// that word is written like any other, through the same routine
+    /// (MAZEMOD.BAS:1600-1603 then 1640, 1656-1657 then 1663, 1681-1682 then 1688;
+    /// MAINMOD2.BAS:3781-3782, 3801-3802, 3821-3822, 3841-3842) - so while lost neither the door
+    /// nor the cleared wall lands.
+    /// </summary>
+    public static void Unrecord(SharedMap map, Character leader, int level, int x, int y, int width, int bit)
+    {
+        if (MayWrite(leader, level)) map.Unrecord(level, x, y, width, bit);
+    }
+
+    /// <summary>
+    /// A feature worked out by perception, or forced onto the map by an anti-magic refusal: the bit
+    /// goes on the map and is what tells the game you already know (fn0A34 read at MAZEMOD.BAS:632-633),
+    /// written through fn0ABD (595, 641) and so through <see cref="MayWrite"/>.
+    /// </summary>
+    public static void RecordWorkedOut(SharedMap map, Character leader, int level, int x, int y, int width, int bit)
+    {
+        if (!MayWrite(leader, level)) return;
+        map.Record(level, x, y, width, bit);
+        map.Note(level, x, y, width, bit);
+    }
+
     /// <summary>
     /// One roll at noticing a secret door: <c>Int(Rnd * 100) &lt; (fn122A(char, 5, False) / 5)</c>
     /// (MAZEMOD.BAS:1593). Perception is ability 5, and only a fifth of it counts here.
@@ -55,8 +109,17 @@ public static class MapRecord
 
     /// <summary>
     /// Write down what the walker can see from the square they have just stepped onto, and from
-    /// there onto the two squares whose sides they are looking at. Does nothing while they are
-    /// lost, because the original only records when neither lost flag is set (MAZEMOD.BAS:1580).
+    /// there onto the two squares whose sides they are looking at.
+    ///
+    /// Two tests, as in the original. The step's own builds the words and rolls for the secret
+    /// doors only while neither the square nor the floor is lost (M59F4(1) and M59F4(0),
+    /// MAZEMOD.BAS:1586 and 1639). Every write then goes through fn0ABD, which also refuses on the
+    /// facing flag (<see cref="MayWrite"/>): with only the facing lost the secret-door rolls are
+    /// still made - the random numbers are spent - and nothing at all lands on the map. The port
+    /// had tested the two flags and written, so a party that had lost only its facing kept mapping.
+    ///
+    /// <paramref name="c"/> is the leader, Chars(m00C0): the step's lost tests and its secret-door
+    /// rolls, <c>abilityChance(m00C0, mc0180, False) / 5</c> (1598, 1655, 1680), are all theirs.
     /// </summary>
     public static void OnEntry(SharedMap map, Floor fl, Character c, int x, int y,
                                Random rng, Func<short, Item?>? gear = null)
@@ -94,9 +157,11 @@ public static class MapRecord
     /// (<see cref="DungeonNav.WallAhead"/>), so bumping those in fog writes them. Out of fog nothing is
     /// written: stepping onto the square wrote every wall already (MAZEMOD.BAS:1588-1592).
     ///
-    /// The original makes no lost test here, unlike the step itself, so neither does this.
+    /// fn1521 makes no lost test of its own here, but the write is fn0ABD (MAINMOD2.BAS:3889), so
+    /// with any of the three lost flags up nothing lands (<see cref="MayWrite"/>). The port had read
+    /// the missing local test as no test at all and written the wall while lost.
     /// </summary>
-    public static void OnBumpInFog(SharedMap map, Floor fl, int x, int y, Facing facing)
+    public static void OnBumpInFog(SharedMap map, Character leader, Floor fl, int x, int y, Facing facing)
     {
         if (x < 0 || y < 0 || x >= fl.Width || y >= fl.Height) return;
         if (!fl.Has(x, y, Floor.FOG)) return;
@@ -108,7 +173,7 @@ public static class MapRecord
             _            => (x - 1, y, Floor.WALL_EAST),
         };
         if (cx < 0 || cy < 0 || cx >= fl.Width || cy >= fl.Height) return;
-        map.Record(fl.LevelNum, cx, cy, fl.Width, bit);
+        Record(map, leader, fl.LevelNum, cx, cy, fl.Width, bit);
     }
 
     /// <summary>
@@ -120,6 +185,9 @@ public static class MapRecord
     /// features of every explored square, and **not** the secret doors. A player who had already
     /// found one loses that knowledge and has to find it again - which is the right way round.
     /// Giving them away to save a little re-walking would be the bug this whole change is about.
+    ///
+    /// This is the port's own repair of an old save, not a write the game makes, so it does not go
+    /// through <see cref="MayWrite"/>: the squares it fills in were walked when the old map took them.
     /// </summary>
     public static void BackfillExplored(SharedMap map, Floor fl, IEnumerable<(int x, int y)> explored)
     {
@@ -152,8 +220,12 @@ public static class MapRecord
     /// door or a secret door records that edge and clears the wall the map had in its place. This
     /// is the second way to find a secret door, and the reliable one: the perception roll on
     /// <see cref="OnEntry"/> may never come up, but a door you have opened is a door you have seen.
+    ///
+    /// fn1521 makes no lost test of its own; the word goes out through fn0ABD (MAINMOD2.BAS:3782,
+    /// 3802, 3822, 3842), so while any of the three lost flags is up neither the door nor the
+    /// cleared wall lands (<see cref="MayWrite"/>). The port had tested two of the flags.
     /// </summary>
-    public static void OnPassingThrough(SharedMap map, Floor fl, int x, int y, Facing dir)
+    public static void OnPassingThrough(SharedMap map, Character leader, Floor fl, int x, int y, Facing dir)
     {
         int w = fl.Width, level = fl.LevelNum;
         (int cx, int cy, int wallBit, int doorBit, int secretBit) = dir switch
@@ -170,8 +242,8 @@ public static class MapRecord
         bool door = (truth & (1L << doorBit)) != 0;
         if (!secret && !door) return;
 
-        map.Record(level, cx, cy, w, secret ? secretBit : doorBit);
-        map.Unrecord(level, cx, cy, w, wallBit);
+        Record(map, leader, level, cx, cy, w, secret ? secretBit : doorBit);
+        Unrecord(map, leader, level, cx, cy, w, wallBit);
     }
 
 
@@ -185,20 +257,20 @@ public static class MapRecord
         {
             // the features go down whatever the weather
             foreach (int bit in Features)
-                if ((truth & (1L << bit)) != 0) map.Record(level, x, y, w, bit);
+                if ((truth & (1L << bit)) != 0) Record(map, c, level, x, y, w, bit);
 
             // MAZEMOD.BAS:1618-1623 - the far edges of the grid are walls, and you can see that
             if (!foggy)
             {
-                if (x == fl.Width - 1) map.Record(level, x, y, w, Floor.WALL_EAST);
-                if (y == fl.Height - 1) map.Record(level, x, y, w, Floor.WALL_NORTH);
+                if (x == fl.Width - 1) Record(map, c, level, x, y, w, Floor.WALL_EAST);
+                if (y == fl.Height - 1) Record(map, c, level, x, y, w, Floor.WALL_NORTH);
             }
         }
 
         if (foggy) return;   // in fog the edges are not written down at all
 
         foreach (int bit in only ?? OwnEdges)
-            if ((truth & (1L << bit)) != 0) map.Record(level, x, y, w, bit);
+            if ((truth & (1L << bit)) != 0) Record(map, c, level, x, y, w, bit);
 
         foreach (int bit in secret >= 0 ? new[] { secret } : SecretEdges)
         {
@@ -208,10 +280,10 @@ public static class MapRecord
             int wall = WallBehind(bit);
             if (NoticesSecretDoor(c, rng, gear))
             {
-                map.Record(level, x, y, w, bit);
-                map.Unrecord(level, x, y, w, wall);
+                Record(map, c, level, x, y, w, bit);
+                Unrecord(map, c, level, x, y, w, wall);
             }
-            else map.Record(level, x, y, w, wall);
+            else Record(map, c, level, x, y, w, wall);
         }
     }
 }

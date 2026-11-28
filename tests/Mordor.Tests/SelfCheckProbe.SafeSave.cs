@@ -127,6 +127,59 @@ public static partial class SelfCheckProbe
             Check("...and the player is told once, with where to look",
                   notices.Count == 1 && notices[0].Contains("\"Ann.json\"") && notices[0].Contains("crash.log"), true);
 
+            // ---- a file in use is not a damaged one (dpsmeter.json caught as the DPS Meter moved it over) ----
+            string busy = Directory.CreateDirectory(Path.Combine(scratch, "busy")).FullName;
+            Make("Cas").Save(Path.Combine(busy, "Cas.json"));
+            Make("Dee").Save(Path.Combine(busy, "Dee.json"));
+            Check("a busy folder's characters listed", string.Join(",", Roster.Saved(busy).Select(p => p.Ch.Name).OrderBy(n => n)), "Cas,Dee");
+            string dee = Path.Combine(busy, "Dee.json");
+            string deeText = File.ReadAllText(dee);
+            log.Clear();
+            SaveRecovery.TakeNotices();
+            List<string> listed;
+            using (new FileStream(dee, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                listed = Roster.Saved(busy).Select(p => p.Ch.Name).ToList();
+                Roster.Saved(busy);
+            }
+            Check("a character file held by something else: the others still listed", string.Join(",", listed), "Cas");
+            Check("...no box for the player", SaveRecovery.TakeNotices().Count, 0);
+            Check("...not taken for damaged: nothing in damaged/, nothing put back",
+                  Directory.Exists(Path.Combine(busy, SaveRecovery.DamagedDir)) || log.Any(l => l.Contains("put back") || l.Contains("could not be read:")), false);
+            Check("...one line in crash.log, not one at every list",
+                  log.Count(l => l.Contains("Dee.json") && l.Contains("in use by something else") && l.Contains("not taken for damaged")), 1);
+            Check("...and the file is as it was, listed again once it is free",
+                  File.ReadAllText(dee) == deeText && Roster.Saved(busy).Any(p => p.Ch.Name == "Dee"), true);
+            Check("a file held for a moment is read (the read's retries)", ((Func<string>)(() =>
+            {
+                var held = new FileStream(dee, FileMode.Open, FileAccess.Read, FileShare.None);
+                var release = Task.Run(async () => { await Task.Delay(25); held.Dispose(); });
+                string name = Character.Load(dee).Name;
+                release.Wait();
+                return name;
+            }))(), "Dee");
+            Check("SafeFile.IsBusy: a sharing violation is; a missing file, bad JSON and bad data are not",
+                  $"{SafeFile.IsBusy(new IOException("held", unchecked((int)0x80070020)))} {SafeFile.IsBusy(new FileNotFoundException())} "
+                  + $"{SafeFile.IsBusy(new System.Text.Json.JsonException())} {SafeFile.IsBusy(new InvalidDataException())}",
+                  "True False False False");
+            // a mod's own file, declared in its mod.json (dataFiles): never a character, whole, garbled or held
+            SaveRecovery.ModDataFiles(new[] { "testmod-tally.json" });
+            string modFile = Path.Combine(busy, "testmod-tally.json");
+            File.WriteAllText(modFile, "{ \"Characters\": { \"Cas\": ");
+            log.Clear();
+            Roster.Saved(busy);
+            using (new FileStream(modFile, FileMode.Open, FileAccess.Read, FileShare.None)) Roster.Saved(busy);
+            Check("a mod's declared file garbled or held: not a character, nothing said or shown",
+                  $"{SaveRecovery.MayBeCharacter(modFile)} {SaveRecovery.TakeNotices().Count} {log.Count(l => l.Contains("testmod-tally.json"))}", "False 0 0");
+            Check("...and a file not declared still may be one", SaveRecovery.MayBeCharacter(Path.Combine(busy, "othermod.json")), true);
+            // and damage is still damage: a character file that reads and will not parse is reported
+            File.WriteAllText(Path.Combine(busy, "Eve.json"), "{ \"Name\": \"Eve\", \"Gol");
+            log.Clear();
+            Roster.Saved(busy);
+            notices = SaveRecovery.TakeNotices();
+            Check("a garbled character file beside them is still reported damaged, and the player told",
+                  notices.Count == 1 && notices[0].Contains("\"Eve.json\"") && log.Any(l => l.Contains("Eve.json") && l.Contains("could not be read:")), true);
+
             // ---- a saves folder that moves between Windows, Linux and a browser ----
             if (OperatingSystem.IsWindows())
                 Check("the file-name rule is exactly Windows' own forbidden set, so no Windows save changes name",

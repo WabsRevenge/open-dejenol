@@ -57,8 +57,9 @@ public sealed class MdiFrame
         // a window whose drawing a larger Options font made taller (the Dungeon, Party Information)
         // takes its own height for its width, so the windows arranged under it are not overlapped
         foreach (var (child, which) in Children)
-            if (child.AspectHeight != null && (int)which < drawn.Length)
-                drawn[(int)which].Height = Math.Max(WindowLayout.Minimum(which).H, child.AspectHeight(drawn[(int)which].Width));
+            if ((int)which < drawn.Length)
+                drawn[(int)which].Height = Math.Max(WindowLayout.Minimum(which).H,
+                    OpeningHeight(child, which, drawn[(int)which].Width, drawn[(int)which].Height));
         var (fw, fh) = OuterFrameSize();
         // extfn01D2 is GetSystemMetrics (MODULE1.BAS:23): SM_CYCAPTION 4 and SM_CYFRAME 33.
         // A mod's Party Information column shown: the Automap is kept off it (WindowLayout.Arrange)
@@ -71,6 +72,22 @@ public sealed class MdiFrame
             leader.Windows[i].Top = drawn[i].Top;
             leader.Windows[i].State = drawn[i].State;
         }
+    }
+
+    /// <summary>
+    /// The height a child opens at for a placement <paramref name="width"/> by <paramref name="height"/>:
+    /// a window that keeps its proportions takes the height its width asks for
+    /// (<see cref="MdiChild.AspectHeight"/>), as its Form_Resize gives it; a free one keeps the height
+    /// it was given, save that one with a taller drawing (<see cref="MdiChild.FormHeight"/>) left at
+    /// the form's own proportion - a new character's, Reset's, or one saved while the height still
+    /// followed the width - opens at its drawing's height, as it did then.
+    /// </summary>
+    private static double OpeningHeight(MdiChild child, GameWindow which, double width, double height)
+    {
+        if (child.AspectHeight != null) return child.AspectHeight(width);
+        if (child.FormHeight != null && Math.Abs(height - WindowLayout.AspectHeight(which, width)) <= 0.5)
+            return child.FormHeight(width);
+        return height;
     }
 
     /// <summary>
@@ -141,6 +158,53 @@ public sealed class MdiFrame
     }
 
     /// <summary>
+    /// The windows a mod may free (<see cref="Mordor.Modding.ModUI.FreeResize"/>) of those that keep
+    /// their proportions: the ones whose contents have a layout for any shape - Objects &amp; Spells,
+    /// whose lists take the room (<see cref="ObjectsForm.Reflow"/>), and Party Information, whose
+    /// rows spread down it and whose names take it across (<see cref="CityWindow.WirePartyRoom"/>).
+    /// The character window and the Dungeon keep theirs whatever a mod asks.
+    /// </summary>
+    public static bool Freeable(GameWindow which) => which is GameWindow.ObjectsAndSpells or GameWindow.Group;
+
+    /// <summary>The height each freed window's width asked for while it was held to it, kept to hold it again.</summary>
+    private readonly Dictionary<MdiChild, Func<double, double>> _heldTo = new();
+
+    /// <summary>
+    /// Frees or holds again each window a mod may free (<see cref="Freeable"/>), as the running mods
+    /// ask now (<see cref="Mordor.Modding.ModHost.FreesSize"/>). Freed, the grip drags its height as
+    /// freely as its width, its drawing zooms by the smaller of the two ratios
+    /// (<see cref="ShrinkToFit.ByWidth"/> off) and a placement at the form's own proportion still
+    /// opens at the height the form asks for (<see cref="MdiChild.FormHeight"/>). Held again, the
+    /// height is put back to the one its width asks for at once, as Form_Resize does. With no mod
+    /// asking, nothing is touched: every window is the original's. Called once the windows are
+    /// built, and again whenever a mod setting changes.
+    /// </summary>
+    public void FollowMods()
+    {
+        var mods = Mordor.Modding.ModHost.Active;
+        foreach (var (child, which) in Children)
+        {
+            if (!Freeable(which) || !WindowLayout.KeepsAspect(which)) continue;
+            bool free = mods.FreesSize(which);
+            var fit = child.Body as ShrinkToFit;
+            if (free && child.AspectHeight is { } held)
+            {
+                _heldTo[child] = held;
+                child.AspectHeight = null;
+                child.FormHeight = held;
+            }
+            else if (!free && child.AspectHeight == null && _heldTo.Remove(child, out var hold))
+            {
+                child.AspectHeight = hold;
+                child.FormHeight = null;
+                if (!child.Maximised && !child.Minimised && !double.IsNaN(child.Width))
+                    child.Height = Math.Max(child.MinHeight, hold(child.Width));
+            }
+            if (fit != null && fit.Grow && fit.Child is ElasticCanvas) fit.ByWidth = !free;
+        }
+    }
+
+    /// <summary>
     /// A window of the port's own that has no entry in the table and is never saved: the services
     /// of the town, which the original draws as forms of their own (frmCityStore and the rest), as
     /// the port now does too (CityWindow.Services.cs).
@@ -205,7 +269,7 @@ public sealed class MdiFrame
     /// laid out by <c>sub150A</c> straight after the sizes are seeded (CHARCREA.BAS:343) - see
     /// <see cref="WindowLayout.Arrange"/>. Each form's Form_Resize then holds it to its floor and,
     /// for four of them, sets its height from its width (<see cref="WindowLayout.Minimum"/>,
-    /// <see cref="WindowLayout.KeepsAspect"/>).
+    /// <see cref="WindowLayout.KeepsAspect"/>; a mod may free two of them, <see cref="FollowMods"/>).
     /// </summary>
     public void Apply(Character leader, Screens? screens)
     {
@@ -224,8 +288,7 @@ public sealed class MdiFrame
             var r = leader.WindowFor(which);
             double w = Math.Max(child.MinWidth, r.HasSize ? r.Width : WindowLayout.Default(which).W);
             double h = r.HasSize ? r.Height : WindowLayout.Default(which).H;
-            if (child.AspectHeight != null) h = child.AspectHeight(w);
-            h = Math.Max(child.MinHeight, h);
+            h = Math.Max(child.MinHeight, OpeningHeight(child, which, w, h));
             // sub0524 (MAINMOD.BAS:487-494): a window left off the edge of a smaller screen comes
             // back to that edge - the display's, not the frame's
             var (x, y) = WindowLayout.KeptOnScreen(r.Left, r.Top, screenW, screenH);
@@ -368,6 +431,16 @@ public sealed class ShrinkToFit : Decorator
     private double _askedWidth;
 
     /// <summary>
+    /// The width the contents are laid out at before any room is given them: the drawn width and
+    /// <see cref="ExtraWidth"/>. Laid out wider than this, as a window wider than its drawing's
+    /// proportion lays them out, the difference is room the contents may give a list
+    /// (Party Information's names, <see cref="CityWindow.WirePartyRoom"/>).
+    /// </summary>
+    public double LaidOutWidth => _natural.Width > 0 ? _natural.Width + _extraWidth : _askedWidth;
+
+    private bool _byWidth;
+
+    /// <summary>
     /// Zoom by the width alone, and let the contents take whatever height that leaves: for a form
     /// whose Form_Resize ties its height to its width, sizes an Elastic to the client and scales
     /// the fonts by the width (frmParty, FRMGROUP.BAS:117-124; sub07B3, sub07C5,
@@ -375,8 +448,26 @@ public sealed class ShrinkToFit : Decorator
     /// height, which <see cref="ElasticCanvas"/> does for the contents; scaling by the smaller of
     /// the two ratios instead left a blank band down the side or along the bottom, and put a
     /// right-anchored control (Leave) out beyond the drawn form.
+    ///
+    /// Off, the zoom is the smaller of the two ratios: for a window a mod has freed
+    /// (<see cref="MdiFrame.FollowMods"/>), whose height no longer follows its width, so nothing is
+    /// cut off or run together at any shape, and the room left across or down is the contents'.
     /// </summary>
-    public bool ByWidth { get; init; }
+    public bool ByWidth
+    {
+        get => _byWidth;
+        set
+        {
+            if (value == _byWidth) return;
+            _byWidth = value;
+            InvalidateMeasure();
+            InvalidateArrange();
+            ByWidthChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Raised when <see cref="ByWidth"/> is switched (a mod freeing the window, or holding it again).</summary>
+    public event Action? ByWidthChanged;
 
     private double ScaleFor(Size room, bool measure = false)
     {
@@ -412,8 +503,10 @@ public sealed class ShrinkToFit : Decorator
 /// A Canvas that places its children as a VB form's Elastic does when the form is resized
 /// (sub07B3, MAINMOD.BAS:1917-1923): each control's top moves with the client's height. Across it
 /// is an ordinary Canvas - Left, or Right from the edge - since the width is what the whole
-/// drawing is zoomed by (<see cref="ShrinkToFit.ByWidth"/>). Laid out at <see cref="DrawnHeight"/>,
-/// every top is where the form data puts it, so at the form's own proportions it is a Canvas.
+/// drawing is zoomed by (<see cref="ShrinkToFit.ByWidth"/>); in a window a mod has freed, the room a
+/// window wider than the drawing's proportion leaves is the contents' own (<see cref="ShrinkToFit.LaidOutWidth"/>).
+/// Laid out at <see cref="DrawnHeight"/>, every top is where the form data puts it, so at the
+/// form's own proportions it is a Canvas.
 /// </summary>
 public sealed class ElasticCanvas : Canvas
 {

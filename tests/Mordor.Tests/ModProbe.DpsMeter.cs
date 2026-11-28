@@ -44,7 +44,13 @@ public static partial class ModProbe
         var off = Host(Path.Combine(dpsDir, "off.ini"), log, bundled);
         var dm = off.Discovered.FirstOrDefault(d => d.Id == "DpsMeter");
         Check("DpsMeter manifest found, no problem", dm != null && dm.Problem == null, true);
-        Check("its name and version (1.1.0: the XP mode, API version 8)", $"{dm?.Manifest.Name} {dm?.Manifest.Version}", "DPS Meter 1.1.0");
+        Check("its name and version (1.1.1: a tally file in use is read again, not moved aside)", $"{dm?.Manifest.Name} {dm?.Manifest.Version}", "DPS Meter 1.1.1");
+        Check("its tally file declared as its own (dataFiles, API version 18), so never taken for a character",
+              string.Join(",", dm?.Manifest.DataFiles ?? new()) + " " + SaveRecovery.IsModFile(Path.Combine(dpsDir, "dpsmeter.json")) + " " + SaveRecovery.MayBeCharacter(Path.Combine(dpsDir, "dpsmeter.json")), "dpsmeter.json True False");
+        Check("and every shipped mod with a file of its own in the saves folder declares it",
+              string.Join(" ", new[] { "Cartographer", "Kaizen", "ICloudSaves" }.Select(id =>
+                  id + ":" + string.Join(",", off.Discovered.FirstOrDefault(d => d.Id == id)?.Manifest.DataFiles ?? new()))),
+              "Cartographer:cartographer.json Kaizen:kaizen.json ICloudSaves:icloudsaves.json");
         Check("no toggles", dm?.Manifest.Settings.Count, 0);
         Check("not enabled by default", off.IsEnabled("DpsMeter"), false);
         var nobody = Fighter("Nobody", "Warrior", 1);
@@ -349,6 +355,31 @@ public static partial class ModProbe
         var t3 = NewTally(file);
         Check("a garbled file: the tallies start empty", ((IEnumerable<string>)t3.Characters).Count(), 0);
         Check("and it is moved aside, not written over", t3.MovedAside != null && File.Exists((string)t3.MovedAside) && !File.Exists(file), true);
+        // in use by something else as it is read (the game's scan, a virus scanner): not garbled
+        {
+            var seed = NewTally(file, TimeSpan.FromMinutes(10));
+            seed.Add(new CombatDamage(a, 40, DamageKind.Physical, 2, true));
+            seed.Dispose();
+            string whole = File.ReadAllText(file);
+            int asideBefore = Directory.GetFiles(Path.GetDirectoryName(file)!, "dpsmeter.json.bad-*").Length;
+            dynamic t5;
+            using (var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                t5 = NewTally(file, TimeSpan.FromMinutes(10));
+                Check("a tally file in use as it is read: not moved aside, left as it is",
+                      $"{t5.MovedAside == null} {t5.Unread} {Directory.GetFiles(Path.GetDirectoryName(file)!, "dpsmeter.json.bad-*").Length - asideBefore}",
+                      "True True 0");
+                t5.Add(new CombatDamage(a, 5, DamageKind.Magical, 1, true));
+                Check("...the tallies count on in memory", Row(t5, "Anna"), "0/5/0/5/1");
+                t5.Flush();
+                Check("...and it is never written over unread", $"{t5.Writes} {t5.Dirty}", "0 True");
+            }
+            Check("...the file as it was", File.ReadAllText(file) == whole, true);
+            t5.Flush();
+            Check("free again: read, what it held added in, and written", $"{t5.Writes} {t5.Unread} {Row(t5, "Anna")}", "1 False 40/5/0/45/3");
+            Check("...the file holds both", Row(NewTally(file), "Anna"), "40/5/0/45/3");
+            t5.Dispose();
+        }
 
         // ---- the experience (ModEvents.ExperienceGained, API version 8): sub0F11's every award ----
         Console.WriteLine("DPS Meter: experience gained (blows, spells, companions, a chest, the pin):");

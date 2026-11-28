@@ -454,7 +454,7 @@ public partial class DungeonWindow : Window
             // written down about them; give it what it was entitled to show, secrets excepted
             if (nav.Explored.Count > 0 && !_map.HasRecordFor(level))
                 MapRecord.BackfillExplored(_map, nav.Floor, nav.Explored);
-            nav.Mapping = !_ch.IsLost;
+            nav.Mapping = MapRecord.MayWrite(Leader, level);   // as ApplyLost sets it
             _navs[level] = nav;
         }
         return nav;
@@ -919,12 +919,19 @@ public partial class DungeonWindow : Window
                 var (wasX, wasY, wasFacing) = (_nav.X, _nav.Y, _nav.Facing);
                 if (_nav.MoveForward())
                 {
-                    if (!_ch.LostPosition && !_ch.LostLevel)
-                        MapRecord.OnPassingThrough(_map, _nav.Floor, wasX, wasY, wasFacing);
+                    // fn1521 asks nothing itself; fn0ABD refuses the write while lost (MAINMOD2.BAS:3782-3842)
+                    MapRecord.OnPassingThrough(_map, Leader, _nav.Floor, wasX, wasY, wasFacing);
                     // every sub085B line is logged as it is said, in the source's order; the label -
                     // lblSquareInfo, blanked at MAZEMOD.BAS:1545 and written only by the square's
                     // captions - is never put on the list
                     WorkOutWhereYouAre();
+                    // sub0835 writes the square and its two neighbours (MAZEMOD.BAS:1584-1693, fn0ABD
+                    // at 1640, 1663, 1688) before any of the square's effects (1703-1893): a rotator
+                    // that loses you (1730-1741) does so after the step is on the map, and a
+                    // teleporter or chute square is written before it carries you off. The port had
+                    // left the write to the Redraw after AfterMove (corrected 2026-11-27); RerunSquare
+                    // already kept the original's order
+                    RecordArrival();
                     // sub09CC is not asked here: mdrmazShowMaze asks it when the area changes
                     // (see SettleArea, which AfterMove ends in)
                     string label = AfterMove();
@@ -943,7 +950,7 @@ public partial class DungeonWindow : Window
                     // (issue #11). The port had tested the wall bit alone, so a fog square on
                     // those two edges never had its outer side drawn.
                     if (_nav.WallAhead(_nav.Facing))
-                        MapRecord.OnBumpInFog(_map, _nav.Floor, _nav.X, _nav.Y, _nav.Facing);
+                        MapRecord.OnBumpInFog(_map, Leader, _nav.Floor, _nav.X, _nav.Y, _nav.Facing);
                     Audio.Play("OUCH");
                 }
     }
@@ -2256,8 +2263,7 @@ public partial class DungeonWindow : Window
         if (said?.Kind == RefusalKind.AntiMagic && !who.IsLost)
         {
             // mdrmazPerceiveSquare 18, True - forced, so it lands on the map whoever you are
-            _map.Record(_level, _nav.X, _nav.Y, _nav.Floor.Width, Floor.ANTIMAGIC);
-            _map.Note(_level, _nav.X, _nav.Y, _nav.Floor.Width, Floor.ANTIMAGIC);
+            MapRecord.RecordWorkedOut(_map, Leader, _level, _nav.X, _nav.Y, _nav.Floor.Width, Floor.ANTIMAGIC);
             PushToAutomap();
         }
         return said;
@@ -2539,15 +2545,17 @@ public partial class DungeonWindow : Window
                 int ax = Wrap(_nav.X + dx, _nav.Floor.Width), ay = Wrap(_nav.Y + dy, _nav.Floor.Height);
                 bool rock = _nav.Floor.Has(ax, ay, Floor.ROCK);
                 // and it goes on the automap (1238-1256): rock, but only when the caster knows where
-                // they are (M59F4(1) and M59F4(0) clear); not rock, bit 23 - gc1D50, the "been here"
-                // bit, the black ground - whether lost or not. That square then counts as mapped,
-                // so stepping onto it later finds you. Reproduced.
+                // they are (M59F4(1) and M59F4(0) clear, 1238); not rock, bit 23 - gc1D50, the "been
+                // here" bit, the black ground - with no test of its own (1249-1251). That square then
+                // counts as mapped, so stepping onto it later finds you. Both go out through fn0ABD
+                // (1241, 1251), which refuses either while the leader is lost in any of the three
+                // ways (MapRecord.MayWrite); the port had written the "been here" bit lost or not.
                 if (rock)
                 {
                     if (!_ch.LostPosition && !_ch.LostLevel)
-                        _map.Record(_level, ax, ay, _nav.Floor.Width, Floor.ROCK);
+                        MapRecord.Record(_map, Leader, _level, ax, ay, _nav.Floor.Width, Floor.ROCK);
                 }
-                else _nav.Explored.Add((ax, ay));
+                else if (MapRecord.MayWrite(Leader, _level)) _nav.Explored.Add((ax, ay));
                 PushToAutomap();
                 // MAINMOD2.BAS:1237 and 1257. The two halves of this answer do not agree with
                 // each other - "The square ahead is Rock." against "The ahead square is not
@@ -2616,7 +2624,8 @@ public partial class DungeonWindow : Window
     ///
     /// - caster in slot 0 or 1: everybody from the caster on dies in the loop, and whoever is left
     ///   in slot 0 at line 1191; then "You walked into solid rock!" and the square goes on the
-    ///   automap as rock whether you knew where you were or not (1193-1202).
+    ///   automap as rock (1193-1202): no lost test of its own, but the write is fn0ABD (1199), so
+    ///   not while the leader is lost in any of the three ways (<see cref="MapRecord.MayWrite"/>).
     /// - caster in slot 2 or more: the caster and everyone after them die, and then the loop asks
     ///   mdrcharSetDead for a slot that is gone. Its handler is a bare <c>Resume</c>
     ///   (MAINMOD2.BAS:4586-4587), which retries the failing line for ever: the game hangs. <b>The one
@@ -2624,8 +2633,8 @@ public partial class DungeonWindow : Window
     ///   before the caster alive, and nothing after.
     ///
     /// Each mdrcharSetDead with the rock cause also writes rock on the automap at that body's
-    /// square when the body knew where it was (4561-4568). The deaths are the rock death, the one
-    /// only Resurrect undoes; every one runs sub0930, so sub048C with it (Kill). No points are
+    /// square when the body knew where it was (4561-4568), through fn0ABD as well (4565). The
+    /// deaths are the rock death, the one only Resurrect undoes; every one runs sub0930, so sub048C with it (Kill). No points are
     /// charged: the case leaves by Exit Function (1205-1206).
     /// </summary>
     private void WalkedIntoRock(int x, int y)
@@ -2635,6 +2644,7 @@ public partial class DungeonWindow : Window
         var victims = members.Skip(k).ToList();
         bool completes = k <= 1;
         if (completes) victims.AddRange(members.Take(k));   // slot 0, at line 1191
+        var leader = members[0];   // Chars(m00C0), whose flags fn0ABD reads; sub0848 gave them to all
 
         foreach (var m in victims)
         {
@@ -2643,7 +2653,7 @@ public partial class DungeonWindow : Window
             // mdrcharSetDead's own rock write (4561-4568), for a body not lost
             if (!m.LostPosition && !m.LostLevel)
             {
-                _map.Record(_level, x, y, _nav.Floor.Width, Floor.ROCK);
+                MapRecord.Record(_map, leader, _level, x, y, _nav.Floor.Width, Floor.ROCK);
                 PushToAutomap();
             }
             Kill(m, "");
@@ -2652,7 +2662,8 @@ public partial class DungeonWindow : Window
 
         const string said = "You walked into solid rock!";   // 1193
         Log(said);   // a sub085B line; the square's label keeps the dead screen's text
-        _map.Record(_level, x, y, _nav.Floor.Width, Floor.ROCK);   // 1194-1202, lost or not
+        // 1194-1202: no lost test here, but the write is fn0ABD (1199), which makes its own
+        MapRecord.Record(_map, leader, _level, x, y, _nav.Floor.Width, Floor.ROCK);
         PushToAutomap();
     }
 
@@ -3157,13 +3168,16 @@ public partial class DungeonWindow : Window
     private bool Unmapped(int level, int x, int y) =>
         !NavFor(Math.Clamp(level, 1, _dungeon.Count)).HasMapped(x, y);
 
-    /// <summary>The automap only records while you know where you are (MODULE3.BAS:1574).</summary>
+    /// <summary>
+    /// The "been here" bit (gc1D50) is set in the word the step writes (MAZEMOD.BAS:1629-1630) and
+    /// lands only through fn0ABD (1640), so it goes down only while the leader is lost in none of
+    /// the three ways (<see cref="MapRecord.MayWrite"/>).
+    /// </summary>
     private void ApplyLost()
     {
-        // MODULE3.BAS:1494-1498 - the write to the map file itself wants all THREE flags clear,
+        // MAZEMOD.BAS:1500-1509 - the write to the map file itself wants all THREE flags clear,
         // facing included, even though the "you are lost" tests elsewhere look only at two
-        bool mapping = !(_ch.LostPosition || _ch.LostLevel || _ch.LostFacing);
-        foreach (var (_, nav) in _navs) nav.Mapping = mapping;
+        foreach (var (lvl, nav) in _navs) nav.Mapping = MapRecord.MayWrite(Leader, lvl);
     }
 
     /// <summary>
@@ -3660,7 +3674,8 @@ public partial class DungeonWindow : Window
             var fl = NavFor(level).Floor;
             if (x >= 0 && y >= 0 && x < fl.Width && y < fl.Height)
             {
-                _map.Record(level, x, y, fl.Width, Floor.ROCK);
+                // fn0ABD (5872): not while the leader is lost, the new DungeonLevel already in place
+                MapRecord.Record(_map, Leader, level, x, y, fl.Width, Floor.ROCK);
                 PushToAutomap();
                 // mdrcharTeleport has already written the new X, Y and DungeonLevel when it tests
                 // the square (5786-5833, 5860), so the bodies lie in the rock and are saved there.
@@ -4490,15 +4505,19 @@ public partial class DungeonWindow : Window
     /// after every step and every turn, which is where this is called from. See
     /// <see cref="PerceiveAhead"/> for what it does and what it will not do.
     ///
-    /// The same No Perception Messages option turns it off: both routines open with
-    /// <c>If Chars(Me).M5914(4) Then Exit Sub</c> (MAZEMOD.BAS:463 and 459).
+    /// The same No Perception Messages option turns it off, the leader's: the routine opens with
+    /// <c>If Chars(m00C0).M5914(mc017E) Then Exit Sub</c> (MAZEMOD.BAS:464; m00C0 = 0, mc017E = 4),
+    /// as mdrmazPerceiveSquare does (620). That is its only test. It asks nothing about being
+    /// lost - no M59F4 anywhere in it (450-608) - so it looks, rolls and speaks while lost exactly
+    /// as it does otherwise, and only its automap write is refused, by fn0ABD (595, 1500-1509;
+    /// <see cref="MapRecord.MayWrite"/>). The port had said nothing while the square or the floor
+    /// was lost, and read the option off the character on screen (corrected 2026-11-27).
     /// </summary>
     private List<string> LookAheadLines()
     {
-        if (_ch.Options.NoPerceptionMessages) return new();
-        if (_ch.IsLost) return new();
+        if (Leader.Options.NoPerceptionMessages) return new();
         var (best, who) = PerceiveAhead.Best(_party, _level, Lookup);
-        var said = PerceiveAhead.Look(_map, _nav.Floor, _nav.X, _nav.Y, _nav.Facing,
+        var said = PerceiveAhead.Look(_map, Leader, _nav.Floor, _nav.X, _nav.Y, _nav.Facing,
                                       _rng, best, who.Name, _party.Size > 1);
         if (said.Count > 0) PushToAutomap();      // the square it wrote is redrawn, as lblCall = "x,y" does
         return said;
@@ -4549,8 +4568,7 @@ public partial class DungeonWindow : Window
         // onto the map. None of these is written down by walking onto the square.
         if (o.MapIt)
         {
-            _map.Note(_level, _nav.X, _nav.Y, _nav.Floor.Width, bit);
-            _map.Record(_level, _nav.X, _nav.Y, _nav.Floor.Width, bit);
+            MapRecord.RecordWorkedOut(_map, Leader, _level, _nav.X, _nav.Y, _nav.Floor.Width, bit);
             PushToAutomap();
         }
         return o.Line ?? "";
@@ -5205,8 +5223,7 @@ public partial class DungeonWindow : Window
         _combat.AntiMagicRefused = who =>
         {
             if (who.IsLost) return;
-            _map.Record(_level, _nav.X, _nav.Y, _nav.Floor.Width, Floor.ANTIMAGIC);
-            _map.Note(_level, _nav.X, _nav.Y, _nav.Floor.Width, Floor.ANTIMAGIC);
+            MapRecord.RecordWorkedOut(_map, Leader, _level, _nav.X, _nav.Y, _nav.Floor.Width, Floor.ANTIMAGIC);
             PushToAutomap();
         };
         // a character's blow or damage spell, for the mods (ModEvents.DamageDealt); nothing with none loaded
@@ -6776,7 +6793,10 @@ public partial class DungeonWindow : Window
         var here = (_level, _nav.X, _nav.Y);
         if (_lastRecorded == here) return;
         _lastRecorded = here;
-        MapRecord.OnEntry(_map, _nav.Floor, _ch, _nav.X, _nav.Y, _rng, Lookup);
+        // all of it on Chars(m00C0), the leader: the lost tests (MAZEMOD.BAS:1586, 1639) and the
+        // secret-door rolls, abilityChance(m00C0, mc0180, False) / 5 (1598, 1655, 1680). The port
+        // had rolled on the character on screen (corrected 2026-11-27)
+        MapRecord.OnEntry(_map, _nav.Floor, Leader, _nav.X, _nav.Y, _rng, Lookup);
     }
 
 

@@ -25,6 +25,9 @@
 
 # No `set -e`: a failing check is the thing this script is for, and aborting on the first one
 # would skip the sweep and report less than it knows.
+# Nothing a check starts makes a sound: the headless window checks and the playthrough build the
+# real windows, whose music and effects would otherwise play over whatever the developer is doing.
+export MORDOR_MUTE=1
 cd "$(dirname "$0")/.." || exit 1
 GAME="${1:-../game_files}"
 

@@ -65,7 +65,7 @@ static class FogEdgeCheck
         void Bump(int x, int y, Facing facing)
         {
             var nav = new DungeonNav(fl, x, y, facing);
-            if (!nav.MoveForward() && nav.WallAhead(nav.Facing)) MapRecord.OnBumpInFog(map, fl, nav.X, nav.Y, nav.Facing);
+            if (!nav.MoveForward() && nav.WallAhead(nav.Facing)) MapRecord.OnBumpInFog(map, new Character(), fl, nav.X, nav.Y, nav.Facing);
         }
         Bump(10, 29, Facing.North);
         Bump(29, 25, Facing.East);

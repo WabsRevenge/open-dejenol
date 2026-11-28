@@ -145,12 +145,25 @@ internal static class ModSlots
             if (string.IsNullOrEmpty(d.Suffix)) continue;
             var suffix = new TextBlock { Text = d.Suffix };
             if (line is TextBlock t) { suffix.FontWeight = t.FontWeight; suffix.FontStyle = t.FontStyle; }
-            if (d.Colour is { } c) suffix.Foreground = new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B));
+            // a role's brush is the palette's own, which a change of theme recolours (Palette); a mod's
+            // own colour is drawn as it is. Either at a style's priority, as a Messages line's is
+            // (MessageView): a chosen row's white on navy (ClassicLook) is then drawn over it, where
+            // Light's dark inks would be lost on the navy
+            if (Ink(d.Ink, d.Colour) is { } ink) suffix.SetValue(TextBlock.ForegroundProperty, ink, Avalonia.Data.BindingPriority.Style);
             if (!string.IsNullOrEmpty(d.Tooltip)) ToolTip.SetTip(suffix, d.Tooltip);
             panel.Children.Add(suffix);
         }
         return panel.Children.Count == 1 ? line : panel;
     }
+
+    /// <summary>
+    /// A mod's text colour: the role it names when the game has one (a ThemeKeys name, the palette's
+    /// own brush), else its own colour as it is, else null for the row's own.
+    /// </summary>
+    private static IBrush? Ink(string? role, (byte R, byte G, byte B)? colour) =>
+        role != null && Palette.ByKey(role) is { } brush ? brush
+        : colour is { } c ? new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B))
+        : null;
 
     /// <summary>
     /// The room the Item column of the Store's Buy list is given on top of the mods' own columns
@@ -195,7 +208,7 @@ internal static class ModSlots
                     if (cell is ModCell mc)
                     {
                         t.Text = mc.Text;
-                        if (mc.Colour is { } k) t.Foreground = new SolidColorBrush(Color.FromRgb(k.R, k.G, k.B));
+                        if (Ink(mc.Ink, mc.Colour) is { } k) t.Foreground = k;
                         if (!string.IsNullOrEmpty(mc.Tooltip)) ToolTip.SetTip(t, mc.Tooltip);
                     }
                     else t.Text = cell?.ToString() ?? "";

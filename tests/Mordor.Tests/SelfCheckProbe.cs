@@ -1780,6 +1780,8 @@ public static partial class SelfCheckProbe
             Check("the port enlarges the map in one place, through AutomapLayout.Zoom",
                   System.Text.RegularExpressions.Regex.Matches(automPort, @"AutomapLayout\.Zoom\(").Count, 1);
             Check("and never with a transform of its own", automPort.Contains("ScaleTransform"), false);
+            Check("and places it in one place, through AutomapLayout.Enlarged",
+                  System.Text.RegularExpressions.Regex.Matches(automPort, @"AutomapLayout\.Enlarged\(").Count, 1);
         }
 
         // The zoom: the largest factor that fits both ways, less four device pixels for the
@@ -1789,7 +1791,7 @@ public static partial class SelfCheckProbe
         Console.WriteLine("\nthe port's enlarged automap (a GUI deviation, docs/FIDELITY.md)");
         {
             static double Z(double w, double h, double rs) => Math.Round(AutomapLayout.Zoom(w, h, 438, 434, rs), 9);
-            // picMaze 421x421 and its numbers: 438x434 with the default fonts
+            // picMaze 421x421 and its numbers: about 438x434 (438x436 with the default fonts since 2026-11-28)
             Check("the default form's picture is its own size", Z(428, 440, 1), 1d);
             Check("any room more is a bigger map: no whole steps", Z(438 * 1.1 + 4, 434 * 1.1 + 4, 1), 1.1);
             Check("half as big again is 1.5x", Z(657 + 4, 651 + 4, 1), 1.5);
@@ -1808,6 +1810,13 @@ public static partial class SelfCheckProbe
             Check("the map itself centred, its 20-pixel gutter of numbers at its left", AutomapLayout.Centred(1000, 876, 20, 0, 1), 52d);
             Check("its numbers never pushed out of the picture, left", AutomapLayout.Centred(900, 890, 30, 0, 1), 0d);
             Check("or right", AutomapLayout.Centred(900, 890, 0, 30, 1), 10d);
+            // the enlarged box at the picture's top, under the level row, the spare height below its
+            // column numbers; across, the map itself centred (the owner, 2026-11-28: centred down too, a
+            // tall window's spare height had gone between the level row and the map)
+            Check("enlarged: the map itself centred across, the box at the picture's top", AutomapLayout.Enlarged(1000, 876, 20, 0, 1), (52d, 0d));
+            Check("and with room for the last column number past the map's right edge, the map itself still centred",
+                  AutomapLayout.Enlarged(1000, 882, 20, 6, 1), (52d, 0d));
+            Check("at the top whatever height there is to spare", AutomapLayout.Enlarged(700, 690, 27, 0, 1.25).Top, 0d);
 
             // DeviceEdges: a 30-square level, 421 map pixels, at factors whole and not, 100% and 125%
             Check("1:1 is the map as it is", string.Join(",", AutomapLayout.DeviceEdges(421, 1).Take(5)) + ".." + AutomapLayout.DeviceEdges(421, 1)[421], "0,1,2,3,4..421");
@@ -2591,7 +2600,7 @@ public static partial class SelfCheckProbe
                 var rng = new Random(1);
 
                 // on firm ground: it is announced
-                var heard = PerceiveAhead.Look(map, fl, 1, 1, Facing.North, rng, 100, "X", false);
+                var heard = PerceiveAhead.Look(map, new Character(), fl, 1, 1, Facing.North, rng, 100, "X", false);
                 Check("quicksand ahead, on firm ground", string.Join("", heard),
                       "You detect Quicksand ahead of you.");
                 Check("and it is on the map", map.Knows(1, 1, 2, 4, Floor.QUICKSAND), true);
@@ -2599,7 +2608,7 @@ public static partial class SelfCheckProbe
                 // standing in quicksand: nothing is said, and the bit is written anyway
                 Set(1, 1, Floor.QUICKSAND);
                 var map2 = new SharedMap();
-                var quiet = PerceiveAhead.Look(map2, fl, 1, 1, Facing.North, rng, 100, "X", false);
+                var quiet = PerceiveAhead.Look(map2, new Character(), fl, 1, 1, Facing.North, rng, 100, "X", false);
                 Check("standing in it, nothing is said", quiet.Count, 0);
                 Check("but the map is written regardless", map2.Knows(1, 1, 2, 4, Floor.QUICKSAND), true);
 
@@ -2608,7 +2617,7 @@ public static partial class SelfCheckProbe
                 var fl2 = new Floor { Width = 4, Height = 4, LevelNum = 1, Fields = new Floor.Field[16] };
                 fl2.Fields[2 * 4 + 1].Flags |= 1L << Floor.PIT;         // ahead
                 fl2.Fields[1 * 4 + 1].Flags |= 1L << Floor.QUICKSAND;   // underfoot
-                var said2 = PerceiveAhead.Look(new SharedMap(), fl2, 1, 1, Facing.North, rng, 100, "X", false);
+                var said2 = PerceiveAhead.Look(new SharedMap(), new Character(), fl2, 1, 1, Facing.North, rng, 100, "X", false);
                 Check("a pit ahead speaks even from inside quicksand", string.Join("", said2),
                       "You detect a Pit ahead of you.");
             }
@@ -5213,6 +5222,10 @@ public static partial class SelfCheckProbe
         Section(() => Fid2Checks(dir));
         Section(() => HandsEquipChecks(dir));
         Section(() => FogEdgeChecks(dir));
+        Section(() => LostGateChecks());
+        Section(() => LostGateSourceChecks());
+        Section(() => LostFollowupChecks());
+        Section(() => LostFollowupSourceChecks());
         Section(() => PartyUpdateChecks());
         Section(() => WaveMixChecks(dir));
         Section(() => GameFilesChecks(dir));
@@ -6819,11 +6832,11 @@ public static partial class SelfCheckProbe
                       && grid.Contains("ColumnDefinitions = new ColumnDefinitions(string.Join(\",\", PartyColumns.Select(c => (c * gx)"), true);
                 // every cell its own width, its text aligned in it, so no row's content moves another's cells
                 Check("each label a width of its own: lblHits to 5 short of its column, lblSpells 41, lblStatus 12 short, lblOption 60",
-                      grid.Contains("double hitsRight = (PartyColumns[0] + PartyColumns[1] - 5) * gx;") && grid.Contains("Width = hitsRight,")
+                      grid.Contains("double hitsRight = (PartyColumns[0] + PartyColumns[1] - 5) * gx + spare;") && grid.Contains("var (nameRoom, hitsRight) = PartyNameAndHits(hits, 0);") && grid.Contains("Width = hitsRight,")
                       && grid.Contains("Width = 41 * gx,") && grid.Contains("Width = (PartyColumns[3] - 12) * gx,") && grid.Contains("Width = 60 * gx,"), true);
                 // lblHits whole at five digits, the name cut PartyNameGap before it or its label (FRMGROUP.BAS:371)
                 Check("the name is cut short of lblHits or of its figure, whichever begins first",
-                      grid.Contains("double nameRoom = Math.Max(0, Math.Min(PartyColumns[0] * gx, hitsLeft) - PartyNameGap * gx - nameLeft);")
+                      grid.Contains("double nameRoom = Math.Max(0, Math.Min(PartyColumns[0] * gx + spare, hitsLeft) - PartyNameGap * gx - nameLeft);")
                       && grid.Contains("internal const double PartyNameGap = 3;"), true);
                 Check("the drawing is as much wider as the Options font is (exactly the form's with the defaults)",
                       grid.Contains("internal static double PartyGrowthX => UiFonts.FormGrowth(DesignFonts.Party.Pass).X;")
@@ -6848,6 +6861,14 @@ public static partial class SelfCheckProbe
                 Check($"{file}'s Party Information is an Elastic 99 pixels tall",
                       PortSource("src/Mordor.App", file + ".axaml").Contains("<app:ElasticCanvas x:Name=\"PartyBox\" DrawnHeight=\"99\""), true);
             Check("Party Information keeps its proportions (FRMGROUP.BAS:117-122)", WindowLayout.KeepsAspect(GameWindow.Group), true);
+            // ... unless a mod frees it (ModUI.FreeResize, the Quality of Life mod's Free window sizes): asked as the
+            // town and the dungeon build their windows and again on every mod-setting change, and the room a free
+            // window leaves given to the names and the rows (Mordor.UiCheck's ResizeCheck drives the town's)
+            Check("a mod may free Objects & Spells and Party Information, in town and below",
+                  partyMdi.Contains("_frame.FollowMods();") && partyMdi.Contains("ModSlots.OnModsChanged(this, _frame.FollowMods);")
+                  && dungeonMdi.Contains("_frame.FollowMods();") && dungeonMdi.Contains("ModSlots.OnModsChanged(this, _frame.FollowMods);")
+                  && dungeonMdi.Contains("CityWindow.WirePartyRoom(PartyBox, PartyHeader, PartyRows);")
+                  && frame.Contains("public static bool Freeable(GameWindow which) => which is GameWindow.ObjectsAndSpells or GameWindow.Group;"), true);
         }
 
         Console.WriteLine("\nmdrmulSwitch in town tells the open services UPDATE, in order (MULTIMOD.BAS:633-637)");

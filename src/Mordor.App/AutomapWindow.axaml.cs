@@ -226,7 +226,7 @@ public partial class AutomapWindow : Window
 
     /// <summary>
     /// Whether a pointer event is on picMaze itself, worked out from where it is on picPicture and
-    /// how the map is drawn there now - slid, or enlarged and centred (<see cref="Place"/>) - so it
+    /// how the map is drawn there now - slid, or enlarged (<see cref="Place"/>) - so it
     /// hits the same pixel of the map at any size.
     /// </summary>
     private bool OnPicMaze(Avalonia.Input.PointerEventArgs e)
@@ -794,8 +794,42 @@ public partial class AutomapWindow : Window
     private const int Grey = unchecked((int)0xFFC0C0C0);
     private const int Black = unchecked((int)0xFF000000);
 
-    /// <summary>Room for the two rows of numbers sub2E18 prints outside picMaze.</summary>
-    private const int GutterBottom = 13;
+    /// <summary>
+    /// The room below picMaze for the column numbers: 13 pixels, or the numbers' line - one pixel
+    /// below the map (<see cref="Axes"/>) and as tall as a bold line of the form's font - when that
+    /// is taller. Set as a level is drawn. The fixed 13 was shorter than the line even in the
+    /// default font, and the box that scales the numbers with the map clips to itself, so their
+    /// bottoms were cut off, the more so the more the map was enlarged (the owner, 2026-11-28) or
+    /// the larger the Options font (a deviation, docs/FIDELITY.md).
+    /// </summary>
+    private int GutterBottom = MinGutterBottom;
+
+    private const int MinGutterBottom = 13;
+
+    /// <summary>
+    /// The room right of picMaze for the last column number, which <see cref="Axes"/> starts four
+    /// pixels left of its column's right-hand edge: none while it ends inside the map, as "30" does
+    /// in the default font, or as far as it runs past in a larger Options font, where the same box
+    /// had cut its last digit off. Set as a level is drawn.
+    /// </summary>
+    private int GutterRight;
+
+    /// <summary><see cref="GutterBottom"/> and <see cref="GutterRight"/> for a level <paramref name="columns"/> squares wide.</summary>
+    private static (int Bottom, int Right) ColumnGutters(int columns)
+    {
+        int last = columns - columns % 2;
+        if (last < 2) return (MinGutterBottom, 0);
+        // the last column number as Axes makes it, in the form's font as FormArea gives it (UiFonts)
+        var probe = UiFonts.Set(Label(last), Mordor.Core.DesignFonts.AutoMap);
+        probe.Measure(Size.Infinity);
+        const int pitch = AutomapPics.Pitch;
+        double right = ColumnNumberLeft(last) + probe.DesiredSize.Width - (columns * pitch + 1);
+        return (Math.Max(MinGutterBottom, 1 + (int)Math.Ceiling(probe.DesiredSize.Height - 0.01)),
+                Math.Max(0, (int)Math.Ceiling(right - 0.01)));
+    }
+
+    /// <summary>Where <see cref="Axes"/> puts column number <paramref name="i"/>, from picMaze's left edge.</summary>
+    private static int ColumnNumberLeft(int i) => (i - 1) * AutomapPics.Pitch - 4;
 
     /// <summary>
     /// The room left of picMaze for the row numbers: 17 pixels, or the widest number (the level's
@@ -840,6 +874,7 @@ public partial class AutomapWindow : Window
         int w = fl.Width, h = fl.Height;
         const int pitch = AutomapPics.Pitch;
         GutterLeft = GutterFor(h);
+        (GutterBottom, GutterRight) = ColumnGutters(w);
 
         // Form_Load, FRMAUTOM.BAS:113-114: picMaze is (squares * 14) + 1 pixels each way. The +1 is
         // there because the squares overlap by a pixel, so the last one still needs its far edge.
@@ -899,7 +934,7 @@ public partial class AutomapWindow : Window
         // what is on the map has changed: the next Place draws it at the size shown, at once
         _drawnAt = double.NaN;
 
-        MapArea.Width = GutterLeft + bw;
+        MapArea.Width = GutterLeft + bw + GutterRight;
         MapArea.Height = bh + GutterBottom;
         Axes(w, h, bw, bh);
         // medDrawCursor calls modAdjustMap only where it draws the arrow (FRMAUTOM.BAS:320-322): on
@@ -951,7 +986,9 @@ public partial class AutomapWindow : Window
     ///
     /// The port's one addition (a GUI deviation, docs/FIDELITY.md): on a form full size both ways
     /// whose picture is bigger than the map, the map - picMaze and its numbers together - is
-    /// enlarged by <see cref="AutomapLayout.Zoom"/> to fill it, the map itself centred with its numbers beside it. The level is not
+    /// enlarged by <see cref="AutomapLayout.Zoom"/> to fill it, the map itself centred across with its
+    /// row numbers beside it, and at the top, under the level row, any spare height below its column
+    /// numbers (<see cref="AutomapLayout.Enlarged"/>). The level is not
     /// plotted again for that: the plotted pixels are drawn again at the device's resolution for
     /// the new size (<see cref="PlaceImage"/>). <paramref name="resizing"/> says the call comes
     /// from a resize, which may be one step of a drag.
@@ -989,10 +1026,7 @@ public partial class AutomapWindow : Window
         MapBox.Width = nw * _zoom;
         MapBox.Height = nh * _zoom;
         if (_zoom > 1)
-        {
-            _mazeLeft = AutomapLayout.Centred(aw, nw * _zoom, GutterLeft * _zoom, 0, rs);
-            _mazeTop = AutomapLayout.Centred(ah, nh * _zoom, 0, GutterBottom * _zoom, rs);
-        }
+            (_mazeLeft, _mazeTop) = AutomapLayout.Enlarged(aw, nw * _zoom, GutterLeft * _zoom, GutterRight * _zoom, rs);
         else
         {
             var fl = FloorFor(_level);
@@ -1070,7 +1104,7 @@ public partial class AutomapWindow : Window
         for (int i = 2; i <= w; i += 2)
         {
             var t = Label(i);
-            Canvas.SetLeft(t, GutterLeft + (i - 1) * pitch - 4);
+            Canvas.SetLeft(t, GutterLeft + ColumnNumberLeft(i));
             Canvas.SetTop(t, bh + 1);
             MapArea.Children.Add(t);
             _columnNumbers.Add(t);

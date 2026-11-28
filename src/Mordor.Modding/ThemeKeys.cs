@@ -78,4 +78,16 @@ public static class ThemeKeys
     public const string QuestMark = "Mordor.Ink.Quest";
     /// <summary>A guild quest's mark once the quest is done.</summary>
     public const string QuestDone = "Mordor.Ink.QuestDone";
+
+    // ---- notes after a list's line (API version 18) ----
+    // What a mod draws after a line of the pack or the Bank's list (PackRowDecoration.Ink): on the
+    // list's ground, and on a chosen row the chosen row's own ink in its place (Light's white on navy).
+    /// <summary>A dim note after a line's text: the Quality of Life mod's slot label, " [Waist]".</summary>
+    public const string RowNote = "Mordor.Ink.RowNote";
+    /// <summary>An item barely identified: the red of the Quality of Life mod's " ?".</summary>
+    public const string IdBarely = "Mordor.Ink.IdBarely";
+    /// <summary>An item partly identified: the orange " ?".</summary>
+    public const string IdPartly = "Mordor.Ink.IdPartly";
+    /// <summary>An item mostly identified: the yellow " ?".</summary>
+    public const string IdMostly = "Mordor.Ink.IdMostly";
 }

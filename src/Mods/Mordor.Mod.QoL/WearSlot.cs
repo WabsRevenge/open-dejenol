@@ -96,21 +96,19 @@ public static class WearSlot
         return new ModCell(on, on == "" ? null : "Worn now: " + on);
     }
 
-    /// <summary>The pack line's label colour: a dim grey, apart from the row's text.</summary>
-    public static readonly (byte R, byte G, byte B) PackColour = (140, 140, 155);
-
     /// <summary>
     /// The pack line's " [Waist]" after an item known at least Partially - the level at which the
     /// line already names the item's type (Loot.NameFor: "Belt"), from which the class follows, so
     /// it tells nothing the line does not. Barely known: nothing (the line then names the class
     /// itself, "Waist Protection", and the label would only repeat it). The Hands, MDATA3's item 0
     /// in pack slot 0, have none: they are the character's own, not something worn, and "1. Hands
-    /// [Weapon]" read as if they were.
+    /// [Weapon]" read as if they were. In the game's dim note's colour (ThemeKeys.RowNote, 1.14.2:
+    /// Dark's grey (140,140,155) as before, a darker grey in Light, where that was lost on the form's grey).
     /// </summary>
     public static PackRowDecoration? PackLabel(Item it, IdLevel known)
     {
         if (it.Id == 0 || known < IdLevel.Partial) return null;
         string label = LabelOf(it);
-        return label == "" ? null : new PackRowDecoration($" [{label}]", PackColour, Tooltip(it));
+        return label == "" ? null : new PackRowDecoration($" [{label}]", Tooltip: Tooltip(it)) { Ink = ThemeKeys.RowNote };
     }
 }

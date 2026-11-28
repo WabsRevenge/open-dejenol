@@ -324,7 +324,8 @@ brackets (two copies of the game on one folder show as two ids), then:
 - `UNLOAD`: a character let go of and how (Unload Character, Leave, death, separated by a chute,
   the party breaking up at exit), and whether it was saved as it happened.
 - `WRITE`, `WRITE-FAILED`, `DELETE`, `RENAME`: every save file written through `SafeFile` into the
-  saves folder (characters, parties and the world files; not `settings.ini`), with its size, short
+  saves folder (characters, parties and the world files; not `settings.ini`, nor a mod's own file,
+  named in its mod.json's `dataFiles`), with its size, short
   hash, the reason (autosave, arrival in town, Exit to Main Menu, ...) and the calls that saved it,
   and for a character the snapshot above; a failed write with its error.
 

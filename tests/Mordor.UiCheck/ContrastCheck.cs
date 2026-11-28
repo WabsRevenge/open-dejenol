@@ -89,6 +89,7 @@ static class ContrastCheck
             TitleWindow.GameDir = game;
             ModHost? qolHost = null;   // the Quality of Life mod switched on, for the Party window's pass
             ModHost? windowsHost = null;   // Kaizen and Auto-combat switched on, for their windows' pass
+            ModHost? mapHost = null;   // Cartographer switched on, for its Route settings window
 
             foreach (string look in new[] { "Light", "Dark" })
             {
@@ -272,8 +273,20 @@ static class ContrastCheck
                         Member("Early", 0.1, false, false, 40, 0, 1, false),
                         Member("Ready", 0.5, true, false, 10, 30, 1, true),
                         Member("Topped", 0, true, true, 70, 80, 1, false));
+                    // and on the Items page of Objects & Spells, the mod's marks after the pack lines: an
+                    // item at each level of identification short of All (the " ?" in its three inks) and
+                    // one at All, the slot labels after those known at least Partly (" [Waist]")
+                    IdLevel[] levels = { IdLevel.Barely, IdLevel.Partial, IdLevel.Mostly, IdLevel.All };
+                    var packed = items.Where(i => i.Id > 0 && i.Cursed == 0 && !ItemUse.IsGuildIssued(i)).Take(levels.Length).ToList();
+                    for (int k = 0; k < packed.Count; k++)
+                        party.Members[0].Pack[k + 1] = new InventorySlot { ItemId = packed[k].Id, Known = levels[k] };
                     qolTown = new CityWindow(party, game) { Width = 1400, Height = 1000 };
                     qolTown.Show(); Pump();
+                    var pack = qolTown.FindControl<ListBox>("PackList")!;
+                    TextBlock[] Marks() => pack.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Text == " ?").ToArray();
+                    TextBlock[] Labels() => pack.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Text is { } s && s.StartsWith(" [")).ToArray();
+                    if (Marks().Length != 3 || Labels().Length != 3)
+                        Error(qolPass, $"the pack's marks are not up: {Marks().Length} \" ?\" and {Labels().Length} slot labels, where 3 and 3 were put there");
                     var header = qolTown.FindControl<Grid>("PartyHeader")!;
                     string columns = string.Join(",", header.Children.OfType<TextBlock>().Where(t => Equals(t.Tag, "mod-party-column")).Select(t => t.Text));
                     if (columns != "HP/SP,Next") Error(qolPass, $"the mod's columns are not up: [{columns}]");
@@ -297,6 +310,13 @@ static class ContrastCheck
                             .Select(b => (b.Background as ISolidColorBrush)?.Color).OfType<Color>()
                             .Where(c => c == Palette.ColourOf(ThemeKeys.XpPinned, "Light") || c == Palette.ColourOf(ThemeKeys.XpPinned, "Dark"))
                             .Select(c => $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}").Distinct());
+                        // the pack's marks and its first label: the game's roles for a note after a line
+                        // (ThemeKeys.IdBarely, IdPartly, IdMostly, RowNote), not colours of the mod's own,
+                        // so they follow the theme with nothing redrawn
+                        string PackInks() => string.Join(" ", Marks().Concat(Labels().Take(1))
+                            .Select(t => t.Foreground is ISolidColorBrush s ? Hex(s.Color) : "none"));
+                        string PackRoles(string theme) => string.Join(" ", new[] { ThemeKeys.IdBarely, ThemeKeys.IdPartly, ThemeKeys.IdMostly, ThemeKeys.RowNote }
+                            .Select(k => Palette.ColourOf(k, theme) is { } c ? Hex(c) : "undefined"));
                         // the tick's strongest pixel of the theme's colour: how far the nearest is from it
                         int TickInk(string theme)
                         {
@@ -306,18 +326,30 @@ static class ContrastCheck
                                 .Select(c => Math.Max(Math.Abs(c.R - want.R), Math.Max(Math.Abs(c.G - want.G), Math.Abs(c.B - want.B)))).DefaultIfEmpty(999).Min();
                         }
                         string before = $"{Inks()} {Fills()}";
+                        string packBefore = PackInks();
                         int lightTick = TickInk("Light");
                         Theme("Dark");
                         string after = $"{Inks()} {Fills()}";
+                        string packAfter = PackInks();
                         int darkTick = TickInk("Dark");
                         Theme("Light");
-                        bool followed = before == "#5A005A #5C4400 #155020 #FFE178D2" && after == "#DC8CD7 #F0BE32 #5AD264 #80CD46B9";
+                        bool followed = before == "#7800A8 #5C4400 #155020 #FFE178D2" && after == "#DC8CD7 #F0BE32 #5AD264 #80CD46B9";
                         Console.WriteLine($"  {(followed ? "ok  " : "FAIL")}  a switch from Light to Dark with the Party window up recolours the QoL's Pinned, its mark, its tick and its bar ({before} -> {after})");
                         if (!followed) failed++;
                         bool drawn = lightTick <= TickTolerance && darkTick <= TickTolerance;
                         Console.WriteLine($"  {(drawn ? "ok  " : "FAIL")}  ... and the tick is drawn in each theme's colour (its nearest pixel {lightTick} from Light's, {darkTick} from Dark's)");
                         if (!drawn) failed++;
+                        bool packFollowed = packBefore == PackRoles("Light") && packAfter == PackRoles("Dark");
+                        Console.WriteLine($"  {(packFollowed ? "ok  " : "FAIL")}  ... and the pack's marks and slot label, in the game's roles ({packBefore} -> {packAfter})");
+                        if (!packFollowed) failed++;
                     }
+                    // a marked line chosen (the mark and the label after it): on Light's navy the chosen
+                    // row's white takes the marks' place, as it does a Messages line's colour
+                    pack.SelectedIndex = 2;
+                    Pump();
+                    Scan("the town, the Items page with the Quality of Life marks, a marked line chosen", pack);
+                    pack.SelectedIndex = 0;
+                    Pump();
                 }
                 catch (Exception ex) { Error(qolPass, $"could not be driven: {(ex.InnerException ?? ex).GetType().Name}: {(ex.InnerException ?? ex).Message}"); }
                 finally { try { qolTown?.Close(); Pump(); } catch { } ModHost.Active = plainHost; }
@@ -355,10 +387,30 @@ static class ContrastCheck
                 }
                 catch (Exception ex) { Error(KaizenPass, $"could not be driven: {(ex.InnerException ?? ex).GetType().Name}: {(ex.InnerException ?? ex).Message}"); }
                 finally { try { modTown?.Close(); Pump(); } catch { } ModHost.Active = plainHost; }
+
+                // Cartographer's Route settings, a window of its own (the Automap's menu opens it), caught
+                // as it opens: its ground and inks had been Dark's whatever the theme, and the text it
+                // left to the theme came out black on its near-black ground in Light
+                const string routePass = "Cartographer's Route settings";
+                Window? route = null;
+                var routeOpened = Avalonia.Controls.Window.WindowOpenedEvent.AddClassHandler<Window>((w, _) => { if (w.Title == "Route settings") route = w; });
+                try
+                {
+                    ModHost.Active = mapHost ??= CartographerHost(scratch);
+                    var cartographer = ModHost.Active.Loaded.Single(l => l.Id == "Cartographer").Instance!;
+                    cartographer.GetType().Assembly.GetType("Mordor.Mod.Cartographer.RouteSettingsWindow")!.GetMethod("Open", Any)!
+                        .Invoke(null, new object[] { cartographer, new Action<string, Exception>((_, _) => { }) });
+                    Pump();
+                    if (route == null) Error(routePass, "did not open");
+                    else Scan(routePass, route);
+                }
+                catch (Exception ex) { Error(routePass, $"could not be driven: {(ex.InnerException ?? ex).GetType().Name}: {(ex.InnerException ?? ex).Message}"); }
+                finally { routeOpened.Dispose(); try { route?.Close(); Pump(); } catch { } ModHost.Active = plainHost; }
             }
             qolHost?.Switch("QoL", false);
             windowsHost?.Switch("Kaizen", false);
             windowsHost?.Switch("AutoCombat", false);
+            mapHost?.Switch("Cartographer", false);
         }
         finally
         {
@@ -389,13 +441,26 @@ static class ContrastCheck
     /// (src/Mods/ShipMods.targets), its settings in the pass's scratch folder: every feature at its
     /// default, which has the HP/SP bars, the Next column, its bar and the quest marks on.
     /// </summary>
-    static ModHost QolHost(string scratch)
+    internal static ModHost QolHost(string scratch)
     {
         var host = new ModHost(new ModSettingsStore(Path.Combine(scratch, "qol-settings.ini")), _ => { });
         host.Discover(new[] { ModsFolder() });
         host.LoadEnabled();   // none is enabled
         host.Switch("QoL", true);
         if (!host.Live.Any(m => m.Id == "QoL")) throw new InvalidOperationException("the Quality of Life mod did not start");
+        return host;
+    }
+
+    /// <summary>A mod host with Cartographer switched on, its settings in the pass's scratch folder: the route rules at their defaults.</summary>
+    static ModHost CartographerHost(string scratch)
+    {
+        string dir = Path.Combine(scratch, "cartographer");
+        Directory.CreateDirectory(dir);
+        var host = new ModHost(new ModSettingsStore(Path.Combine(dir, "settings.ini")), _ => { });
+        host.Discover(new[] { ModsFolder() });
+        host.LoadEnabled();   // none is enabled
+        host.Switch("Cartographer", true);
+        if (!host.Live.Any(m => m.Id == "Cartographer")) throw new InvalidOperationException("the Cartographer mod did not start");
         return host;
     }
 

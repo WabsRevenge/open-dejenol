@@ -39,13 +39,18 @@ public sealed class SharedMap
     public bool Recorded(int level, int x, int y, int width, int bit) =>
         (SeenFlags(level, x, y, width) & (1L << bit)) != 0;
 
-    /// <summary>Write a flag into the map for this square.</summary>
+    /// <summary>
+    /// Write a flag into the map for this square, unconditionally. The game's own writes go through
+    /// <see cref="MapRecord.Record"/>, which is fn0ABD and refuses while the leader is lost; this is
+    /// the bare write underneath, for the port's save repair and for tests.
+    /// </summary>
     public void Record(int level, int x, int y, int width, int bit) =>
         Seen[SeenKey(level, x, y, width)] = SeenFlags(level, x, y, width) | (1L << bit);
 
     /// <summary>
     /// Take a flag back out again. The only thing that does this is finding a secret door, which
-    /// clears the wall the map had been showing in its place (MAZEMOD.BAS:1597).
+    /// clears the wall the map had been showing in its place (MAZEMOD.BAS:1600-1603). Like
+    /// <see cref="Record"/> it is unconditional; the game goes through <see cref="MapRecord.Unrecord"/>.
     /// </summary>
     public void Unrecord(int level, int x, int y, int width, int bit)
     {
