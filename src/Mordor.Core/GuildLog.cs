@@ -41,12 +41,28 @@ public static class GuildLog
     /// <summary>Every entry, oldest first, as the file holds them. A missing log is an empty one.</summary>
     public static List<Entry> All(string savesDir)
     {
-        var entries = new List<Entry>();
         string path = PathFor(savesDir);
-        if (!File.Exists(path)) return entries;
+        if (!File.Exists(path)) return new List<Entry>();
         try
         {
-            using var r = new BinaryReader(File.OpenRead(path), Encoding.UTF8);
+            using var s = File.OpenRead(path);
+            return Parse(s, out _);
+        }
+        catch { return new List<Entry>(); }
+    }
+
+    /// <summary>
+    /// The log's bytes as <see cref="All"/> reads them, from <paramref name="s"/>: every whole entry,
+    /// oldest first. A damaged log loses its tail, not the game; <paramref name="whole"/> says whether
+    /// the bytes read to their end as entries.
+    /// </summary>
+    public static List<Entry> Parse(Stream s, out bool whole)
+    {
+        var entries = new List<Entry>();
+        whole = false;
+        try
+        {
+            using var r = new BinaryReader(s, Encoding.UTF8, leaveOpen: true);
             if (r.BaseStream.Length < 4) return entries;
             r.ReadInt32();                                  // the header count; the records are the truth
             while (r.BaseStream.Position < r.BaseStream.Length)
@@ -54,9 +70,10 @@ public static class GuildLog
                 int guild = r.ReadInt32();
                 long day = r.ReadInt64();
                 int len = r.ReadInt32();
-                if (len < 0 || r.BaseStream.Position + len > r.BaseStream.Length) break;
+                if (len < 0 || r.BaseStream.Position + len > r.BaseStream.Length) return entries;
                 entries.Add(new Entry(guild, day, Encoding.UTF8.GetString(r.ReadBytes(len))));
             }
+            whole = true;
         }
         catch { }                                           // a damaged log loses its tail, not the game
         return entries;

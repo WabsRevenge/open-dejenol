@@ -5237,6 +5237,7 @@ public static partial class SelfCheckProbe
         Section(() => DungeonFilesChecks(dir));
         Section(() => SaveJournalChecks(dir));
         Section(() => SaveFolderChecks(dir));
+        Section(() => V01ReaderChecks(dir));
         Section(() => FixtureChecks(dir));
 
         Console.WriteLine(_failed == 0 ? "\nall checks passed" : $"\n{_failed} CHECK(S) FAILED");

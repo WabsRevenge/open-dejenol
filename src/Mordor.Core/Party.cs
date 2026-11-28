@@ -776,6 +776,13 @@ public sealed class Party
 
     private sealed class Roster { public string Leader { get; set; } = ""; public List<string> Members { get; set; } = new(); }
 
+    /// <summary>
+    /// A party file's text as <see cref="LoadFor"/> reads it: the leader and the names remembered, or
+    /// null for a file that holds none. Throws on text that is no party file. No file touched.
+    /// </summary>
+    public static (string Leader, List<string> Members)? ReadRemembered(string json) =>
+        JsonSerializer.Deserialize<Roster>(json) is Roster r ? (r.Leader, r.Members) : null;
+
     /// <summary>sub16CC's box title (MAINMOD2.BAS:5928).</summary>
     public const string ReloadTitle = "Save Party?";
 
@@ -860,9 +867,9 @@ public sealed class Party
         {
             string p = new SaveFolder(savesDir).PartyFile(leader.Name);
             if (!File.Exists(p)) return party;
-            var r = JsonSerializer.Deserialize<Roster>(SafeFile.ReadAllText(p));
+            var r = ReadRemembered(SafeFile.ReadAllText(p));
             if (r == null) return party;
-            foreach (var name in r.Members)
+            foreach (var name in r.Value.Members)
             {
                 if (name == leader.Name) continue;
                 string f = new SaveFolder(savesDir).CharacterFile(name);

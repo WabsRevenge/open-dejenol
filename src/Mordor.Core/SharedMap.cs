@@ -85,11 +85,14 @@ public sealed class SharedMap
         try
         {
             string p = new SaveFolder(savesDir).AutomapFile;
-            if (File.Exists(p)) return JsonSerializer.Deserialize<SharedMap>(File.ReadAllText(p)) ?? new SharedMap();
+            if (File.Exists(p)) return FromJson(File.ReadAllText(p));
         }
         catch { }
         return new SharedMap();
     }
+
+    /// <summary>automap.json's text as <see cref="Load"/> reads it; throws on text that is no automap.</summary>
+    public static SharedMap FromJson(string json) => JsonSerializer.Deserialize<SharedMap>(json) ?? new SharedMap();
 
     public void Save(string savesDir)
     {

@@ -310,14 +310,46 @@ public sealed class DungeonState
     /// </summary>
     public static DungeonState Load(string savesDir)
     {
+        var folder = new SaveFolder(savesDir);
+        string p = folder.DungeonFile;
+        IEnumerable<(string Path, Func<string> Text)> Levels()
+        {
+            string[] found;
+            try { found = Directory.Exists(savesDir) ? folder.DungeonLevelCandidates() : Array.Empty<string>(); }
+            catch { yield break; }
+            foreach (string f in found) yield return (f, () => File.ReadAllText(f));
+        }
+        var state = FromFiles(File.Exists(p) ? (p, () => File.ReadAllText(p)) : null, Levels(), SafeFile.Log);
+        if (state._legacyPending)
+            using (SaveJournal.Because("dungeon.json split into a file per level"))
+                state.Save(savesDir);
+        return state;
+    }
+
+    /// <summary>
+    /// Whether the rooms were read from the old single dungeon.json (0.1.8 and before), which
+    /// <see cref="Load"/> splits into a file per level; <see cref="FromFiles"/> leaves it unsplit.
+    /// </summary>
+    [JsonIgnore]
+    public bool FromSingleFile => _legacyPending;
+
+    /// <summary>
+    /// The dungeon as <see cref="Load"/> reads it, from files already found: dungeon.json
+    /// (<paramref name="dungeonFile"/>, null when there is none) and each file that may be a level's
+    /// (<paramref name="levels"/>, told by its name as <see cref="SaveFolder.LevelOfFile"/> tells
+    /// it), each text fetched as it is read, and a file that will not read said to
+    /// <paramref name="log"/>. Nothing is written: an old single dungeon.json is read in memory into
+    /// the levels it holds, marked to be split (<see cref="FromSingleFile"/>), and the split is
+    /// Load's, at its first save.
+    /// </summary>
+    public static DungeonState FromFiles((string Path, Func<string> Text)? dungeonFile, IEnumerable<(string Path, Func<string> Text)> levels,
+                                         Action<string>? log)
+    {
         var state = new DungeonState { _whole = false };
         TopFile? top = null;
-        string p = new SaveFolder(savesDir).DungeonFile;
-        try
-        {
-            if (File.Exists(p)) top = JsonSerializer.Deserialize<TopFile>(File.ReadAllText(p));
-        }
-        catch (Exception e) { SafeFile.Log?.Invoke($"{p} could not be read: {e.GetType().Name}: {e.Message}"); }
+        if (dungeonFile is (string p, Func<string> text))
+            try { top = JsonSerializer.Deserialize<TopFile>(text()); }
+            catch (Exception e) { log?.Invoke($"{p} could not be read: {e.GetType().Name}: {e.Message}"); }
         if (top != null)
         {
             state.DeepestReached = state._writtenDeepest = top.DeepestReached;
@@ -327,22 +359,21 @@ public sealed class DungeonState
         var onDisk = new HashSet<int>();
         try
         {
-            if (Directory.Exists(savesDir))
-                foreach (string f in new SaveFolder(savesDir).DungeonLevelCandidates())
+            foreach (var (f, levelText) in levels)
+            {
+                if (LevelOfFile(Path.GetFileName(f)) is not int level) continue;
+                try
                 {
-                    if (LevelOfFile(Path.GetFileName(f)) is not int level) continue;
-                    try
-                    {
-                        var file = JsonSerializer.Deserialize<LevelFile>(File.ReadAllText(f));
-                        if (file == null) continue;
-                        if (file.Tally is int t) state.Tally[level] = state._writtenTally[level] = t;
-                        if (file.Rooms != null)
-                            foreach (var (area, room) in file.Rooms)
-                                if (room != null) state._rooms[Key(level, area)] = room.ToRecord();
-                        onDisk.Add(level);
-                    }
-                    catch (Exception e) { SafeFile.Log?.Invoke($"{f} could not be read: {e.GetType().Name}: {e.Message}"); }
+                    var file = JsonSerializer.Deserialize<LevelFile>(levelText());
+                    if (file == null) continue;
+                    if (file.Tally is int t) state.Tally[level] = state._writtenTally[level] = t;
+                    if (file.Rooms != null)
+                        foreach (var (area, room) in file.Rooms)
+                            if (room != null) state._rooms[Key(level, area)] = room.ToRecord();
+                    onDisk.Add(level);
                 }
+                catch (Exception e) { log?.Invoke($"{f} could not be read: {e.GetType().Name}: {e.Message}"); }
+            }
         }
         catch { }
 
@@ -365,8 +396,6 @@ public sealed class DungeonState
                 state._dirty.Add(level);
             }
             state._legacyPending = true;
-            using (SaveJournal.Because("dungeon.json split into a file per level"))
-                state.Save(savesDir);
         }
         return state;
     }

@@ -464,25 +464,30 @@ public static class Librarian
         public static Store Load(string savesDir, IReadOnlyList<Monster>? monsters = null)
         {
             var s = Read(savesDir);
-            if (s.Entries.Keys.Any(k => k.StartsWith(LegacyMonsterPrefix, StringComparison.Ordinal)))
-            {
-                if (monsters != null) s.SettleMonsterKeys(monsters);
-                else s.MonstersUnsettled = true;
-            }
+            s.SettleOnLoad(monsters);
             return s;
         }
 
-        private static Store Read(string savesDir)
+        /// <summary>
+        /// What <see cref="Load"/> does to a store just read: creature records still keyed by Id moved
+        /// to their table indices with <paramref name="monsters"/>, or without it marked
+        /// <see cref="MonstersUnsettled"/>. In memory only.
+        /// </summary>
+        public void SettleOnLoad(IReadOnlyList<Monster>? monsters)
         {
-            string p = PathFor(savesDir);
-            if (!File.Exists(p)) return new Store();
-            string text;
-            try { text = File.ReadAllText(p); }
-            catch (Exception ex)
+            if (Entries.Keys.Any(k => k.StartsWith(LegacyMonsterPrefix, StringComparison.Ordinal)))
             {
-                Note?.Invoke($"{p} could not be read ({ex.Message}); the Library is not written to this time");
-                return new Store { ReadOnly = true };
+                if (monsters != null) SettleMonsterKeys(monsters);
+                else MonstersUnsettled = true;
             }
+        }
+
+        /// <summary>
+        /// library.json's text as <see cref="Load"/> reads it, before any settling: null for text that
+        /// is not a Library (which Load moves aside). No file touched.
+        /// </summary>
+        public static Store? Parse(string text)
+        {
             try
             {
                 var s = JsonSerializer.Deserialize<Store>(text);
@@ -496,6 +501,21 @@ public static class Librarian
                 }
             }
             catch (JsonException) { }
+            return null;
+        }
+
+        private static Store Read(string savesDir)
+        {
+            string p = PathFor(savesDir);
+            if (!File.Exists(p)) return new Store();
+            string text;
+            try { text = File.ReadAllText(p); }
+            catch (Exception ex)
+            {
+                Note?.Invoke($"{p} could not be read ({ex.Message}); the Library is not written to this time");
+                return new Store { ReadOnly = true };
+            }
+            if (Parse(text) is Store s) return s;
             string aside = p + ".bad-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             try
             {

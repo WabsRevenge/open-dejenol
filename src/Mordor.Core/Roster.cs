@@ -22,11 +22,14 @@ public static class Roster
         try
         {
             string p = new SaveFolder(savesDir).RosterFile;
-            if (File.Exists(p)) return JsonSerializer.Deserialize<List<string>>(File.ReadAllText(p)) ?? new();
+            if (File.Exists(p)) return Parse(File.ReadAllText(p));
         }
         catch { }
         return new();
     }
+
+    /// <summary>roster.json's text as <see cref="Records"/> reads it; throws on text that is no roster.</summary>
+    public static List<string> Parse(string json) => JsonSerializer.Deserialize<List<string>>(json) ?? new();
 
     private static void Write(string savesDir, List<string> records)
     {

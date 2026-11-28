@@ -265,12 +265,15 @@ public sealed class HallRecords
         try
         {
             string p = new SaveFolder(savesDir).RecordsFile;
-            if (File.Exists(p)) return JsonSerializer.Deserialize<HallRecords>(File.ReadAllText(p)) ?? new HallRecords();
+            if (File.Exists(p)) return FromJson(File.ReadAllText(p));
         }
         catch { }
         // no file yet means a new game, and a new game's Hall is not empty
         return Fresh();
     }
+
+    /// <summary>records.json's text as <see cref="Load"/> reads it; throws on text that is no Hall.</summary>
+    public static HallRecords FromJson(string json) => JsonSerializer.Deserialize<HallRecords>(json) ?? new HallRecords();
 
     public void Save(string savesDir)
     {

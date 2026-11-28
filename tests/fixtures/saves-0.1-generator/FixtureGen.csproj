@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- built inside a worktree at a v0.1.x tag: TagDir is that worktree -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TagDir Condition="'$(TagDir)' == ''">..\v018</TagDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TagDir)\src\Mordor.Core\Mordor.Core.csproj" />
+    <ProjectReference Include="$(TagDir)\src\Mordor.Modding\Mordor.Modding.csproj" />
+  </ItemGroup>
+</Project>
