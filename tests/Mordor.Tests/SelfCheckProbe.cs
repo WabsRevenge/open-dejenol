@@ -5240,6 +5240,7 @@ public static partial class SelfCheckProbe
         Section(() => SaveCauseChecks());
         Section(() => SaveCodecsChecks());
         Section(() => CharacterLogChecks());
+        Section(() => WorldBackupsChecks());
         Section(() => SaveFolderChecks(dir));
         Section(() => V01ReaderChecks(dir));
         Section(() => ConverterChecks(dir));

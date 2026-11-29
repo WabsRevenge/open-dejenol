@@ -89,6 +89,17 @@ public static class CharacterFiles
         lock (Gate) { Logs.Clear(); Corrupted.Clear(); Held.Clear(); Told.Clear(); }
     }
 
+    /// <summary>
+    /// The log this run holds open for a character file, or null when it holds none: what
+    /// <see cref="WorldBackups.LoadedLog"/> answers, so that a log the game has open is compacted
+    /// through the game's own object, which then expects the file's new length (docs/design/SAVES-0.2.md 4.9).
+    /// </summary>
+    public static CharacterLog? OpenLogOf(string path)
+    {
+        string full = Full(path);
+        lock (Gate) return Logs.TryGetValue(full, out var log) ? log : null;
+    }
+
     /// <summary>A character's file gone (a delete): its log let go.</summary>
     public static void Forget(string path)
     {

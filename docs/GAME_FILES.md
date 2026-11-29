@@ -285,7 +285,7 @@ S/mods/<mod id>/             each mod's own files (IModContext.DataDirectory)
 S/config/settings.ini        the Options, window places, mods switched on: this machine's
 S/logs/                      saves-journal.log, mods.log, crash.log
 S/recovery/damaged/          world files that would not read, and character logs' torn last lines
-S/backups/                   the import's copy of the world before it writes; Options' Backup starts here
+S/backups/                   the world's backups: daily-<stamp>.zip (20 kept), before-<what>-<stamp>.zip (below); Options' Backup starts here
 S/exports/GUILDLOG.TXT       the guild log clean's print
 S/0.1-files/                 after a conversion from 0.1: the files 0.1 wrote, unchanged (below)
 ```
@@ -348,6 +348,41 @@ OpenDejenol (process 1234 on DESKTOP, since ...)"), before it reads or writes an
 is stale, and taken over, when its process on this machine is gone (or the id is another
 program's now), when another machine's lock has not been refreshed for five minutes, or when it
 will not read. (`WorldLock`; `selfcheck` and the window checks.)
+
+**Backups (`Storage.WorldBackups`; docs/design/SAVES-0.2.md 8).** The port keeps zips of the world in
+`backups/`, on its own, beside the original's Options Backup and Restore (which stay as they were:
+a copy of the world as a folder tree, wherever the player chooses):
+
+- **What:** the world - `saves-format.json`, `characters/`, `world/`, `mods/`, `gamedata/` - each file
+  at its path with `/` between the parts, and a `manifest.json`: every file's size and SHA-256, a
+  world hash over them (SHA-256 of each path, LF, its SHA-256, LF, in path order), and the characters
+  by id and name, with a character log's last `seq` and hash. Never `config/`, `logs/`, `recovery/`,
+  `exports/`, `backups/` itself, the lock, a `.tmp` or a `.prev`.
+- **Daily:** `daily-yyyyMMdd-HHmmss.zip` (local time), taken at the start and at each save point (back
+  in town, the game ending) when the newest daily is more than 24 hours old - so a game left running
+  for days still gets one. A world identical to the newest (the same world hash) is not packed again;
+  that zip's date is moved on instead, and its name never changes. The 20 newest are kept.
+- **Event:** `before-<what>-yyyyMMdd-HHmmss.zip`, before something changes the world wholesale:
+  `before-delete` (a character deleted at the main menu), `before-restore` (Options' Restore, and a
+  backup put back), `before-import` (Import Original Saves; until 0.2 a `before-import-<time>` folder),
+  and the kinds the Save Tool, the converter and the iCloud Saves mod take (`before-edit`,
+  `before-cut`, `before-conversion`, `before-icloud-restore`). The last 10 of each kind are kept,
+  apart from the dailies; they never compact. One that cannot be made stops what it protects.
+- **Every zip is checked before it exists:** written as `<name>.zip.tmp`, flushed to disk, read back
+  and checked against its manifest (each file's size and SHA-256, the world hash, each character log
+  replayed to its last hash), then renamed into place. A `.tmp` a crash left is removed at the next
+  start. A character log that does not replay is kept as it is, said damaged in the manifest.
+- **Compaction after a daily backup** (4.9): each character log whose bytes on disk are still exactly
+  the bytes in that zip is rewritten as one line naming the zip in `history` (CHARACTER_LOG.md); then
+  the dailies beyond 20 are deleted. A crash before the rename leaves no backup and nothing compacted;
+  after it, logs not yet compacted, done at the next backup; no record is ever lost that is not in a
+  checked zip. A log past about 5 MB runs the same sequence out of schedule (at most once an hour).
+- **Restore** (`WorldBackups.Restore`, for the Save Tool and the main menu only): the zip checked whole
+  (a damaged one changes nothing), a `before-restore` backup of the world as it is, every file of the
+  zip written, and only then the world files the zip lacks removed.
+
+A daily backup that cannot be made is said in crash.log and the game goes on. Checked in `selfcheck`
+(the world's backups section, scratch folders only, with a crash injected after each step).
 
 **A 0.1 saves folder** is converted, when the player says so: below. A folder whose marker says a
 Format above 2 (a newer version's) is refused at the title, as before.
@@ -518,7 +553,7 @@ the folder is made if need be, a place that refuses is passed over, and nothing 
 | a mod's data (`dpsmeter.json`, `kaizen.json`, `cartographer.json`) | the saves folder's `mods/<mod id>/` | as above |
 | `settings.ini` (the Options, window places, mods switched on) | the saves folder's `config/` | as above |
 | `mods.log`, `saves-journal.log` (below) | the saves folder's `logs/` | - (a line that cannot be written is dropped) |
-| damaged world files and torn log lines; the import's backups; `GUILDLOG.TXT` | the saves folder's `recovery/`; `backups/`; `exports/` | as above |
+| damaged world files and torn log lines; the backups (daily and event zips); `GUILDLOG.TXT` | the saves folder's `recovery/`; `backups/`; `exports/` | as above |
 | `crash.log` | the saves folder's `logs/`, once it is a 0.2 world (its marker says Format 2); before that, and for a folder this version does not write into (a 0.1 one), `%APPDATA%\OpenDejenol` | `%APPDATA%\OpenDejenol`, then `%TEMP%\mordor-crash.log` |
 | `CHARSTAT.TXT` (Shift-F6) | beside the saves folder when the saves are not the per-user ones - `Desktop\mordor\CHARSTAT.TXT`, where the port has always put it - else the game folder, the original's "Root Mordor directory" | the game folder, then `%APPDATA%\OpenDejenol` |
 | the pictures and the help | `%LOCALAPPDATA%\OpenDejenol\cache` (below) | - |
@@ -831,10 +866,9 @@ saves" sections, `Mordor.UiCheck`'s "the Import Original Saves preview", and the
 - Nothing is written until the preview's **Import**. The preview lists every character by name
   with race, guild, hits, gold and where they are, the world files, the remembered parties, and
   what the import has to say (below).
-- Before anything is written, every file at the top of the saves folder is copied into
-  `BACKUP\before-import-yyyyMMdd-HHmmss` inside it - a folder the Options window's **Restore** can
-  bring back (it holds character files, which is what Restore looks for). A copy that fails stops
-  the import before anything is written.
+- Before anything is written, the world is kept in an event backup,
+  `backups\before-import-yyyyMMdd-HHmmss.zip` (Backups, above), which the Save Tool can put back. A
+  backup that cannot be made stops the import before anything is written.
 - **Characters** are written one file each. A character whose name the saves folder already has
   is unticked in the preview, and ticking it is asked about again, by name ("Replace
   Character?", No the default), before that one file is replaced. The rest are left alone. New

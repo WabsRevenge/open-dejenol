@@ -325,7 +325,6 @@ public static partial class SelfCheckProbe
             // Every write, copy or create must go through SafeFile, but for these, each named with why:
             var allowed = new (string File, string Text, string Why)[]
             {
-                ("SaveImport.cs", "File.Copy(folder.Relative(f), to, overwrite: false)", "copies into a new before-import folder, never over a save"),
                 ("WorldFiles.cs", "File.Copy(prev, aside + SaveFolder.PreviousSuffix, overwrite: false)", "a damaged world file's .prev copied beside it in recovery/damaged, never over anything"),
                 ("GuildLog.cs", "File.AppendAllText(print, sb.ToString())", "exports/GUILDLOG.TXT, a printout appended to"),
                 ("PortFiles.cs", "File.AppendAllText(p, text)", "crash.log and CHARSTAT.TXT, appended to"),
@@ -335,6 +334,7 @@ public static partial class SelfCheckProbe
                 ("CharacterLog.cs", "new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)", "a character log written whole: SafeFile's temp, flush and rename, with the read back before the rename (SAVES-0.2.md 4.9)"),
                 ("CharacterLog.cs", "return new FileStream(path, mode, access, FileShare.Read)", "a character log's append: one write at the end it checked, flushed (SAVES-0.2.md 4.7)"),
                 ("Converter.Backup.cs", "new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)", "an event backup zip: its own .tmp, flushed, checked entry by entry, renamed (SAVES-0.2.md 7.3, 8)"),
+                ("WorldBackups.cs", "new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)", "a backup zip written whole: temp, flush, read back and checked against its manifest, then renamed (SAVES-0.2.md 8)"),
             };
             string core = Path.Combine(PortTree.Root, "src", "Mordor.Core");
             var writes = new System.Text.RegularExpressions.Regex(@"(?<![\w.])File\.(WriteAll\w*|AppendAll\w*|Copy|Create|Open\w*)\(|new (BinaryWriter|StreamWriter|FileStream)\(");

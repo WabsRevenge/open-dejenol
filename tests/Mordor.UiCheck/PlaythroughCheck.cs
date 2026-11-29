@@ -682,8 +682,16 @@ static class PlaythroughCheck
                 p is "saves-format.json" or "world.lock" or "config/settings.ini" or "logs/saves-journal.log" or "logs/crash.log" or "logs/mods.log"
                 || level.IsMatch(p) || world.IsMatch(p)
                 || p == FirstLog || p == SecondLog
-                || p.StartsWith("mods/", StringComparison.Ordinal);
+                || p.StartsWith("mods/", StringComparison.Ordinal)
+                || (p.StartsWith("backups/", StringComparison.Ordinal) && Mordor.Core.Storage.WorldBackups.ParseName(p["backups/".Length..]) != null);
             Check("the saves folder holds only the 0.2 world's files and this machine's", string.Join(" ", files.Where(p => !Allowed(p))), "");
+            // the daily backup (docs/design/SAVES-0.2.md 8): none at the first start, the world being empty,
+            // then one at the first save point that found characters; no other within the day
+            var dailies = Mordor.Core.Storage.WorldBackups.Dailies(_saves);
+            Check("... one daily backup of the world, checked whole, holding both characters",
+                  $"{dailies.Count} {(dailies.Count == 1 ? Mordor.Core.Storage.WorldBackups.Verify(dailies[0].Path) ?? "sound" : "-")} "
+                  + string.Join(",", (dailies.Count == 1 ? Mordor.Core.Storage.WorldBackups.ReadManifest(dailies[0].Path)?.Characters.Select(c => c.Name).OrderBy(n => n, StringComparer.Ordinal) : null) ?? Enumerable.Empty<string>()),
+                  $"1 sound {string.Join(",", new[] { FirstName, SecondName }.OrderBy(n => n, StringComparer.Ordinal))}");
             Check("... nothing at its top but the marker and the lock", string.Join(" ", files.Where(p => !p.Contains('/'))), "saves-format.json world.lock");
             Check("... no 0.1 file anywhere (no .json world file, no party file, no MDATA9.MDR), no .tmp left",
                   files.Count(p => p.EndsWith(".tmp") || p.EndsWith(".MDR", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(p).StartsWith("party-")
@@ -753,11 +761,30 @@ static class PlaythroughCheck
                 if (!read.Ok) continue;
                 var want = Mordor.Core.Storage.Log.JNode.From(Mordor.Core.Storage.CharacterFiles.ToLogNode(live)).WithoutNullMembers();
                 Check($"{name}'s log, replayed, is the character as the game last had it", read.State!.DeepEquals(want), true);
-                string firstLine = System.Text.Encoding.UTF8.GetString(bytes, 0, read.Entries[0].Length);
+                // the daily backup at the first save point compacted the log (docs/design/SAVES-0.2.md 8, 4.9):
+                // its first line names that backup, whose copy of the log holds every record before it
+                var history = new List<Mordor.Core.Storage.Log.LogEntry>();
+                byte[] earliest = bytes;
+                if (read.Entries[0].Cause == SaveCause.Compacted)
+                {
+                    string zip = Path.Combine(new SaveFolder(_saves).BackupsDir, read.Entries[0].History ?? "none");
+                    byte[]? held = null;
+                    if (File.Exists(zip))
+                        using (var z = System.IO.Compression.ZipFile.OpenRead(zip))
+                            if (z.GetEntry($"{SaveFolder.CharactersName}/{id}{Mordor.Core.Storage.Log.CharacterLog.Extension}") is { } entry)
+                                using (var s = entry.Open()) { var ms = new MemoryStream(); s.CopyTo(ms); held = ms.ToArray(); }
+                    var before = held == null ? null : Mordor.Core.Storage.Log.LogReader.Read(held, id);
+                    Check($"{name}'s log: compacted after the daily backup, which its history names and which holds the records before it, ending where the compacted line starts",
+                          $"{Mordor.Core.Storage.WorldBackups.ParseName(read.Entries[0].History ?? "")?.Kind} {before?.Ok} {before?.Seq == read.Entries[0].Seq} {before?.Hash == read.Entries[0].Hash}",
+                          $"{Mordor.Core.Storage.WorldBackups.DailyKind} True True True");
+                    if (before is { Ok: true }) { history.AddRange(before.Entries); earliest = held!; }
+                }
+                var all = history.Concat(history.Count > 0 ? read.Entries.Skip(1) : read.Entries).ToList();
+                string firstLine = System.Text.Encoding.UTF8.GetString(earliest, 0, all[0].Length);
                 Check($"{name}'s log: named by the id the game knows it by, its first line Format 2 and that id, made at Create",
-                      $"{id == live.Id} {firstLine.StartsWith($"{{\"Format\":2,\"Id\":\"{id}\",\"seq\":0,")} {read.Entries[0].Cause} {read.Entries.Select(e => e.Seq).SequenceEqual(Enumerable.Range(0, read.Entries.Count).Select(i => (long)i))}",
+                      $"{id == live.Id} {firstLine.StartsWith($"{{\"Format\":2,\"Id\":\"{id}\",\"seq\":0,")} {all[0].Cause} {all.Select(e => e.Seq).SequenceEqual(Enumerable.Range(0, all.Count).Select(i => (long)i))}",
                       $"True True {SaveCause.Created} True");
-                foreach (var e in read.Entries) records.Add((name, e.Cause, e.Detail));
+                foreach (var e in all) records.Add((name, e.Cause, e.Detail));
                 // a few of its lines, for the eye
                 if (name == FirstName)
                     foreach (var e in read.Entries.Where((e, i) => i == 0 || e.Cause is "fight won" or "level up" or "item used" or "arrival in town").Take(5))

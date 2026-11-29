@@ -303,7 +303,7 @@ public static partial class SelfCheckProbe
             var plan = SaveImport.Plan(src, saves);
             Check("the plan: both characters new, eight world files", $"{plan.Characters.Count(c => !c.Exists)} {plan.World.Count}", "2 8");
             var res = SaveImport.Apply(src, saves, new[] { "Synth", "Second" }, world: true, new DateTime(2026, 10, 25, 12, 0, 0));
-            Check("nothing to back up in an empty folder", res.BackupDir ?? "none", "none");
+            Check("nothing to back up in an empty folder", res.Backup ?? "none", "none");
             string LogNamed(string name) => new SaveFolder(saves).CharacterFile(WorldIds.IdOf(WorldIds.Index(saves), name)!);
             string Rel(string file) => "characters/" + Path.GetFileName(file);
             Check("written: the characters (their logs), Synth's party and the world",
@@ -330,11 +330,17 @@ public static partial class SelfCheckProbe
             second.Kills = 99;
             second.Save(saves, SaveCause.EditedInSaveTool);
             var res2 = SaveImport.Apply(src, saves, new[] { "Synth" }, world: false, new DateTime(2026, 10, 25, 12, 0, 0));
-            Check("... backed up first, into backups/before-import-<time>, the world at its paths", res2.BackupDir != null && File.Exists(new SaveFolder(res2.BackupDir).CharacterFile(second.Id!)) && File.Exists(new SaveFolder(res2.BackupDir).RosterFile)
-                  && Path.GetFileName(res2.BackupDir) == "before-import-20261025-120000", true);
+            var kept = res2.Backup == null ? null : Mordor.Core.Storage.WorldBackups.ReadManifest(res2.Backup);
+            Check("... backed up first, into a checked backups/before-import-<time>.zip, the world at its paths",
+                  $"{Path.GetFileName(res2.Backup)} {Path.GetFileName(Path.GetDirectoryName(res2.Backup))} {(res2.Backup == null ? "none" : Mordor.Core.Storage.WorldBackups.Verify(res2.Backup) ?? "sound")} "
+                  + $"{kept?.Kind} {kept?.Files.Any(x => x.Path == Rel(LogNamed("Second")))} {kept?.Files.Any(x => x.Path == "world/roster.bin")}",
+                  "before-import-20261025-120000.zip backups sound before-import True True");
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(res2.Backup!))
+            using (var r = new StreamReader(zip.GetEntry(Rel(LogNamed("Second")))!.Open()))
+                Check("... holding the character as it was before the import (its log's last record)", r.ReadToEnd().TrimEnd().Split('\n')[^1].Contains("\"Kills\":99"), true);
             Check("... only the character confirmed is written; the other kept as it was", $"{string.Join(" ", res2.Written)} {Character.Load(LogNamed("Second")).Kills}", $"{Rel(LogNamed("Synth"))} world/parties.bin 99");
             var res3 = SaveImport.Apply(src, saves, Array.Empty<string>(), world: false, new DateTime(2026, 10, 25, 12, 0, 0));
-            Check("... a second backup in the same second goes beside the first", res3.BackupDir != null && res3.BackupDir.EndsWith("-2"), true);
+            Check("... a second backup in the same second goes beside the first, a second on", Path.GetFileName(res3.Backup), "before-import-20261025-120001.zip");
             Check("the DATA folder is untouched", Directory.GetFiles(data).Length, 10);
         }
         catch (Exception ex)
