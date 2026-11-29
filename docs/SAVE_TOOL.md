@@ -5,12 +5,14 @@ OpenDejenol 0.2 keeps its saves in a new form (each character an append-only log
 Two programs come with the game to look after them, in the game's own folder:
 
 - **OpenDejenol Save Tool** (`OpenDejenol.SaveTool`), a window: open a world, see its characters,
-  rename one, clear a review, read a character's history, check the world, convert saves.
+  rename one, clear a review, read a character's history, check the world, convert saves; make,
+  choose and edit copies of the game data.
 - **odj-save**, its command line: `convert`, `check`, `inspect`, `history`.
 
 **Status: step 10a of the 0.2 saves work.** What is here: opening a world (with its lock), the
 character list, Rename, Clear Review, History, Check, `inspect`, and the conversion's checks and
-rename prompts. The conversions themselves plug in with the later steps (below, "Plug points"); until
+rename prompts; and (step 12) the Game data page and its editors (below, "Game data"). The
+conversions themselves plug in with the later steps (below, "Plug points"); until
 they land the tool says plainly that this build cannot make that conversion yet, and writes nothing.
 
 ## Starting it
@@ -79,6 +81,57 @@ when unset), in the game's colour roles. The tool does not reference the game, s
 a copy of the roles it draws with; its checks read `src/Mordor.App/Palette.cs` and fail when a value
 differs, so a role's colour is changed in both together.
 
+## Game data
+
+The **Game data** page (beside Characters, for a 0.2 world in a folder) looks after the editable
+copies of the game data in the world's saves folder, `S/gamedata/<name>/` (docs/GAME_FILES.md,
+"Game data copies"; design 10.2). Its list has the game folder's own files first, then each copy by
+name, when it was made (UTC) and whether from **this game folder** (its `set.json` hashes are this
+folder's files as they are now) or **another game folder**, and **played on** beside the one the
+game plays on (`config/settings.ini`, `[Game data] Copy=`, as Options chooses it).
+
+- **Make copy**: the game folder's MDATA1, 2, 3, 5 and 11 copied into a new copy (`GameDataCopy.Make`).
+  The name is checked as it is typed (1 to 40 letters, digits, spaces and `- _ . ( ) '`; not a
+  device name; not a copy's already, in any case). The game folder is the one the tool was given or
+  finds, as for 0.1 saves; the page names it, and without one no copy can be made (the copies there
+  can still be edited). Its files are only ever opened for reading.
+- **Play on this**: the game plays on that copy from now on, or on the game folder's own files
+  (`GameDataCopy.Choose`), the same setting Options writes.
+- **Delete...**: after asking, and after an event backup of the world
+  (`backups/before-gamedata-delete-<stamp>.zip`), the copy's five files and `set.json`, then its
+  folder if nothing else is in it (`GameDataCopy.Delete`). A copy the game played on puts the game
+  back on the game folder's own files.
+- **Items, Monsters, Spells, Races, Guilds** open the editor on that table of the copy chosen, or
+  show the game folder's own files read-only.
+
+**The editor** (a window per copy; its five tables on tabs) lists a table's records, searchable by a
+part of the name in any case or by the number they are known by (the `Id` of items, monsters and
+spells; the place in the table of races and guilds), and shows the record chosen as a grid built
+from the field model (`GameDataFields`): each field's label, its value, and what it may hold (its
+stored type's range, "a number, fractions allowed" for a Single, the longest name). A field the
+model does not let be edited - the `Id`, a race's or guild's name - is greyed with its reason
+beside it. A value is checked as it is typed (`GameDataTable.SetText`): one that is taken goes into
+the copy's bytes in memory; one that is refused (out of range, a fraction where a whole number is
+read, not a number, a name too long or with a character the game's files cannot keep) stays in its
+box, outlined, with the reason beside it, also when another record is shown and back, and **Save**
+is off while any box holds one. The names of items, monsters and spells can be edited; the list
+shows a new one at once.
+
+**Save** writes every changed file of the copy whole through `GameDataTable.Save`, after an event
+backup of the world (`backups/before-gamedata-edit-<stamp>.zip`); every byte the port does not read
+stays as it was. The races and guilds are one file (MDATA1): edited in one editor they are saved
+together. A file that changed since the editor read it - saved by a second editor on the same copy,
+or by another program - is not written: the editor says so in a box ("has changed since this editor
+read it ... close this editor, open the copy again"), and keeps the edits shown but unsaved. Closing
+with edits not saved asks first.
+
+Only a copy is ever opened for writing (`GameDataTable.Open` refuses a game folder or a folder with
+no `set.json`). The game folder's own files, and the copies of a world open read-only (a game has it,
+or it was opened read-only), are read once with read access only and shown with every box
+read-only and no Save (`GameDataTable.FromBytes`); Make, Play on this and Delete are off there.
+Making a copy, a copy chosen and a copy edited change nothing in the game folder: the checks hold
+its files' hashes, sizes and written and created times the same from start to end.
+
 ## odj-save
 
     odj-save convert --to 0.2|0.1|original <source> <dest> [--game <game folder>]
@@ -125,7 +178,8 @@ later steps plug in there, each where a `TODO(step N)` says:
 | 10b | the original's DATA to 0.2 | an `IWorldConverter` `"original"` to `"0.2"`; `odj-save convert` telling a DATA folder |
 | 10c | the two remedies for a corrupted log | the History window |
 | 11 | 0.2 to 0.1 and to the original | `IWorldConverter`s `"0.2"` to `"0.1"` and to `"original"`, each reading the 0.2 world with step 7's `V02Reader` |
-| 12, 13 | game data copies; the rest of the editor (fields, parties, world, mods, backups) | pages added to `ToolPages.Extra` in the tool |
+| 12 | game data copies (in: the Game data page, `GameDataPage` and `GameDataEditor`, added by `GameDataPages.Register` from `ToolApp`) | a page added to `ToolPages.Extra` in the tool |
+| 13 | the rest of the editor (fields, parties, world, mods, backups) | pages added to `ToolPages.Extra` in the tool |
 
 ```csharp
 public interface IWorldConverter
@@ -167,6 +221,10 @@ a second one); the game's menu starts it.
 folder. It makes a 0.2 world with the game's own writers and checks the library (the statuses, the
 rename's refusals, uniqueness across case and NFC, the record it appends, the references, the backup,
 the torn tail kept, Clear Review, the lock both ways, the check's findings, the history and its bug
-report), runs odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code, drives the
+report), the Game data page and its editors on the FixtureGame (copies made, chosen and deleted;
+a field of each table edited, saved and read back by the game's own `MdrLoader` with every other
+byte the same; the refusals; races and guilds saved together; a save over a file saved meanwhile
+refused; the game folder's files the same from start to end; `--only gamedata` alone), runs
+odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code, drives the
 windows headless in Light and Dark (`--shots <folder>` saves their pictures), and runs the packaging
 merge on made-up publish folders.
