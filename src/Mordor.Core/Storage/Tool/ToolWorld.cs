@@ -90,6 +90,8 @@ public sealed partial class ToolWorld : IDisposable
     public bool ReadOnly { get; private set; }
     /// <summary>Why the world is read-only, for the banner; null when it is not.</summary>
     public string? ReadOnlyReason { get; private set; }
+    /// <summary>Read-only because another program (OpenDejenol, or another Save Tool) holds its <c>world.lock</c>.</summary>
+    public bool HeldByOther { get; private set; }
     public int Format { get; private set; }
     public string WrittenBy { get; private set; } = "";
     /// <summary>The copy of the game data the world was last played on (saves-format.json's GameData), or null.</summary>
@@ -146,10 +148,12 @@ public sealed partial class ToolWorld : IDisposable
     {
         if (WorldLock.Read(Source) is WorldLock.Holder h && WorldLock.HeldByOther(h, DateTime.UtcNow))
         {
+            HeldByOther = true;
             MakeReadOnly(LockedText(h));
             return;
         }
         _lock = WorldLock.Take(Source, out var other, out string? error);
+        HeldByOther = _lock == null && other != null;
         if (_lock == null)
             MakeReadOnly(other != null ? LockedText(other) : $"Its world.lock could not be written ({error}), so nothing may be written to it.");
     }

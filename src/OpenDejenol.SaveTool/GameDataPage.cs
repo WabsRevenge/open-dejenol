@@ -24,13 +24,14 @@ public static class GameDataPages
 }
 
 /// <summary>
-/// The Game data page (docs/SAVE_TOOL.md, "Game data"; docs/design/SAVES-0.2.md 10.2): the copies of
-/// the game data in the world's saves folder (<c>S/gamedata/&lt;name&gt;/</c>, <see cref="GameDataCopy"/>),
-/// which the player makes by copying files; which of them the game plays on, and the game folder's
-/// own files; choose the one the game plays on, and open a table of one in the editor
-/// (<see cref="GameDataEditor"/>). The tool neither makes nor deletes a copy (the owner's call,
-/// 2026-11-29). The game folder's files are only ever read: the editor shows them read-only. A world
-/// open read-only lists its copies and shows them, and changes nothing.
+/// The Game data page (docs/SAVE_TOOL.md, "Game data"; docs/design/SAVES-0.2.md 10.2): the game
+/// folder's own files and the copies of the game data in the world's saves folder
+/// (<c>S/gamedata/&lt;name&gt;/</c>, <see cref="GameDataCopy"/>), which the player makes by copying files;
+/// which of them the game plays on; choose the one the game plays on, and open a table of one in the
+/// editor (<see cref="GameDataEditor"/>), which edits it in place (the owner's calls, 2026-11-29). The
+/// tool neither makes nor deletes a copy. What cannot be written is shown with a "Read-only" banner and
+/// why: every copy of a zip; the copies and the game folder of a world another program has open, or
+/// opened read-only; a game folder that cannot be written.
 /// </summary>
 public sealed class GameDataPage : Border
 {
@@ -47,6 +48,23 @@ public sealed class GameDataPage : Border
     internal bool GameDirUsable { get; }
     internal string SavesDir => _world.Source;
     internal bool CanWrite => !_world.ReadOnly;
+    /// <summary>The world is a zip: its copies are read from it, and only shown.</summary>
+    internal bool IsZip => !_world.IsFolder;
+
+    /// <summary>Why the world's copies cannot be written, "Read-only: ..."; null when they can.</summary>
+    internal string? CopiesReadOnlyWhy => IsZip ? ZipText
+        : _world.HeldByOther ? HeldText
+        : _world.ReadOnly ? "Read-only: " + _world.ReadOnlyReason
+        : null;
+
+    /// <summary>Why the game folder's own files cannot be written, "Read-only: ..."; null when they can. Found by trying, each time the page is filled.</summary>
+    internal string? GameFolderReadOnlyWhy { get; private set; }
+
+    internal const string ZipText = "Read-only: this world is a zip file. Extract it to a folder to edit its game data.";
+    internal const string HeldText = "Read-only: OpenDejenol (or another Save Tool) has this world open; close it first.";
+
+    internal TextBlock BannerText { get; }
+    internal Border Banner { get; }
 
     internal ListBox CopyList { get; }
     internal TextBlock GameDirText { get; }
@@ -57,8 +75,8 @@ public sealed class GameDataPage : Border
     internal TextBlock OpenCaption { get; }
     internal IReadOnlyDictionary<GameDataKind, Button> OpenButtons { get; }
 
-    /// <summary>The page for a 0.2 world in a folder; null for anything else (a zip, 0.1 saves, no world).</summary>
-    public static GameDataPage? For(ToolWorld w) => w.Kind == WorldKind.V02 && w.IsFolder ? new GameDataPage(w) : null;
+    /// <summary>The page for a 0.2 world, in a folder or a zip; null for anything else (0.1 saves, no world).</summary>
+    public static GameDataPage? For(ToolWorld w) => w.Kind == WorldKind.V02 ? new GameDataPage(w) : null;
 
     private GameDataPage(ToolWorld world)
     {
@@ -71,7 +89,7 @@ public sealed class GameDataPage : Border
         GameDirText = ToolUi.Text("", ToolPalette.Muted, wrap: true);
         GameDirText.Margin = new Thickness(0, 0, 0, 8);
         GameDirText.Text = GameDirUsable
-            ? $"The game folder: {GameDir}. Its files are only read."
+            ? $"The game folder: {GameDir}."
             : GameDir != null
                 ? $"The game folder {GameDir} has not every file of the game data ({string.Join(", ", GameDataCopy.Files)}): its own files cannot be shown."
                 : "No game folder was found, so its own files cannot be shown.";
@@ -94,6 +112,11 @@ public sealed class GameDataPage : Border
             $"A copy is a folder you make in {new SaveFolder(SavesDir).GameDataDir}{Path.DirectorySeparatorChar}, holding the MDATA files to change, copied from the game folder.",
             ToolPalette.Muted, wrap: true);
         WhereText.Margin = new Thickness(0, 6, 0, 0);
+        WhereText.IsVisible = !IsZip;
+
+        // what cannot be written, and why: as the main window's read-only banner
+        BannerText = ToolUi.Text("", ToolPalette.Warning, bold: true, wrap: true);
+        Banner = new Border { Padding = new Thickness(12, 6), Margin = new Thickness(0, 0, 0, 8), Background = ToolPalette.Well, BorderBrush = ToolPalette.Warning, BorderThickness = new Thickness(0, 0, 0, 1), Child = BannerText, IsVisible = false };
 
         ChooseButton = ToolUi.Button("Play on this", () => ChooseSelected());
         OpenCaption = ToolUi.Text("", ToolPalette.Caption, bold: true);
@@ -128,6 +151,8 @@ public sealed class GameDataPage : Border
         StatusText.Margin = new Thickness(0, 6, 0, 0);
 
         var left = new DockPanel();
+        DockPanel.SetDock(Banner, Dock.Top);
+        left.Children.Add(Banner);
         DockPanel.SetDock(GameDirText, Dock.Top);
         DockPanel.SetDock(heading, Dock.Top);
         DockPanel.SetDock(StatusText, Dock.Bottom);
@@ -154,20 +179,50 @@ public sealed class GameDataPage : Border
     internal CopyRow? Selected => CopyList.SelectedItem as CopyRow;
 
     /// <summary>Which of the files a copy can hold this copy has.</summary>
-    private static List<string> Held(GameDataCopyInfo c) => GameDataCopy.Files.Where(f => File.Exists(Path.Combine(c.Dir, f))).ToList();
+    private List<string> Held(GameDataCopyInfo c) =>
+        GameDataCopy.Files.Where(f => IsZip ? ZipFile(c.Name, f) != null : File.Exists(Path.Combine(c.Dir, f))).ToList();
+
+    /// <summary>A file of a zip's copy, by its name in any case; null when the copy has none.</summary>
+    private byte[]? ZipFile(string copy, string file)
+    {
+        string want = $"{SaveFolder.GameDataName}/{copy}/{file}";
+        return _world.Snapshot.GameData.FirstOrDefault(kv => string.Equals(kv.Key, want, StringComparison.OrdinalIgnoreCase)).Value;
+    }
+
+    /// <summary>The copies: the folders under <c>gamedata/</c>, or, for a zip, the copies in it.</summary>
+    private IReadOnlyList<GameDataCopyInfo> Copies() => !IsZip ? GameDataCopy.List(SavesDir)
+        : _world.Snapshot.GameData.Keys.Select(k => k.Split('/')[1]).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(n => GameDataCopy.NameRefusal(n) == null).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .Select(n => new GameDataCopyInfo(n, "")).ToList();
+
+    /// <summary>The copy the game plays on, as the world's settings name it ("" for the game folder's own files).</summary>
+    private string ChosenCopy()
+    {
+        if (!IsZip) return GameDataCopy.Chosen(SavesDir);
+        if (!_world.Snapshot.Files.TryGetValue(SaveFolder.ConfigName + "/" + SaveFolder.SettingsName, out var ini)) return "";
+        try { return Ini.Parse(System.Text.Encoding.UTF8.GetString(ini).Split('\n').Select(l => l.TrimEnd('\r'))).Text(GameDataCopy.Section, GameDataCopy.Key); }
+        catch { return ""; }
+    }
+
+    /// <summary>Why the row cannot be written, "Read-only: ..."; null when it can.</summary>
+    internal string? ReadOnlyWhy(CopyRow? r) => r == null ? null : r.Copy == null ? GameFolderReadOnlyWhy : CopiesReadOnlyWhy;
 
     /// <summary>The list read again from the saves folder; the line chosen kept where it still is.</summary>
     internal void Fill()
     {
-        string chosen = GameDataCopy.Chosen(SavesDir);
+        // the world's reason first (a zip has no saves folder to keep the replaced files in), then the folder's own
+        GameFolderReadOnlyWhy = !GameDirUsable ? null
+            : CopiesReadOnlyWhy
+              ?? (GameDataTable.WriteRefusal(GameDir!) is string cannot ? $"Read-only: the game folder cannot be written ({cannot})" : null);
+        string chosen = ChosenCopy();
         var rows = new List<CopyRow>
         {
             new("The game folder's own files", chosen == "", null,
                 GameDirUsable
-                    ? $"The game folder's own files, in {GameDir}.\nThe tool only reads them."
+                    ? $"The game folder's own files, in {GameDir}."
                     : "The game folder's own files: no game folder was found, so they cannot be shown."),
         };
-        foreach (var c in GameDataCopy.List(SavesDir))
+        foreach (var c in Copies())
         {
             bool played = string.Equals(chosen, c.Name, StringComparison.OrdinalIgnoreCase);
             var held = Held(c);
@@ -190,7 +245,11 @@ public sealed class GameDataPage : Border
         var held = r?.Copy != null ? Held(r.Copy) : null;
         foreach (var (kind, b) in OpenButtons)
             b.IsEnabled = r != null && (held != null ? held.Contains(GameDataFields.For(kind).File) : GameDirUsable);
-        OpenCaption.Text = r?.Copy != null && CanWrite ? "Edit the copy's tables:" : "View the tables:";
+        string? why = ReadOnlyWhy(r);
+        bool usable = r != null && (r.Copy != null || GameDirUsable);
+        OpenCaption.Text = usable && why == null ? "Edit the tables:" : "View the tables:";
+        BannerText.Text = usable ? why ?? "" : "";
+        Banner.IsVisible = BannerText.Text.Length > 0;
     }
 
     // ------------------------------------------------------------------ the actions
@@ -214,16 +273,32 @@ public sealed class GameDataPage : Border
 
     /// <summary>
     /// An editor on a table of the copy called <paramref name="copyName"/>, or of the game folder's own
-    /// files for null (read-only). A world open read-only shows its copies read-only too. Not shown yet.
+    /// files for null: to edit in place, or read-only with the banner's reason when it cannot be
+    /// written. Not shown yet.
     /// </summary>
     internal GameDataEditor? Editor(string? copyName, GameDataKind kind)
     {
         if (copyName == null)
-            return GameDirUsable ? GameDataEditor.ForGameFolder(GameDir!, kind) : null;
+        {
+            if (!GameDirUsable) return null;
+            return GameFolderReadOnlyWhy is string no
+                ? GameDataEditor.ViewGameFolder(GameDir!, kind, no)
+                : GameDataEditor.ForGameFolder(GameDir!, kind, files =>
+                {
+                    try { return new BackupTaken(GameFolderBackup.Keep(SavesDir, files, _world.Options.Clock().ToLocalTime()), null); }
+                    catch (Exception e) { return new BackupTaken(null, e.Message); }
+                });
+        }
+        if (IsZip)
+        {
+            var copyNamed = Copies().FirstOrDefault(c => string.Equals(c.Name, copyName, StringComparison.OrdinalIgnoreCase));
+            return copyNamed == null ? null
+                : GameDataEditor.ViewZipCopy(copyNamed.Name, f => ZipFile(copyNamed.Name, f) ?? throw new FileNotFoundException($"The copy has no {f}."), kind, ZipText);
+        }
         if (GameDataCopy.Find(SavesDir, copyName) is not GameDataCopyInfo copy) return null;
-        return CanWrite
-            ? GameDataEditor.ForCopy(copy, kind, () => ToolBackups.Take(SavesDir, "gamedata-edit", _world.Options.Clock().ToLocalTime()))
-            : GameDataEditor.ViewCopy(copy, kind, "This world is open read-only, so its copies are only shown: " + _world.ReadOnlyReason);
+        return CopiesReadOnlyWhy is string why
+            ? GameDataEditor.ViewCopy(copy, kind, why)
+            : GameDataEditor.ForCopy(copy, kind, () => ToolBackups.Take(SavesDir, "gamedata-edit", _world.Options.Clock().ToLocalTime()));
     }
 
     private void OpenSelected(GameDataKind kind)

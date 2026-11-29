@@ -32,6 +32,8 @@ public sealed class WorldSnapshot
     public bool FromZip { get; }
     /// <summary>The files read, by path inside the source (forward slashes), in ordinal order.</summary>
     public SortedDictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
+    /// <summary>A zip's copies of the game data (<c>gamedata/&lt;name&gt;/&lt;file&gt;</c>), kept apart from <see cref="Files"/> and only shown; empty for a folder, whose copies are read where they are.</summary>
+    public SortedDictionary<string, byte[]> GameData { get; } = new(StringComparer.Ordinal);
     /// <summary>Every entry at the top level (files and folders), by name, ordinal order.</summary>
     public SortedSet<string> Top { get; } = new(StringComparer.Ordinal);
     /// <summary>Entries that could not be read, and why.</summary>
@@ -101,11 +103,12 @@ public sealed class WorldSnapshot
             string p = p0[root.Length..];
             if (p.Length == 0) continue;
             s.Top.Add(p.Split('/')[0]);
-            if (p.EndsWith('/') || !Wanted(p)) continue;
+            bool copy = p.StartsWith(SaveFolder.GameDataName + "/", StringComparison.Ordinal) && p.Count(c => c == '/') == 2 && !p.EndsWith('/');
+            if (!copy && (p.EndsWith('/') || !Wanted(p))) continue;
             using var st = e.Open();
             var m = new MemoryStream();
             st.CopyTo(m);
-            s.Files[p] = m.ToArray();
+            (copy ? s.GameData : s.Files)[p] = m.ToArray();
         }
         return s;
     }

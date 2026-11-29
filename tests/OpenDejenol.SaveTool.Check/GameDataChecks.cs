@@ -25,8 +25,8 @@ namespace SaveToolCheck;
 /// own MdrLoader with that value and every other byte as it was; a name edited; the refusals - out of
 /// range, not whole, read only, a name too long, a race's name - shown in their boxes and keeping Save
 /// off; races and guilds saved together; a save over a file saved meanwhile refused; the game folder's
-/// own files shown read-only, and never written (hash, size and times the same at the end); a world
-/// open read-only changing nothing. The page and each editor drawn in Light and Dark, saved as PNGs
+/// own files never written but by an edit saved (hash, size and times the same at the end); a world
+/// open read-only changing nothing; the game folder edited in place, and each Read-only case with why. The page and each editor drawn in Light and Dark, saved as PNGs
 /// with --shots.
 /// </summary>
 internal static class GameDataChecks
@@ -65,7 +65,7 @@ internal static class GameDataChecks
 
     public static void Run(string scratch, string? shots)
     {
-        Section("the Game data page and its editors: copies the player made, chosen, edited; the game folder only read (OpenDejenol.SaveTool)");
+        Section("the Game data page and its editors: copies the player made, chosen, edited; the game folder edited in place; Read-only and why (OpenDejenol.SaveTool)");
         _shots = shots;
         if (Application.Current == null)
             AppBuilder.Configure<ToolApp>().UseSkia().UseHarfBuzz()
@@ -245,19 +245,6 @@ internal static class GameDataChecks
                 b.Discard();
             }
 
-            // ---- the game folder's own files: shown, never written
-            {
-                var gv = page.Editor(null, GameDataKind.Items);
-                if (gv == null) Fail("the game folder's own items", "no viewer was made");
-                else
-                {
-                    Check("the game folder's own files: shown read-only, no Save", (gv.Writable, gv.SaveButton.IsVisible, gv.Lines.All(l => l.Box.IsReadOnly)), (false, false, true));
-                    Check("...its records the game folder's", gv.Listed.Count, MdrLoader.LoadItems(GameFiles.RealDataFile(game, "MDATA3.MDR")).Count);
-                    Check("...an edit refused, saying why", gv.SetField("Att", "5"), gv.ReadOnlyWhy);
-                    Check("...Save refused", gv.Save(), gv.ReadOnlyWhy);
-                }
-            }
-
             // ---- a world open read-only changes nothing
             using (var ro = ToolWorld.Open(dir, ApiChecks.Options(game, readOnly: true)))
             {
@@ -265,13 +252,118 @@ internal static class GameDataChecks
                 Check("a world open read-only: Play on refused", rp.Choose("")?.StartsWith("This world is open read-only"), true);
                 var rv = rp.Editor("My edits", GameDataKind.Monsters)!;
                 Check("...its copies shown read-only", (rv.Writable, rv.SetField("Hits", "1") == rv.ReadOnlyWhy, rv.Save() == rv.ReadOnlyWhy), (false, true, true));
+                Check("...the game folder too, with the same reason on its banner", (rp.Editor(null, GameDataKind.Items)!.Writable, rp.GameFolderReadOnlyWhy), (false, (string?)"Read-only: It was opened read-only."));
                 Check("...and nothing changed", $"{GameDataCopy.Chosen(dir)} {GameDataCopy.List(dir).Count}", "My edits 4");
             }
         }
-        Check("after all of it the game folder's files are as they were (hash, size, written and created times)", SourceState(game), before);
+        Check("after all of it the game folder's files are as they were (hash, size, written and created times): only an edit saved writes them", SourceState(game), before);
+
+        GameFolderInPlace(scratch, game, dir);
 
         Pictures(dir, game);
         Check("the game folder's files as they were after the pictures too", SourceState(game), before);
+    }
+
+    /// <summary>
+    /// The game folder's own files edited in place (the owner's call, 2026-11-29), on a game folder of its
+    /// own: saved, read back by the game's loader, the file it replaced kept in backups/game-data/; and
+    /// each Read-only case with its reason on the page's banner and the editor's, and no Save - a game
+    /// folder that cannot be written, a world another program has open, a world in a zip.
+    /// </summary>
+    private static void GameFolderInPlace(string scratch, string game, string copiesWorld)
+    {
+        string gameEdit = Path.Combine(scratch, "game-inplace");
+        FixtureGame.Write(gameEdit);
+        var tw = TestWorld.Make(Path.Combine(scratch, "gamedata-inplace-world"));
+        var backups = new SaveFolder(tw.Dir).BackupsDir;
+        string mdata3 = GameFiles.RealDataFile(gameEdit, "MDATA3.MDR");
+        using (var w = ToolWorld.Open(tw.Dir, ApiChecks.Options(gameEdit)))
+        {
+            var page = GameDataPage.For(w)!;
+            page.CopyList.SelectedItem = page.Rows[0];
+            Pump();
+            Check("the game folder's own files: no Read-only banner, the tables to edit", (page.Banner.IsVisible, page.OpenCaption.Text, page.GameDirText.Text), (false, (string?)"Edit the tables:", (string?)$"The game folder: {gameEdit}."));
+            var ge = page.Editor(null, GameDataKind.Items)!;
+            Check("...its editor: open to edit, with Save, no banner", (ge.Writable, ge.SaveButton.IsVisible, ge.Banner.Text), (true, true, (string?)""));
+            byte[] old = File.ReadAllBytes(mdata3);
+            ge.ShowRecord(1);
+            Check("...an edit taken", ge.SetField("Att", "55"), null);
+            Check("...and saved in place", ge.Save(), null);
+            Check("...the game's loader reads it back from the game folder", Loaded(MdrLoader.LoadItems(mdata3)[1], "Att"), 55.0);
+            string keptRoot = Path.Combine(backups, GameFolderBackup.FolderName);
+            var kept = Directory.Exists(keptRoot) ? Directory.GetDirectories(keptRoot) : Array.Empty<string>();
+            True("...the file it replaced kept as it was, in backups/game-data/<stamp>/",
+                 kept.Length == 1 && File.Exists(Path.Combine(kept[0], "MDATA3.MDR")) && File.ReadAllBytes(Path.Combine(kept[0], "MDATA3.MDR")).SequenceEqual(old),
+                 string.Join(", ", kept));
+            True("...the success line says where", kept.Length == 1 && ge.StatusText.Text == $"Saved MDATA3.MDR. The files it replaced are kept in {kept[0]}", ge.StatusText.Text);
+            Check("...no zip made: the Backups page and a restore never take it for a world", Directory.GetFiles(backups, "*.zip").Length, 0);
+            ge.Close();
+
+            // a game folder that cannot be written: found by trying
+            string mdata1 = GameFiles.RealDataFile(gameEdit, "MDATA1.MDR");
+            File.SetAttributes(mdata1, File.GetAttributes(mdata1) | FileAttributes.ReadOnly);
+            try
+            {
+                page.Fill();
+                page.CopyList.SelectedItem = page.Rows[0];
+                Pump();
+                const string cannot = "Read-only: the game folder cannot be written (MDATA1.MDR is marked read-only.)";
+                Check("a game folder that cannot be written: Read-only on the page's banner, and why", (page.Banner.IsVisible, page.BannerText.Text, page.OpenCaption.Text), (true, (string?)cannot, (string?)"View the tables:"));
+                var gr = page.Editor(null, GameDataKind.Races)!;
+                Check("...its editor: Read-only on its banner, no Save", (gr.Writable, gr.SaveButton.IsVisible, gr.Banner.Text), (false, false, (string?)cannot));
+                Check("...an edit refused, saying why", gr.SetField("BonusPoints", "3"), cannot);
+            }
+            finally { File.SetAttributes(mdata1, File.GetAttributes(mdata1) & ~FileAttributes.ReadOnly); }
+        }
+
+        // a world another program has open: its copies and the game folder
+        CopyIn(gameEdit, tw.Dir, "Mine");
+        var was = WorldLock.IsRunning;
+        try
+        {
+            File.WriteAllText(new SaveFolder(tw.Dir).LockFile, System.Text.Json.JsonSerializer.Serialize(new WorldLock.Holder(424242, Environment.MachineName, DateTime.UtcNow, DateTime.UtcNow)));
+            WorldLock.IsRunning = (pid, _) => pid == 424242;
+            using var held = ToolWorld.Open(tw.Dir, ApiChecks.Options(gameEdit));
+            var hp = GameDataPage.For(held)!;
+            foreach (var row in hp.Rows)
+            {
+                hp.CopyList.SelectedItem = row;
+                Pump();
+                Check($"a world OpenDejenol has open, {row.Name}: Read-only on the banner, and why", (hp.Banner.IsVisible, hp.BannerText.Text), (true, (string?)GameDataPage.HeldText));
+            }
+            Check("...the game folder's editor and the copy's: read-only, the same reason, no Save",
+                  (hp.Editor(null, GameDataKind.Items)!.Banner.Text, hp.Editor("Mine", GameDataKind.Items)!.Banner.Text, hp.Editor("Mine", GameDataKind.Items)!.SaveButton.IsVisible),
+                  ((string?)GameDataPage.HeldText, (string?)GameDataPage.HeldText, false));
+        }
+        finally
+        {
+            WorldLock.IsRunning = was;
+            File.Delete(new SaveFolder(tw.Dir).LockFile);
+        }
+
+        // a world in a zip: its copies are read from the zip, and only shown
+        string zipPath = Path.Combine(scratch, "gamedata-world.zip");
+        if (File.Exists(zipPath)) File.Delete(zipPath);
+        System.IO.Compression.ZipFile.CreateFromDirectory(copiesWorld, zipPath);
+        using (var zw = ToolWorld.Open(zipPath, ApiChecks.Options(game)))
+        {
+            var zp = GameDataPage.For(zw);
+            if (zp == null) { Fail("a world in a zip: the Game data page", "none was made"); return; }
+            Check("a world in a zip: the page, its copies listed from the zip, the one played on marked",
+                  $"{string.Join("|", zp.Rows.Skip(1).Select(r => r.Name))} {zp.Rows.First(r => r.Played).Name}", "From elsewhere|Hard mode|Items only|My edits My edits");
+            zp.CopyList.SelectedItem = zp.Rows.First(r => r.Name == "Items only");
+            Pump();
+            Check("...a copy: Read-only on the banner, and why; only what it holds opens; no Play on this; no line on where copies go",
+                  (zp.Banner.IsVisible, zp.BannerText.Text, string.Join(",", zp.OpenButtons.Where(b => b.Value.IsEnabled).Select(b => b.Key)), zp.ChooseButton.IsEnabled, zp.WhereText.IsVisible),
+                  (true, (string?)GameDataPage.ZipText, "Items", false, false));
+            var zv = zp.Editor("My edits", GameDataKind.Monsters)!;
+            Check("...its editor: the zip's records, Read-only and why, no Save",
+                  (zv.Listed.Count, zv.Writable, zv.SaveButton.IsVisible, zv.Banner.Text),
+                  (MdrLoader.LoadMonsters(GameFiles.RealDataFile(game, "MDATA5.MDR")).Count, false, false, (string?)GameDataPage.ZipText));
+            zp.CopyList.SelectedItem = zp.Rows[0];
+            Pump();
+            Check("...the game folder too (a zip has no saves folder to keep the files it would replace)", (zp.BannerText.Text, zp.Editor(null, GameDataKind.Items)!.Writable), ((string?)GameDataPage.ZipText, false));
+        }
     }
 
     /// <summary>The page in the main window and each table's editor, in Light and Dark.</summary>

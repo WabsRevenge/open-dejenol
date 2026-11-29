@@ -577,8 +577,9 @@ come with the Save Tool; the game side is here.
   folder's; a file it lacks is the game folder's. A `set.json` left in one by an earlier version is
   ignored. A folder is a copy when its name is 1 to 40 letters, digits, spaces and `- _ . ( ) '`, not
   beginning or ending with a space or a dot, and not a Windows device name; another is not listed.
-  The game folder's files are only ever opened for reading; `selfcheck` compares their hashes,
-  sizes, and written and created times before and after a copy is edited and played on.
+  The game never writes the game folder's files; `selfcheck` compares their hashes, sizes, and
+  written and created times before and after a copy is edited and played on. The Save Tool's editor
+  writes them when an edit to them is saved (docs/SAVE_TOOL.md, "Game data").
 - **Playing on a copy** is a setting in `config/settings.ini`, `[Game data] Copy=<name>` (empty, or
   absent, for the game folder's own files), chosen in Options under *Game Data* from the main menu
   (greyed in a game, as Backup and Restore are). `GameFiles.DataFile`, the one place an MDATA path
@@ -630,7 +631,8 @@ Options choice: offered, taken by OK, left by Cancel, greyed in a game.
 ## Files the port writes (`PortFiles`)
 
 The port never writes into the game folder except CHARSTAT.TXT, as the original does, and only
-when it can. Every file it writes lands somewhere writable, and each one's first place is where it
+when it can - and the Save Tool's game data editor, when an edit to the game folder's own files is
+saved (docs/SAVE_TOOL.md, "Game data"). Every file it writes lands somewhere writable, and each one's first place is where it
 went before, so an existing setup (`Desktop\mordor\game_files` with `Desktop\mordor\saves`) sees
 nothing move - but for the saves folder's own files, which 0.2 keeps in its tree (above). A file with a list is appended to the first place that takes it (`PortFiles.Append`:
 the folder is made if need be, a place that refuses is passed over, and nothing throws).

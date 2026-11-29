@@ -52,7 +52,7 @@ public sealed class GameDataTable
 
     public GameDataKind Kind => Layout.Kind;
 
-    /// <summary>The copy's file this was read from and is saved to; null for bytes given (<see cref="FromBytes"/>).</summary>
+    /// <summary>The file this was read from and is saved to (a copy's, or the game folder's own); null for bytes given (<see cref="FromBytes"/>).</summary>
     public string? Path { get; }
 
     /// <summary>How many records the table has, as its count says.</summary>
@@ -65,9 +65,9 @@ public sealed class GameDataTable
     public byte[] Bytes() => (byte[])_bytes.Clone();
 
     /// <summary>
-    /// The table <paramref name="kind"/> of the copy in <paramref name="copyDir"/>. Only a copy is
-    /// opened - a folder in a <c>gamedata</c> folder, and not a game folder (no MORDOR.EXE, no fixture
-    /// marker) - so nothing here can ever write to the game's own files.
+    /// The table <paramref name="kind"/> of the copy in <paramref name="copyDir"/>: a folder in a
+    /// <c>gamedata</c> folder, and not a game folder (no MORDOR.EXE, no fixture marker). The game folder's
+    /// own files are opened by <see cref="OpenGameFolder"/>.
     /// </summary>
     public static GameDataTable Open(string copyDir, GameDataKind kind)
     {
@@ -79,9 +79,52 @@ public sealed class GameDataTable
         var layout = GameDataFields.For(kind);
         string path = System.IO.Path.Combine(copyDir, layout.File);
         if (!File.Exists(path)) throw new InvalidOperationException($"The copy has no {layout.File}.");
+        return Read(layout, path);
+    }
+
+    /// <summary>
+    /// The table <paramref name="kind"/> of the game folder's own files (<see cref="GameFiles.RealDataFile"/>:
+    /// the folder, or its DATA subfolder), to edit and save in place (the owner's call, 2026-11-29).
+    /// </summary>
+    public static GameDataTable OpenGameFolder(string gameDir, GameDataKind kind)
+    {
+        var layout = GameDataFields.For(kind);
+        string path = GameFiles.RealDataFile(gameDir, layout.File);
+        if (!File.Exists(path)) throw new InvalidOperationException($"The game folder has no {layout.File}.");
+        return Read(layout, path);
+    }
+
+    private static GameDataTable Read(GameDataLayout layout, string path)
+    {
         var info = new FileInfo(path);
         var file = new FileBytes { Bytes = File.ReadAllBytes(path), Length = info.Length, WrittenUtc = info.LastWriteTimeUtc };
         return new GameDataTable(layout, file, path);
+    }
+
+    /// <summary>
+    /// Why the game folder's data files cannot be saved in place, found by trying: a file marked
+    /// read-only, or a folder a file cannot be written to (a save writes beside the file, then moves it
+    /// over): an empty probe file written there and deleted at once. Null when they can.
+    /// </summary>
+    public static string? WriteRefusal(string gameDir)
+    {
+        foreach (string name in GameDataCopy.Files)
+        {
+            string path = GameFiles.RealDataFile(gameDir, name);
+            if (!File.Exists(path)) continue;
+            try
+            {
+                if (new FileInfo(path).IsReadOnly) return $"{System.IO.Path.GetFileName(path)} is marked read-only.";
+                string probe = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, $".odj-write-check-{Guid.NewGuid():N}");
+                File.WriteAllBytes(probe, Array.Empty<byte>());
+                File.Delete(probe);
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+            {
+                return e.Message;
+            }
+        }
+        return null;
     }
 
     /// <summary>The table read from a file's bytes, to look at or to edit in memory; it cannot be saved.</summary>

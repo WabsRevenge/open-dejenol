@@ -24,9 +24,11 @@ namespace OpenDejenol.SaveTool;
 /// file that has changed since the editor read it. The races and the guilds are two tables of one
 /// file (MDATA1), edited over the same bytes and saved together.</para>
 ///
-/// <para>Only a copy is ever opened for writing (<see cref="GameDataTable.Open"/> refuses anything
-/// else). The game folder's own files, and the copies of a world open read-only, are read once and
-/// shown read-only (<see cref="GameDataTable.FromBytes"/>, which cannot be saved).</para>
+/// <para>A copy, and the game folder's own files, are edited and saved in place: a copy after a backup
+/// of the world, the game folder's files after the files about to be replaced are kept
+/// (<see cref="GameFolderBackup"/>). What cannot be written - a copy in a zip, the copies and the game
+/// folder of a world another program has open, a game folder that cannot be written - is read once and
+/// shown with "Read-only" and why (<see cref="GameDataTable.FromBytes"/>, which cannot be saved).</para>
 /// </summary>
 public sealed class GameDataEditor : Window
 {
@@ -50,7 +52,9 @@ public sealed class GameDataEditor : Window
 
     private readonly string _dir;
     private readonly bool _isCopy;
-    private readonly Func<BackupTaken>? _backup;
+    private readonly Func<IReadOnlyList<string>, BackupTaken>? _backup;
+    /// <summary>A file's bytes by its name (MDATA1.MDR ...), for what is only shown.</summary>
+    private readonly Func<string, byte[]> _readFile;
     private readonly Dictionary<GameDataKind, GameDataTable> _tables = new();
     private readonly Dictionary<string, byte[]> _readOnlyBytes = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Text typed that was refused, by table, record and field: kept in its box until put right.</summary>
@@ -80,23 +84,31 @@ public sealed class GameDataEditor : Window
 
     /// <summary>A table of a copy, to edit; <paramref name="backup"/> is taken before each save.</summary>
     internal static GameDataEditor ForCopy(GameDataCopyInfo copy, GameDataKind kind, Func<BackupTaken> backup) =>
-        new(copy.Dir, isCopy: true, writable: true, readOnlyWhy: null, backup, $"the copy \"{copy.Name}\"", kind);
+        new(copy.Dir, isCopy: true, readOnlyWhy: null, _ => backup(), null, $"the copy \"{copy.Name}\"", kind);
 
-    /// <summary>A table of a copy, only shown (its world is open read-only).</summary>
+    /// <summary>A table of a copy in a folder, shown read-only, <paramref name="why"/> on its banner.</summary>
     internal static GameDataEditor ViewCopy(GameDataCopyInfo copy, GameDataKind kind, string why) =>
-        new(copy.Dir, isCopy: true, writable: false, readOnlyWhy: why, backup: null, $"the copy \"{copy.Name}\"", kind);
+        new(copy.Dir, isCopy: true, readOnlyWhy: why, null, null, $"the copy \"{copy.Name}\"", kind);
 
-    /// <summary>A table of the game folder's own files, only shown.</summary>
-    internal static GameDataEditor ForGameFolder(string gameDir, GameDataKind kind) =>
-        new(gameDir, isCopy: false, writable: false,
-            readOnlyWhy: "These are the game folder's own files: the tool only reads them.",
-            backup: null, "the game folder's own files", kind);
+    /// <summary>A table of a copy in a zip, shown read-only from its bytes (<paramref name="read"/>: a file's, by name).</summary>
+    internal static GameDataEditor ViewZipCopy(string name, Func<string, byte[]> read, GameDataKind kind, string why) =>
+        new(name, isCopy: true, readOnlyWhy: why, null, read, $"the copy \"{name}\"", kind);
 
-    private GameDataEditor(string dir, bool isCopy, bool writable, string? readOnlyWhy, Func<BackupTaken>? backup, string source, GameDataKind kind)
+    /// <summary>A table of the game folder's own files, to edit in place; <paramref name="keep"/> keeps the files about to be replaced.</summary>
+    internal static GameDataEditor ForGameFolder(string gameDir, GameDataKind kind, Func<IReadOnlyList<string>, BackupTaken> keep) =>
+        new(gameDir, isCopy: false, readOnlyWhy: null, keep, null, "the game folder's own files", kind);
+
+    /// <summary>A table of the game folder's own files, shown read-only, <paramref name="why"/> on its banner.</summary>
+    internal static GameDataEditor ViewGameFolder(string gameDir, GameDataKind kind, string why) =>
+        new(gameDir, isCopy: false, readOnlyWhy: why, null, null, "the game folder's own files", kind);
+
+    private GameDataEditor(string dir, bool isCopy, string? readOnlyWhy, Func<IReadOnlyList<string>, BackupTaken>? backup, Func<string, byte[]>? read, string source, GameDataKind kind)
     {
+        bool writable = readOnlyWhy == null;
         _dir = dir;
         _isCopy = isCopy;
         _backup = backup;
+        _readFile = read ?? (file => ReadOnly(isCopy ? Path.Combine(dir, file) : GameFiles.RealDataFile(dir, file)));
         Writable = writable;
         ReadOnlyWhy = readOnlyWhy;
         Source = source;
@@ -214,11 +226,11 @@ public sealed class GameDataEditor : Window
         var layout = GameDataFields.For(kind);
         var sibling = _tables.Values.FirstOrDefault(x => x.Layout.File == layout.File);
         if (sibling != null) t = sibling.Other(kind);
-        else if (Writable) t = GameDataTable.Open(_dir, kind);
+        else if (Writable) t = _isCopy ? GameDataTable.Open(_dir, kind) : GameDataTable.OpenGameFolder(_dir, kind);
         else
         {
             if (!_readOnlyBytes.TryGetValue(layout.File, out var bytes))
-                _readOnlyBytes[layout.File] = bytes = ReadOnly(_isCopy ? Path.Combine(_dir, layout.File) : GameFiles.RealDataFile(_dir, layout.File));
+                _readOnlyBytes[layout.File] = bytes = _readFile(layout.File);
             t = GameDataTable.FromBytes(bytes, kind);
         }
         _tables[kind] = t;
@@ -474,7 +486,7 @@ public sealed class GameDataEditor : Window
             return $"Nothing was saved: {string.Join(", ", Refused)} {(_pending.Count == 1 ? "holds a value" : "hold values")} that cannot be saved. Put {(_pending.Count == 1 ? "it" : "them")} right first.";
         var changed = _tables.Values.Where(t => t.Changed).GroupBy(t => t.Layout.File, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
         if (changed.Count == 0) return null;
-        var backup = _backup?.Invoke();
+        var backup = _backup?.Invoke(changed.Select(t => t.Path!).ToList());
         if (backup is { Ok: false })
             return "The backup taken before every change could not be written, so nothing was saved: " + backup.Error;
         var errors = new List<string>();
@@ -504,7 +516,9 @@ public sealed class GameDataEditor : Window
             Say(errors[0], ToolPalette.Maroon);
             return text;
         }
-        Say($"Saved {string.Join(", ", saved)}" + (backup?.Path != null ? $". A backup from before it: {Path.GetFileName(backup.Path)}" : "."), ToolPalette.Green);
+        Say($"Saved {string.Join(", ", saved)}" + (backup?.Path == null ? "."
+            : _isCopy ? $". A backup from before it: {Path.GetFileName(backup.Path)}"
+            : $". The files it replaced are kept in {backup.Path}"), ToolPalette.Green);
         return null;
     }
 
