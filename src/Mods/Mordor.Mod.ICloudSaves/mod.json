@@ -1,12 +1,11 @@
 {
   "id": "ICloudSaves",
   "name": "iCloud Saves",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "gofastercloud",
   "gameVersion": "1.1",
   "assembly": "Mordor.Mod.ICloudSaves.dll",
   "entryType": "Mordor.Mod.ICloudSaves.ICloudSavesMod",
-  "dataFiles": [ "icloudsaves.json" ],
   "description": "macOS only: keeps copies of your saved world in iCloud Drive, to carry on playing on another Mac",
   "settings": [
     {

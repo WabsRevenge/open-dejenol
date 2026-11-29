@@ -283,11 +283,12 @@ S/world/guildmasters.bin     the guildmasters (MDATA7), by character id
 S/world/guildlog.bin         the guild log (MDATA9); guildlog-before-clean.bin, its copy before a clean
 S/mods/<mod id>/             each mod's own files (IModContext.DataDirectory)
 S/config/settings.ini        the Options, window places, mods switched on: this machine's
+S/config/mods/<mod id>/      each mod's machine-only files (IModContext.LocalDirectory): iCloud Saves' record
 S/logs/                      saves-journal.log, mods.log, crash.log
 S/recovery/damaged/          world files that would not read, and character logs' torn last lines
 S/backups/                   the world's backups: daily-<stamp>.zip (20 kept), before-<what>-<stamp>.zip (below); Options' Backup starts here
 S/exports/GUILDLOG.TXT       the guild log clean's print
-S/0.1-files/                 after a conversion from 0.1: the files 0.1 wrote, unchanged (below)
+S/0.1-files/                 after a conversion from 0.1: the files 0.1 wrote, unchanged (below; IModContext.LegacyDataDirectory)
 ```
 
 The world files are small binary files in one container format ([SAVE_FORMAT.md](SAVE_FORMAT.md)):

@@ -44,11 +44,25 @@ public static partial class ModProbe
             Directory.CreateDirectory(Saves);
             Func<DateTime> clock = () => Now;
             Func<string, bool> dataless = p => Dataless.Contains(Path.GetFileName(p));
-            Sync = Activator.CreateInstance(IcType("CloudSync"), Saves, cloud, name, clock, dataless)!;
+            Sync = Activator.CreateInstance(IcType("CloudSync"), Saves, cloud, name, clock, dataless, null)!;
         }
 
-        public void Write(string file, string text) => File.WriteAllText(Path.Combine(Saves, file), text);
-        public string Read(string file) => File.ReadAllText(Path.Combine(Saves, file));
+        /// <summary>
+        /// Where a file the checks name goes in the 0.2 saves folder: a path with a folder in it as it is;
+        /// settings.ini and mods.log in this Mac's config/ and logs/; any other bare name in the world's
+        /// world/ folder (the checks' stand-in world files).
+        /// </summary>
+        public static string Rel(string file) =>
+            file.Contains('/') || file == "saves-format.json" ? file : file == "settings.ini" ? "config/settings.ini" : file == "mods.log" ? "logs/mods.log" : "world/" + file;
+        public string At(string file) => Path.Combine(Saves, Rel(file).Replace('/', Path.DirectorySeparatorChar));
+        public void Write(string file, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(At(file))!);
+            File.WriteAllText(At(file), text);
+        }
+        public string Read(string file) => File.ReadAllText(At(file));
+        /// <summary>Every file under the saves folder, at any depth.</summary>
+        public string[] AllFiles() => Directory.GetFiles(Saves, "*", SearchOption.AllDirectories);
         public string Kind() => ((object)Sync.Status().Kind).ToString()!;
         public string WorldHash() => (string)Sync.ReadLocal().WorldHash;
         public string[] Backups() => Directory.GetDirectories(Path.GetDirectoryName(Saves)!, "saves-backup-*");
@@ -88,6 +102,7 @@ public static partial class ModProbe
             EngineChecks(root, cloud);
             ChainChecks(root);
             StartChecks(root);
+            TreeAndV01Checks(root);
         }
         finally { Environment.SetEnvironmentVariable("MORDOR_ICLOUD", oldEnv); }
     }
@@ -103,7 +118,7 @@ public static partial class ModProbe
         var off = Host(Path.Combine(dir, "off.ini"), log, bundled);
         var im = off.Discovered.FirstOrDefault(d => d.Id == "ICloudSaves");
         Check("iCloud Saves manifest found, no problem", im != null && im.Problem == null, true);
-        Check("its name and version", im?.Manifest.Title, "iCloud Saves 1.0.0");
+        Check("its name and version (1.1.0: the 0.2 saves folder)", im?.Manifest.Title, "iCloud Saves 1.1.0");
         Check("its description says macOS only", im?.Manifest.Description.StartsWith("macOS only:"), true);
         Check("two toggles, both on once the mod is", string.Join(",", im?.Manifest.Settings.Select(t => $"{t.Key}={t.Default}") ?? Array.Empty<string>()),
               "UploadAtSavePoints=True,CheckAtStart=True");
@@ -185,19 +200,29 @@ public static partial class ModProbe
         }
         Check("on macOS: the main-menu moment hooked, one window titled iCloud Saves",
               $"{on.MainMenuHooked} {string.Join(",", on.Windows.Select(w => w.Window.Title))}", "True iCloud Saves");
-        // a world in the mod's DataDirectory, mods/ICloudSaves, which it syncs until it learns the 0.2 tree (the
-        // saves redesign's step 9), then the game's save point
-        string synced = Directory.CreateDirectory(SaveFolder.OfSettingsFile(ini).ModDataDirectory("ICloudSaves")).FullName;
-        File.WriteAllText(Path.Combine(synced, "dungeon.json"), "{\"rooms\":1}");
-        File.WriteAllText(Path.Combine(synced, "Anna.json"), "{\"name\":\"Anna\"}");
-        File.WriteAllText(Path.Combine(synced, "mods.log"), "this run's log");
+        // the 0.2 world in the saves folder (the folder of this settings.ini), then the game's save point
+        var sf = SaveFolder.OfSettingsFile(ini);
+        string synced = sf.Dir;
+        Check("the mod's world is the saves folder two above its DataDirectory (mods/ICloudSaves)",
+              lm!.Instance!.GetType().GetMethod("SavesFolderOf")!.Invoke(null, new object[] { sf.ModDataDirectory("ICloudSaves") }), Path.GetFullPath(synced).TrimEnd(Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.Combine(sf.WorldDir, "dungeon"));
+        Directory.CreateDirectory(sf.CharactersDir);
+        Directory.CreateDirectory(sf.LogsDir);
+        File.WriteAllText(sf.DungeonLevelFile(1), "rooms 1");
+        File.WriteAllText(Path.Combine(sf.CharactersDir, "k7m2q9x4h1za.jsonl"), "{\"Name\":\"Anna\"}");
+        File.WriteAllText(sf.ModsLogFile, "this run's log");
         on.SavePointReached(SavePointKind.GameEnded);
         var up = SnapshotsIn(cloud);
         Check("the game ending: one snapshot in iCloud Drive's OpenDejenol/Snapshots, the mod still running",
               $"{up.Length} {up.FirstOrDefault()?.EndsWith(".odsave")} {lm!.Running}", "1 True True");
+        Check("... holding the world's files by path, not the log",
+              up.Length == 1 ? string.Join(",", ((IEnumerable<dynamic>)((dynamic)lm.Instance!.GetType().Assembly.GetType("Mordor.Mod.ICloudSaves.Snapshot")!.GetMethod("Verify")!.Invoke(null, new object[] { Path.Combine(cloud, "Snapshots", up[0]) })!).Manifest.Files).Select(f => (string)f.Name).Order(StringComparer.Ordinal)) : "",
+              "characters/k7m2q9x4h1za.jsonl,world/dungeon/01.bin");
+        Check("... this Mac's record in its LocalDirectory, config/mods/ICloudSaves",
+              File.Exists(Path.Combine(sf.ModLocalDirectory("ICloudSaves"), "icloudsaves.json")), true);
         on.SavePointReached(SavePointKind.ArrivedInTown);
         Check("back in town with nothing changed: no second snapshot", SnapshotsIn(cloud).Length, 1);
-        File.WriteAllText(Path.Combine(synced, "dungeon.json"), "{\"rooms\":2}");
+        File.WriteAllText(sf.DungeonLevelFile(1), "rooms 2");
         on.SavePointReached(SavePointKind.ArrivedInTown);
         Check("back in town with the world changed: a second one", SnapshotsIn(cloud).Length, 2);
         // the start: in sync, so nothing is asked and nothing quits
@@ -214,14 +239,23 @@ public static partial class ModProbe
     {
         Console.WriteLine("iCloud Saves: what is synced:");
         bool Synced(string n) => (bool)IcStatic("CloudSync", "IsSynced", n)!;
-        Check("the world's files are synced; this Mac's settings.ini, mods.log, the mod's record, crash.log, hidden, half-written and stray files are not",
-              string.Join(",", new[] { "dungeon.json", "Anna.json", "party-Anna.json", "MDATA9.MDR", "settings.ini", "mods.log", "icloudsaves.json", "crash.log", ".DS_Store", "dungeon.json.tmp", "x.partial.nosync", "dpsmeter.json.bad-20261030-120000", "Anna.json.good", "MDATA9B.MDR", "stray.zip" }
+        Check("the 0.2 world is synced, at any depth: the marker, characters/, world/, mods/ and gamedata/ (docs/design/SAVES-0.2.md 9.3)",
+              string.Join(",", new[] { "saves-format.json", "characters/k7m2q9x4h1za.jsonl", "world/roster.bin", "world/automap/01.bin", "world/dungeon/12.bin", "world/library.bin.prev",
+                                       "mods/Kaizen/kaizen.json", "gamedata/my edits/set.json" }
                   .Select(n => $"{n}={(Synced(n) ? 1 : 0)}")),
-              "dungeon.json=1,Anna.json=1,party-Anna.json=1,MDATA9.MDR=1,settings.ini=0,mods.log=0,icloudsaves.json=0,crash.log=0,.DS_Store=0,dungeon.json.tmp=0,x.partial.nosync=0,dpsmeter.json.bad-20261030-120000=0,Anna.json.good=0,MDATA9B.MDR=0,stray.zip=0");
-        Check("the dungeon's levels, each in a file of its own (DungeonState), are synced with it; the old single file kept aside as dungeon.json.old is not",
-              string.Join(",", new[] { "dungeon-01.json", "dungeon-12.json", "dungeon.json", "dungeon.json.old", "dungeon-05.json.tmp" }
+              "saves-format.json=1,characters/k7m2q9x4h1za.jsonl=1,world/roster.bin=1,world/automap/01.bin=1,world/dungeon/12.bin=1,world/library.bin.prev=1,mods/Kaizen/kaizen.json=1,gamedata/my edits/set.json=1");
+        Check("... this Mac's config/ (settings.ini, the mod's record), logs/, recovery/, backups/, exports/, 0.1-files/, the lock, 0.1's top-level files, hidden and half-written files are not",
+              string.Join(",", new[] { "config/settings.ini", "config/mods/ICloudSaves/icloudsaves.json", "logs/mods.log", "logs/crash.log", "recovery/damaged/world-library-20261128-120355.bin",
+                                       "backups/daily-20261128-120400.zip", "exports/GUILDLOG.TXT", "0.1-files/Aldric.json", "world.lock", "roster.json", "MDATA9.MDR",
+                                       ".DS_Store", "world/.DS_Store", "characters/.hidden/x.jsonl", "world/roster.bin.tmp", "characters", "world", "" }
                   .Select(n => $"{n}={(Synced(n) ? 1 : 0)}")),
-              "dungeon-01.json=1,dungeon-12.json=1,dungeon.json=1,dungeon.json.old=0,dungeon-05.json.tmp=0");
+              "config/settings.ini=0,config/mods/ICloudSaves/icloudsaves.json=0,logs/mods.log=0,logs/crash.log=0,recovery/damaged/world-library-20261128-120355.bin=0,"
+              + "backups/daily-20261128-120400.zip=0,exports/GUILDLOG.TXT=0,0.1-files/Aldric.json=0,world.lock=0,roster.json=0,MDATA9.MDR=0,"
+              + ".DS_Store=0,world/.DS_Store=0,characters/.hidden/x.jsonl=0,world/roster.bin.tmp=0,characters=0,world=0,=0");
+        bool SyncedByV01(string n) => (bool)IcStatic("CloudSync", "IsSyncedByV01", n)!;
+        Check("a 0.1 snapshot's names, as 0.1's mod synced them: the top level's *.json and MDATA9.MDR, not its own record",
+              string.Join(",", new[] { "Anna.json", "MDATA9.MDR", "icloudsaves.json", "settings.ini", ".x.json", "world/Anna.json" }.Select(n => $"{n}={(SyncedByV01(n) ? 1 : 0)}")),
+              "Anna.json=1,MDATA9.MDR=1,icloudsaves.json=0,settings.ini=0,.x.json=0,world/Anna.json=0");
         Check("a snapshot's file name: UTC time and the Mac's name, tidied", IcStatic("Snapshot", "FileName", new DateTime(2026, 10, 30, 3, 4, 5, DateTimeKind.Utc), "Dave's Mac_mini", 1),
               "20261030T030405Z_Dave-s-Mac-mini.odsave");
 
@@ -243,12 +277,12 @@ public static partial class ModProbe
         Check("one snapshot, named for its time and Mac, nothing half-written left (.nosync)", string.Join(",", names), "20261030T010000Z_Mac-A.odsave");
         string snapA1 = Path.Combine(cloud, "Snapshots", names[0]);
         dynamic v = IcStatic("Snapshot", "Verify", snapA1)!;
-        Check("the manifest: format 1, OpenDejenol, Mac A, the upload's time",
-              $"{v.Manifest.Format} {v.Manifest.App} {v.Manifest.Device} {((DateTime)v.Manifest.CreatedUtc):O}", $"1 OpenDejenol Mac-A {t0:O}");
+        Check("the manifest: format 2 (the 0.2 world by path), OpenDejenol, Mac A, the upload's time",
+              $"{v.Manifest.Format} {v.Manifest.App} {v.Manifest.Device} {((DateTime)v.Manifest.CreatedUtc):O}", $"2 OpenDejenol Mac-A {t0:O}");
         var listed = ((IEnumerable<dynamic>)v.Manifest.Files).Select(f => (string)f.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        Check("the world's four files, never settings.ini or mods.log", string.Join(",", listed), "Anna.json,automap.json,dungeon.json,party-Anna.json");
+        Check("the world's four files, never settings.ini or mods.log", string.Join(",", listed), "world/Anna.json,world/automap.json,world/dungeon.json,world/party-Anna.json");
         var files = (IReadOnlyDictionary<string, byte[]>)v.Files;
-        Check("each file's bytes as written", Encoding.UTF8.GetString(files["Anna.json"]), "{\"name\":\"Anna\",\"level\":3}");
+        Check("each file's bytes as written", Encoding.UTF8.GetString(files["world/Anna.json"]), "{\"name\":\"Anna\",\"level\":3}");
         Check("its world hash is the world here", (string)v.Manifest.WorldHash, a.WorldHash());
         Check("each file's SHA-256 recorded, lower-case hex",
               ((IEnumerable<dynamic>)v.Manifest.Files).All(f => ((string)f.Sha256).Length == 64 && (string)f.Sha256 == ((string)f.Sha256).ToLowerInvariant()), true);
@@ -262,8 +296,10 @@ public static partial class ModProbe
         Check("restored", (bool)r.Done, true);
         Check("B's world is A's, byte for byte", $"{b.Read("Anna.json") == a.Read("Anna.json")} {b.WorldHash() == a.WorldHash()}", "True True");
         Check("B's own settings.ini and mods.log untouched", $"{b.Read("settings.ini")} | {b.Read("mods.log")}", "B's own settings | B's log");
-        Check("a saves-backup folder beside B's saves, made first, holding what B had", b.Backups().Length == 1
-              && File.ReadAllText(Path.Combine(b.Backups()[0], "settings.ini")) == "B's own settings", true);
+        Check("a saves-backup folder beside B's saves, made first, holding B's world (none yet) and never this Mac's config/ or logs/",
+              $"{b.Backups().Length} {Directory.GetFiles(b.Backups()[0], "*", SearchOption.AllDirectories).Length}", "1 0");
+        Check("this Mac's record in config/mods/ICloudSaves, outside the world, never in a snapshot",
+              $"{Path.GetRelativePath(b.Saves, (string)b.Sync.StatePath).Replace('\\', '/')} {File.Exists((string)b.Sync.StatePath)}", "config/mods/ICloudSaves/icloudsaves.json True");
         Check("B in sync now", b.Kind(), "InSync");
 
         Console.WriteLine("iCloud Saves: both Macs change the world - a conflict, nobody wins on their own:");
@@ -288,8 +324,8 @@ public static partial class ModProbe
         File.Copy(Path.Combine(cloud, "Snapshots", snapA2), tampered);
         using (var z = ZipFile.Open(tampered, ZipArchiveMode.Update))
         {
-            z.GetEntry("world/dungeon.json")!.Delete();
-            using var s = z.CreateEntry("world/dungeon.json").Open();
+            z.GetEntry("world/world/dungeon.json")!.Delete();
+            using var s = z.CreateEntry("world/world/dungeon.json").Open();
             s.Write(Encoding.UTF8.GetBytes("{\"rooms\":\"ZZ\"}"));   // the same length as A2's, so only the hash can tell
         }
         string Refusal(string path)
@@ -334,13 +370,13 @@ public static partial class ModProbe
             return p;
         }
         Check("a manifest naming ../evil.json: refused", Refusal(Crafted("../evil.json")).Contains("may not be restored"), true);
-        Check("a manifest carrying settings.ini: refused (this Mac's own)", Refusal(Crafted("settings.ini")).Contains("may not be restored"), true);
+        Check("a manifest carrying settings.ini: refused (this Mac's own)", Refusal(Crafted("settings.ini")).Contains("may not be restored") && Refusal(Crafted("config/settings.ini")).Contains("may not be restored"), true);
         Check("a manifest naming /store.json (rooted): refused", Refusal(Crafted("/store.json")).Contains("may not be restored"), true);
         Check("... or C:\\store.json, or \\\\server\\store.json: refused",
               Refusal(Crafted("C:\\store.json")).Contains("may not be restored") && Refusal(Crafted("\\\\server\\store.json")).Contains("may not be restored"), true);
         Check("a zip holding a world file its manifest does not list: refused",
-              Refusal(Crafted("store.json", "world/extra.json")).Contains("which its manifest does not list"), true);
-        Check("... or an entry outside world/: refused", Refusal(Crafted("store.json", "elsewhere.json")).Contains("which its manifest does not list"), true);
+              Refusal(Crafted("world/store.json", "world/world/extra.json")).Contains("which its manifest does not list"), true);
+        Check("... or an entry outside world/: refused", Refusal(Crafted("world/store.json", "elsewhere.json")).Contains("which its manifest does not list"), true);
         // APFS opens "ſettings.ini" (U+017F, long s) as settings.ini, which .NET's ordinal compare calls another file
         Check("a manifest naming \u017Fettings.ini or icloud\u017Faves.json (APFS opens this Mac's own): refused",
               Refusal(Crafted("\u017Fettings.ini")).Contains("may not be restored") && Refusal(Crafted("icloud\u017Faves.json")).Contains("may not be restored"), true);
@@ -348,7 +384,9 @@ public static partial class ModProbe
               new[] { "\u212Aaizen.json", "\uFB00.json", "\uFF41.json", "a\u0007.json" }.All(n => Refusal(Crafted(n)).Contains("may not be restored")), true);
         Check("a Mac's name from a manifest, shown: line breaks gone, cut to 64", (string)IcStatic("CloudSync", "Shown", "Evil\n\nRestore it? Yes!" + new string('x', 80))!,
               "Evil  Restore it? Yes!" + new string('x', 42) + "...");
-        Check("a manifest naming an honest file: accepted (the crafting is right)", Refusal(Crafted("store.json")), "accepted");
+        Check("a manifest naming a path that climbs out of the world, or into a hidden folder, or a 0.1 top-level name: refused",
+              new[] { "world/../config/settings.ini", "world/./store.json", "world/.hidden/store.json", "world//store.json", "store.json" }.All(n => Refusal(Crafted(n)).Contains("may not be restored")), true);
+        Check("a manifest naming an honest file, in a folder of the world: accepted (the crafting is right)", $"{Refusal(Crafted("world/store.json"))} {Refusal(Crafted("world/automap/01.bin"))}", "accepted accepted");
 
         Console.WriteLine("iCloud Saves: choosing iCloud's in the conflict - the backup holds B's world:");
         var earlier = b.Backups();
@@ -359,11 +397,11 @@ public static partial class ModProbe
         string newBackup = made.FirstOrDefault() ?? "";
         Check("one more backup folder, named saves-backup-yyyyMMdd-HHmmss", $"{made.Count} {System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(newBackup), @"^saves-backup-\d{8}-\d{6}(-\d+)?$")}", "1 True");
         Check("the backup holds B's changed store.json and B-only party file, byte for byte",
-              $"{File.ReadAllText(Path.Combine(newBackup, "store.json"))} {File.ReadAllText(Path.Combine(newBackup, "party-Bob.json"))}", "{\"stock\":\"B's\"} [\"Bob\"]");
+              $"{File.ReadAllText(Path.Combine(newBackup, "world", "store.json"))} {File.ReadAllText(Path.Combine(newBackup, "world", "party-Bob.json"))}", "{\"stock\":\"B's\"} [\"Bob\"]");
         Check("B's world is now A2's: the B-only files gone from the saves (they are in the backup)",
-              $"{b.WorldHash() == a.WorldHash()} {File.Exists(Path.Combine(b.Saves, "party-Bob.json"))} {File.Exists(Path.Combine(b.Saves, "store.json"))}", "True False False");
+              $"{b.WorldHash() == a.WorldHash()} {File.Exists(b.At("party-Bob.json"))} {File.Exists(b.At("store.json"))}", "True False False");
         Check("B's settings.ini still B's", b.Read("settings.ini"), "B's own settings");
-        Check("nothing half-written left in the saves", Directory.GetFiles(b.Saves).Any(f => f.EndsWith(".tmp")), false);
+        Check("nothing half-written left in the saves", b.AllFiles().Any(f => f.EndsWith(".tmp")), false);
 
         Console.WriteLine("iCloud Saves: a snapshot not downloaded to this Mac is never restored from:");
         string stub = Path.Combine(cloud, "Snapshots", ".20991231T000000Z_Mac-C.odsave.icloud");
@@ -379,7 +417,7 @@ public static partial class ModProbe
         b.Write("Bert.json", "{\"name\":\"Bert\"}");
         Check("B changed while it waits: a conflict, and the save point uploads nothing", $"{b.Kind()} {(bool)b.Sync.AutoUpload().Done}", "Conflict False");
         File.Delete(stub);
-        File.Delete(Path.Combine(b.Saves, "Bert.json"));
+        File.Delete(b.At("Bert.json"));
         // a dataless file (Optimise Mac Storage): its name is there, its contents in iCloud. Garbage
         // here, so opening it would show as Unreadable; NotDownloaded proves it was never opened.
         string dl = Path.Combine(cloud, "Snapshots", "20991231T000000Z_Mac-D.odsave");
@@ -465,7 +503,7 @@ public static partial class ModProbe
         Check("failed, said so, the saves as they were, the backup kept, no restore left marked",
               $"{(bool)r.Done} {((string)r.Message).Contains("put back as they were")} {e.WorldHash() == eBefore} {e.Backups().Length - eBackups} {(string?)e.Sync.LoadState().RestoreInProgress ?? "none"}",
               "False True True 1 none");
-        Check("... nothing half-written left", Directory.GetFiles(e.Saves).Any(f => f.EndsWith(".tmp")), false);
+        Check("... nothing half-written left", e.AllFiles().Any(f => f.EndsWith(".tmp")), false);
 
         Console.WriteLine("iCloud Saves: a restore that fails in its last step, removing files, puts every file back:");
         var x = new FakeMac(root, "Mac-X", cloud, t0.AddHours(8));
@@ -482,10 +520,10 @@ public static partial class ModProbe
         r = x.Sync.Restore(ySnap);
         x.Sync.BeforeRestoreDelete = null;
         Check("failed at the removal, after every write: the snapshot's own file gone again, the one it lacks still here, all as it was",
-              $"{deletes} {(bool)r.Done} {x.WorldHash() == xBefore} {File.Exists(Path.Combine(x.Saves, "y-only.json"))} {x.Read("x-only.json")} {x.Read("common.json")}",
+              $"{deletes} {(bool)r.Done} {x.WorldHash() == xBefore} {File.Exists(x.At("y-only.json"))} {x.Read("x-only.json")} {x.Read("common.json")}",
               "1 False True False {\"x\":2} {\"x\":1}");
-        Check("... no restore left marked, nothing half-written", $"{(string?)x.Sync.LoadState()?.RestoreInProgress ?? "none"} {Directory.GetFiles(x.Saves).Any(f => f.EndsWith(".tmp"))}", "none False");
-        x.Sync.BeforeRestoreWrite = (Action<string>)(n => { if (n == "y-only.json") throw new IOException("disk full (a test's)"); });
+        Check("... no restore left marked, nothing half-written", $"{(string?)x.Sync.LoadState()?.RestoreInProgress ?? "none"} {x.AllFiles().Any(f => f.EndsWith(".tmp"))}", "none False");
+        x.Sync.BeforeRestoreWrite = (Action<string>)(n => { if (n == "world/y-only.json") throw new IOException("disk full (a test's)"); });
         r = x.Sync.Restore(ySnap);
         x.Sync.BeforeRestoreWrite = null;
         Check("failed writing the file only the snapshot has, after the shared one: the shared one put back",
@@ -549,7 +587,7 @@ public static partial class ModProbe
         var bigMac = new FakeMac(root, "Mac-Big", bigCloud, t0);
         byte[] junk = new byte[17 * 1024 * 1024];
         new Random(42).NextBytes(junk);
-        File.WriteAllBytes(Path.Combine(bigMac.Saves, "huge.json"), junk);
+        bigMac.Write("huge.json", ""); File.WriteAllBytes(bigMac.At("huge.json"), junk);
         dynamic bigRes = bigMac.Sync.UploadNow();
         Check("oversized archive refused with clear message and no snapshot written",
               $"{(bool)bigRes.Done} {((string)bigRes.Message).Contains("16 MB limit")} {SnapshotsIn(bigCloud).Length}",
@@ -582,12 +620,153 @@ public static partial class ModProbe
         Check("iCloud Drive there: its OpenDejenol folder", ((ValueTuple<string?, string?>)IcStatic("ICloudDrive", "Locate")!).Item1, cloud);
         if (OperatingSystem.IsMacOS())
         {
-            string anyFile = Path.Combine(a.Saves, "Anna.json");
+            string anyFile = a.At("Anna.json");
             Check("macOS: stat(2) read at the offsets the dataless test uses (st_size at 96 is the file's length)",
                   (long)IcStatic("ICloudDrive", "StatSize", anyFile)!, new FileInfo(anyFile).Length);
             Check("macOS: an ordinary file is not dataless", (bool)IcStatic("ICloudDrive", "IsDataless", anyFile)!, false);
         }
-        else Check("off macOS: stat(2) is not called", (long)IcStatic("ICloudDrive", "StatSize", Path.Combine(a.Saves, "Anna.json"))!, -1L);
+        else Check("off macOS: stat(2) is not called", (long)IcStatic("ICloudDrive", "StatSize", a.At("Anna.json"))!, -1L);
+    }
+
+
+    // ---------------------------------------------------------------- the 0.2 tree, a 0.1 snapshot, a 0.1 record
+
+    /// <summary>A snapshot written by hand: its manifest (format, Mac, time) and its files under world/, honest hashes.</summary>
+    private static string HandSnapshot(string dir, string fileName, int format, string device, DateTime utc, IReadOnlyDictionary<string, string> files)
+    {
+        Directory.CreateDirectory(dir);
+        string p = Path.Combine(dir, fileName);
+        var fileType = IcType("SnapshotFile");
+        var list = Activator.CreateInstance(typeof(List<>).MakeGenericType(fileType))!;
+        foreach (var (name, text) in files)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(text);
+            string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
+            list.GetType().GetMethod("Add")!.Invoke(list, new[] { Activator.CreateInstance(fileType, name, (long)data.Length, sha) });
+        }
+        dynamic m = Activator.CreateInstance(IcType("SnapshotManifest"))!;
+        m.Format = format; m.Device = device; m.CreatedUtc = utc; m.Files = (dynamic)list;
+        m.WorldHash = (string)IcStatic("Snapshot", "WorldHash", list)!;
+        using var fs = File.Create(p);
+        using var z = new ZipArchive(fs, ZipArchiveMode.Create);
+        using (var s = z.CreateEntry("manifest.json").Open())
+            System.Text.Json.JsonSerializer.Serialize(s, (object)m, IcType("SnapshotManifest"), (System.Text.Json.JsonSerializerOptions)IcType("Snapshot").GetField("Json")!.GetValue(null)!);
+        foreach (var (name, text) in files)
+            using (var s = z.CreateEntry("world/" + name).Open()) s.Write(Encoding.UTF8.GetBytes(text));
+        return p;
+    }
+
+    /// <summary>
+    /// A stand-in for the converter of the saves redesign's step 7 (CloudSync.ConvertFromV01): each 0.1
+    /// character file to characters/&lt;name&gt;.jsonl, anything else to world/, and the Format 2 marker.
+    /// Bound to the mod's delegate type by reflection, as the mod is loaded on its own.
+    /// </summary>
+    private static IReadOnlyDictionary<string, byte[]> ConvertForProbe(object snapshot)
+    {
+        var files = (IReadOnlyDictionary<string, byte[]>)((dynamic)snapshot).Files;
+        var world = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["saves-format.json"] = Encoding.UTF8.GetBytes("{\"Format\":2}") };
+        foreach (var (name, data) in files)
+            world[name.EndsWith(".json") ? "characters/" + name[..^5].ToLowerInvariant() + ".jsonl" : "world/" + name.ToLowerInvariant()] = data;
+        return world;
+    }
+
+    private static void TreeAndV01Checks(string root)
+    {
+        Console.WriteLine("iCloud Saves: the 0.2 world by path, folders and all (snapshot format 2):");
+        string home = Path.Combine(root, "tree");
+        string cloud = Path.Combine(home, "cloud");
+        Directory.CreateDirectory(cloud);
+        var t0 = new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
+        var a = new FakeMac(home, "Tree-A", cloud, t0);
+        var b = new FakeMac(home, "Tree-B", cloud, t0);
+        a.Write("saves-format.json", "{\"Format\":2}");
+        a.Write("characters/k7m2q9x4h1za.jsonl", "{\"Name\":\"Anna\"}\n");
+        a.Write("world/roster.bin", "roster");
+        a.Write("world/automap/03.bin", "level three");
+        a.Write("world/dungeon/03.bin", "rooms three");
+        a.Write("mods/Kaizen/kaizen.json", "{\"Version\":2}");
+        a.Write("gamedata/my edits/set.json", "{}");
+        a.Write("config/settings.ini", "A's settings");
+        a.Write("logs/mods.log", "A's log");
+        a.Write("recovery/damaged/world-roster-20261128-090000.bin", "damaged");
+        a.Write("0.1-files/Anna.json", "0.1's Anna");
+        a.Write("world/.DS_Store", "finder");
+        Check("Tree-A uploads", (bool)a.Sync.UploadNow().Done, true);
+        string snap = SnapshotsIn(cloud).Single();
+        dynamic v = IcStatic("Snapshot", "Verify", Path.Combine(cloud, "Snapshots", snap))!;
+        Check("format 2, the world's files by path and nothing of this Mac's",
+              $"{v.Manifest.Format} {string.Join(",", ((IEnumerable<dynamic>)v.Manifest.Files).Select(f => (string)f.Name).Order(StringComparer.Ordinal))}",
+              "2 characters/k7m2q9x4h1za.jsonl,gamedata/my edits/set.json,mods/Kaizen/kaizen.json,saves-format.json,world/automap/03.bin,world/dungeon/03.bin,world/roster.bin");
+        using (var z = ZipFile.OpenRead(Path.Combine(cloud, "Snapshots", snap)))
+            Check("... each under world/<its path> in the zip", z.Entries.Any(e => e.FullName == "world/world/automap/03.bin") && z.Entries.Any(e => e.FullName == "world/characters/k7m2q9x4h1za.jsonl"), true);
+        b.Write("config/settings.ini", "B's settings");
+        b.Write("world/stale.bin", "B's own");
+        b.Sync.SaveState((dynamic)Activator.CreateInstance(IcType("SyncState"))!);
+        var r = b.Sync.Restore(snap);
+        Check("restored onto Tree-B: every file at its path, byte for byte, the folders made; B's settings untouched; the file the snapshot lacks gone (kept in the backup)",
+              $"{(bool)r.Done} {b.WorldHash() == a.WorldHash()} {b.Read("world/automap/03.bin")} {b.Read("gamedata/my edits/set.json")} {b.Read("config/settings.ini")} {File.Exists(b.At("world/stale.bin"))} "
+              + $"{File.ReadAllText(Path.Combine(b.Backups().Single(), "world", "stale.bin"))}",
+              "True True level three {} B's settings False B's own");
+        Check("... nothing of A's machine came with it", $"{File.Exists(b.At("logs/mods.log"))} {File.Exists(b.At("recovery/damaged/world-roster-20261128-090000.bin"))} {File.Exists(b.At("0.1-files/Anna.json"))}", "False False False");
+        Check("... in sync both ways", $"{a.Kind()} {b.Kind()}", "InSync InSync");
+
+        Console.WriteLine("iCloud Saves: a snapshot from OpenDejenol 0.1 (format 1) is offered as \"from 0.1: convert and restore\":");
+        var v01Files = new Dictionary<string, string> { ["Anna.json"] = "{\"Name\":\"Anna\",\"From\":\"0.1\"}", ["MDATA9.MDR"] = "guild log" };
+        string old = HandSnapshot(Path.Combine(cloud, "Snapshots"), "20261128T100000Z_Old-Mac.odsave", 1, "Old-Mac", t0.AddHours(1), v01Files);
+        var c = new FakeMac(home, "Tree-C", cloud, t0.AddHours(2));
+        var entry = ((IEnumerable<dynamic>)c.Sync.ListCloud()).First(e => (string)e.FileName == Path.GetFileName(old));
+        Check("listed as from 0.1, readable, its Mac and time from its manifest", $"{entry.State} {entry.Device} {((DateTime)entry.CreatedUtc):HH}", "FromV01 Old-Mac 10");
+        dynamic st = c.Sync.Status();
+        Check("a Mac with no world: the 0.1 snapshot, the newest, is offered", $"{st.Kind} {st.Candidate.FileName}", $"CloudNewer {Path.GetFileName(old)}");
+        Check("a 0.1 snapshot naming a file in a folder, or this Mac's settings.ini: refused",
+              new[] { "world/Anna.json", "settings.ini", "icloudsaves.json" }.All(n =>
+              {
+                  string bad = HandSnapshot(Path.Combine(home, "crafted"), "v01-" + Guid.NewGuid().ToString("N")[..6] + ".odsave", 1, "Old-Mac", t0, new Dictionary<string, string> { [n] = "x" });
+                  try { IcStatic("Snapshot", "Verify", bad); return false; } catch (Exception ex) { return ex.Message.Contains("may not be restored"); }
+              }), true);
+        var convert = IcType("CloudSync").GetProperty("ConvertFromV01")!;
+        convert.SetValue(null, null);
+        r = c.Sync.Restore(Path.GetFileName(old));
+        Check("restored with no converter yet (the redesign's step 7 fills it): refused, nothing changed, no backup",
+              $"{(bool)r.Done} {((string)r.Message).Contains("cannot convert a 0.1 snapshot yet")} {c.AllFiles().Length} {c.Backups().Length}", "False True 0 0");
+        convert.SetValue(null, Delegate.CreateDelegate(convert.PropertyType, typeof(ModProbe).GetMethod(nameof(ConvertForProbe), BindingFlags.NonPublic | BindingFlags.Static)!));
+        try
+        {
+            r = c.Sync.Restore(Path.GetFileName(old));
+            Check("with the converter: converted in memory and restored the usual way, backup first; the message says it came from 0.1",
+                  $"{(bool)r.Done} {c.Read("characters/anna.jsonl")} {c.Read("world/mdata9.mdr")} {c.Read("saves-format.json")} {c.Backups().Length} {((string)r.Message).Contains("converted from OpenDejenol 0.1")}",
+                  "True {\"Name\":\"Anna\",\"From\":\"0.1\"} guild log {\"Format\":2} 1 True");
+            Check("... in sync after it: the converted world recorded, the 0.1 snapshot accounted for", c.Kind(), "InSync");
+            var menu = new FakeMenu();
+            var d = new FakeMac(home, "Tree-D", cloud, t0.AddHours(3));
+            foreach (string s in SnapshotsIn(cloud).Where(n => n != Path.GetFileName(old))) File.Move(Path.Combine(cloud, "Snapshots", s), Path.Combine(home, s));
+            var log = new List<string>();
+            dynamic saves = Activator.CreateInstance(IcType("CloudSaves"), d.Saves, (Func<(string?, string?)>)(() => (cloud, null)), d.Name,
+                                     (Func<bool>)(() => true), (Func<bool>)(() => true),
+                                     (Action<string>)(l => log.Add(l)), (Action<string, Exception?>)((w, e) => log.Add("ERROR " + w + " " + e)),
+                                     (Func<DateTime>)(() => d.Now), (Func<string, bool>)(_ => false), null, null, null)!;
+            menu.Answers.Enqueue(1);
+            ((Task)saves.MainMenu(menu.Context(d.Saves))).GetAwaiter().GetResult();
+            Check("at start: the question says it was saved by 0.1 and is converted, Convert and restore or Not now",
+                  $"{menu.Asked.Count} {menu.Asked[0].Contains("saved by OpenDejenol 0.1")} {menu.Asked[0].EndsWith("[Convert and restore|Not now]")}", "1 True True");
+        }
+        finally { convert.SetValue(null, null); }
+
+        Console.WriteLine("iCloud Saves: this Mac's 0.1 record brought over once from 0.1-files:");
+        var e = new FakeMac(home, "Tree-E", cloud, t0);
+        string legacy = Path.Combine(e.Saves, "0.1-files");
+        Directory.CreateDirectory(legacy);
+        File.WriteAllText(Path.Combine(legacy, "icloudsaves.json"),
+            "{ \"snapshot\": \"20261128T100000Z_Old-Mac.odsave\", \"worldHash\": \"" + new string('a', 64) + "\", \"seen\": [ \"20261128T100000Z_Old-Mac.odsave\" ], "
+            + "\"own\": [ \"20261127T100000Z_Tree-E.odsave\" ], \"restoreInProgress\": \"/somewhere/saves-backup-x\" }");
+        string before = File.ReadAllText(Path.Combine(legacy, "icloudsaves.json"));
+        bool adopted = (bool)e.Sync.AdoptLegacyState(legacy);
+        dynamic st2 = e.Sync.LoadState();
+        Check("copied into config/mods/ICloudSaves: its seen and own lists kept, a 0.1 restore mark dropped; 0.1's file as it was",
+              $"{adopted} {string.Join(",", (IEnumerable<object>)st2.Seen)} {string.Join(",", (IEnumerable<object>)st2.Own)} {(string?)st2.RestoreInProgress ?? "none"} {File.ReadAllText(Path.Combine(legacy, "icloudsaves.json")) == before}",
+              "True 20261128T100000Z_Old-Mac.odsave 20261127T100000Z_Tree-E.odsave none True");
+        Check("... once: with a record here, not again", (bool)e.Sync.AdoptLegacyState(legacy), false);
+        Check("... and none to bring when there is no 0.1-files", (bool)new FakeMac(home, "Tree-F", cloud, t0).Sync.AdoptLegacyState(null), false);
     }
 
     // ---------------------------------------------------------------- several uploads in a row from the other Mac
@@ -685,7 +864,7 @@ public static partial class ModProbe
                                      (Action<string>)(l => log.Add(l)), (Action<string, Exception?>)((w, e) => log.Add("ERROR " + w + " " + e)),
                                      (Func<DateTime>)(() => mac.Now), (Func<string, bool>)(p => mac.Dataless.Contains(Path.GetFileName(p))),
                                      (Func<string>)(() => told.TryGetValue(mac.Name, out var t) ? t : ""),
-                                     (Action<string>)(v => told[mac.Name] = v))!;
+                                     (Action<string>)(v => told[mac.Name] = v), null)!;
         void Start(dynamic saves, FakeMenu menu, string savesDir) => ((Task)saves.MainMenu(menu.Context(savesDir))).GetAwaiter().GetResult();
 
         // a newer world, declined
@@ -695,7 +874,7 @@ public static partial class ModProbe
         menu.Answers.Enqueue(1);
         Start(Saves(fresh, (cloud, null)), menu, fresh.Saves);
         Check("a newer world in iCloud: asked Restore or Not now; Not now changes nothing, makes no backup, does not quit",
-              $"{menu.Asked.Count} {menu.Asked[0].EndsWith("[Restore|Not now]")} {File.Exists(Path.Combine(fresh.Saves, "dungeon.json"))} {fresh.Backups().Length} {menu.Quits}",
+              $"{menu.Asked.Count} {menu.Asked[0].EndsWith("[Restore|Not now]")} {File.Exists(fresh.At("dungeon.json"))} {fresh.Backups().Length} {menu.Quits}",
               "1 True False 0 0");
         Check("... the question names the other Mac and says the saves are backed up first", menu.Asked[0].Contains("Start-A") && menu.Asked[0].Contains("saves-backup"), true);
         // accepted
@@ -794,7 +973,7 @@ public static partial class ModProbe
         menu = new FakeMenu();
         Start(Saves(none, (null, "iCloud Drive is not turned on on this Mac.")), menu, none.Saves);
         Check("no iCloud Drive: the reason told at start, nothing written to the saves",
-              $"{menu.Asked.Count} {menu.Asked[0].Contains("not turned on")} {Directory.GetFiles(none.Saves).Length} {menu.Quits}", "1 True 0 0");
+              $"{menu.Asked.Count} {menu.Asked[0].Contains("not turned on")} {none.AllFiles().Length} {menu.Quits}", "1 True 0 0");
         menu = new FakeMenu();
         dynamic offAgain = Saves(none, (null, "iCloud Drive is not turned on on this Mac."));
         Start(offAgain, menu, none.Saves);
@@ -824,7 +1003,7 @@ public static partial class ModProbe
               "True True none 1");
         var putAside = cut.Backups().Except(cutBackups).ToList();
         Check("... the saves as they were before putting back copied to a backup first (a game may have been played on them)",
-              $"{putAside.Count} {(putAside.Count == 1 ? File.ReadAllText(Path.Combine(putAside[0], "store.json")) : "")}", "1 {\"half\":1}");
+              $"{putAside.Count} {(putAside.Count == 1 ? File.ReadAllText(Path.Combine(putAside[0], "world", "store.json")) : "")}", "1 {\"half\":1}");
 
         // the same, kept as they are: the half-restored saves differ from the world recorded, so they
         // would look like this Mac's newer world - nothing goes up on its own until Upload now

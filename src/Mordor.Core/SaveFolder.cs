@@ -21,11 +21,13 @@ namespace Mordor.Core;
 /// S/world/dungeon/NN.bin       one level of rooms and its tally each
 /// S/mods/&lt;mod id&gt;/            each mod's DataDirectory
 /// S/config/settings.ini        this machine's settings
+/// S/config/mods/&lt;mod id&gt;/     each mod's LocalDirectory, this machine's
 /// S/logs/                      saves-journal.log, mods.log, crash.log
 /// S/backups/                   the import's copies, Options' Backup's starting place
 /// S/recovery/damaged/          world files that would not read, character logs' torn last lines
 /// S/exports/GUILDLOG.TXT       the guild log clean's print
 /// S/world.lock                 present while a game has the world open (WorldLock)
+/// S/0.1-files/                 after a conversion, the files 0.1 wrote (mods' LegacyDataDirectory)
 /// </code>
 /// The 0.1 layout - everything at the top of the folder - is <see cref="V01"/>'s, kept for reading a
 /// 0.1 folder (Storage.V01Reader) and for telling one at the title, which this game never writes.
@@ -74,6 +76,10 @@ public sealed class SaveFolder
     public const string RecoveryName = "recovery";
     public const string ExportsName = "exports";
     public const string LockName = "world.lock";
+    /// <summary>Editable copies of the game data (the standalone tool's, docs/design/SAVES-0.2.md 10.2): part of the world.</summary>
+    public const string GameDataName = "gamedata";
+    /// <summary>The files 0.1 wrote, kept unchanged after a conversion (<see cref="LegacyFilesDir"/>).</summary>
+    public const string LegacyFilesName = "0.1-files";
 
     /// <summary>
     /// A character's file ends so - its log, <c>characters/&lt;id&gt;.jsonl</c> (docs/design/SAVES-0.2.md 4;
@@ -252,21 +258,47 @@ public sealed class SaveFolder
     }
 
     /// <summary>
-    /// Whether a file at the top of the folder carries the world as the iCloud Saves mod syncs it: every
-    /// <c>*.json</c> and the 0.1 guild log; no hidden file. The 0.1 top-level rule, which that mod keeps
-    /// until it syncs the 0.2 world's folders (the redesign's step 9).
+    /// The world's folders (docs/design/SAVES-0.2.md 3): with <see cref="FormatName"/>, what is backed up,
+    /// synced, converted and edited. Everything else in the saves folder is this machine's or kept apart.
     /// </summary>
-    public static bool CarriesWorld(string name) =>
-        !string.IsNullOrEmpty(name)
-        && !name.StartsWith('.')
-        && (name.EndsWith(V01.CharacterExtension, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, V01.GuildLogName, StringComparison.OrdinalIgnoreCase));
+    public static readonly IReadOnlyList<string> WorldFolders = new[] { CharactersName, WorldName, ModsName, GameDataName };
 
-    /// <summary>A file at the top of the folder by its bare name (the iCloud Saves mod's top-level sync, until step 9).</summary>
-    public string Named(string fileName) => Path.Combine(Dir, fileName);
+    /// <summary>
+    /// Whether a path relative to the saves folder ('/' between the parts) is in the world: the marker, or
+    /// a file under one of <see cref="WorldFolders"/> (the iCloud Saves mod syncs these). Only the names are
+    /// looked at; case is ignored, as Windows and macOS ignore it.
+    /// </summary>
+    public static bool InWorld(string relative)
+    {
+        if (string.IsNullOrEmpty(relative)) return false;
+        if (string.Equals(relative, FormatName, StringComparison.OrdinalIgnoreCase)) return true;
+        int slash = relative.IndexOf('/');
+        return slash > 0 && slash < relative.Length - 1
+            && WorldFolders.Contains(relative[..slash], StringComparer.OrdinalIgnoreCase);
+    }
 
-    /// <summary>Every file at the top of the folder. Throws as <see cref="Directory.GetFiles(string)"/> does.</summary>
-    public string[] TopFiles() => Directory.GetFiles(Dir);
+    /// <summary>
+    /// Every file of the world as it is on disk, by its path relative to the folder with '/' between the
+    /// parts: the marker when it is there, and every file at any depth under <see cref="WorldFolders"/> -
+    /// a <c>.tmp</c>, a <c>.prev</c> and a hidden file included (the caller sorts out what it wants;
+    /// <see cref="WorldFilesToCopy"/> is the copy's choice). None when the folder is not there; throws as a
+    /// listing does.
+    /// </summary>
+    public List<string> WorldTree()
+    {
+        var found = new List<string>();
+        if (!Directory.Exists(Dir)) return found;
+        if (File.Exists(FormatFile)) found.Add(FormatName);
+        foreach (string top in WorldFolders)
+        {
+            string d = Path.Combine(Dir, top);
+            if (!Directory.Exists(d)) continue;
+            foreach (string f in Directory.GetFiles(d, "*", SearchOption.AllDirectories))
+                found.Add(Path.GetRelativePath(Dir, f).Replace('\\', '/'));
+        }
+        found.Sort(StringComparer.Ordinal);
+        return found;
+    }
 
     /// <summary>
     /// The world as it is copied whole (Options' Backup and Restore, the import's copy first), each file
@@ -319,6 +351,30 @@ public sealed class SaveFolder
     /// and named by nothing a character can be called (docs/design/SAVES-0.2.md 9.1). Only named here.
     /// </summary>
     public string ModDataDirectory(string modId) => Path.Combine(ModsDir, modId);
+
+    /// <summary>
+    /// A mod's machine-only folder (<c>IModContext.LocalDirectory</c>): <c>config/mods/&lt;mod id&gt;/</c>,
+    /// this machine's like settings.ini beside it, never backed up or synced (docs/design/SAVES-0.2.md
+    /// 9.1). Only named here.
+    /// </summary>
+    public string ModLocalDirectory(string modId) => Path.Combine(ConfigDir, ModsName, modId);
+
+    /// <summary>
+    /// Where the conversion of a 0.1 saves folder keeps the files 0.1 wrote, unchanged
+    /// (docs/design/SAVES-0.2.md 7.3): <c>0.1-files/</c>. The game never writes there; mods copy their own
+    /// 0.1 files out of it (<c>IModContext.LegacyDataDirectory</c>).
+    /// </summary>
+    public string LegacyFilesDir => Path.Combine(Dir, LegacyFilesName);
+
+    /// <summary>
+    /// <see cref="LegacyFilesDir"/> when the folder is there - the world was converted from 0.1 and the
+    /// player has not deleted it since - else null. Only looks.
+    /// </summary>
+    public string? LegacyFilesDirectory()
+    {
+        try { return Directory.Exists(LegacyFilesDir) ? LegacyFilesDir : null; }
+        catch { return null; }
+    }
 
     /// <summary>The folder Options' Backup and Restore start in, and the import's copies go under.</summary>
     public string BackupDir => BackupsDir;

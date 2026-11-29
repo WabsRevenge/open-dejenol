@@ -82,11 +82,28 @@ public interface IModContext
     ModGame Game { get; }
     /// <summary>
     /// A folder for the mod's own files: <c>mods/&lt;mod id&gt;/</c> in the saves folder (so
-    /// <c>MORDOR_SAVES</c> moves it), part of the world, where no character's file can ever be
-    /// (docs/design/SAVES-0.2.md 9.1). Only named: the mod makes it when it first writes there. A mod
-    /// names its files after itself (the Kaizen mod's <c>kaizen.json</c>).
+    /// <c>MORDOR_SAVES</c> moves it), part of the world - backed up, synced and converted with it -
+    /// where no character's file can ever be (docs/design/SAVES-0.2.md 9.1). Only named: it is made
+    /// on first use, by the mod's first write there (<c>Mordor.Core.SafeFile.WriteAllText</c> makes the
+    /// folder). A mod names its files after itself (the Kaizen mod's <c>kaizen.json</c>). Data kept per
+    /// character is keyed by <see cref="Character.Id"/>, never by name (API version 18).
     /// </summary>
     string DataDirectory { get; }
+    /// <summary>
+    /// A folder for what the mod keeps about this machine only: <c>config/mods/&lt;mod id&gt;/</c> in the
+    /// saves folder, beside settings.ini - never backed up, synced or converted (API version 18; the
+    /// iCloud Saves mod's record of its last sync). Only named, as <see cref="DataDirectory"/> is.
+    /// </summary>
+    string LocalDirectory { get; }
+    /// <summary>
+    /// Where the files OpenDejenol 0.1 wrote are kept after the world was converted to 0.2: the saves
+    /// folder's <c>0.1-files/</c>, while it is there; null for a world that was never converted, or
+    /// once the player has deleted that folder (API version 18). Read-only by contract: a mod copies
+    /// its own 0.1 file from here into <see cref="DataDirectory"/> once, on its first load after the
+    /// conversion (it knows it has when its file is already there), and never writes, moves or deletes
+    /// anything here. Looked at once, as the mod loads.
+    /// </summary>
+    string? LegacyDataDirectory { get; }
     /// <summary>
     /// A Harmony instance whose id is the mod's id, for patching what has no hook. Every patch it
     /// makes during <see cref="IMod.Load"/> is written to the log, and all of them are removed if
@@ -99,6 +116,14 @@ public interface IModContext
 
 /// <summary>A switch of the character in command.</summary>
 public sealed record CharacterSwitch(Character Now, bool InDungeon);
+
+/// <summary>
+/// A character as the world names it (API version 18): its id (<see cref="Character.Id"/>, fixed for
+/// life - a rename keeps it - and what a mod keys its per-character data by) and its name as saved, for
+/// showing. <see cref="ModGame.SavedCharacters"/> lists them; <see cref="ModEvents.CharacterDeleted"/>
+/// carries the one deleted.
+/// </summary>
+public sealed record CharacterRef(string Id, string Name);
 
 /// <summary>A row of the Store's buy list was clicked.</summary>
 /// <param name="Character">Who is shopping.</param>
@@ -201,10 +226,12 @@ public sealed class ModEvents
     public event Action<StoreShelf>? StoreShelved;
     /// <summary>
     /// A character was deleted on the main menu (Delete Character, once its save is gone), with its
-    /// name: a mod that keeps something of its own per character (the Kaizen mod's buff lists) lets
-    /// it go. The only way a character is deleted.
+    /// id and its name (<see cref="CharacterRef"/>; the id since API version 18, which keys a mod's
+    /// per-character data): a mod that keeps something of its own per character (the Kaizen mod's buff
+    /// lists) lets it go. The only way a character is deleted. The id is empty for a character that
+    /// had none (none in a 0.2 world).
     /// </summary>
-    public event Action<string>? CharacterDeleted;
+    public event Action<CharacterRef>? CharacterDeleted;
     /// <summary>
     /// Hits taken off a monster, or a monster killed, by a party member or one of their companions
     /// (API version 5), raised by the combat engine as it happens (<see cref="CombatDamage"/>): the
@@ -240,7 +267,7 @@ public sealed class ModEvents
     internal void RaiseSaved(SavePoint p) => Saved?.Invoke(p);
     internal void RaiseDamageDealt(CombatDamage d) => DamageDealt?.Invoke(d);
     internal void RaiseExperienceGained(CombatExperience e) => ExperienceGained?.Invoke(e);
-    internal void RaiseCharacterDeleted(string name) => CharacterDeleted?.Invoke(name);
+    internal void RaiseCharacterDeleted(CharacterRef who) => CharacterDeleted?.Invoke(who);
     internal void RaiseStoreShelved(StoreShelf s) => StoreShelved?.Invoke(s);
     internal void RaiseArrivedInTown(TownArrival a) => ArrivedInTown?.Invoke(a);
     internal void RaiseMessageLogged(string line) => MessageLogged?.Invoke(line);
@@ -279,9 +306,30 @@ public sealed class ModGame
 
     public ModGame() { }
 
-    internal ModGame(Func<ModHost.PickBox?> box) { _box = box; }
+    internal ModGame(Func<ModHost.PickBox?> box, Func<IReadOnlyList<CharacterRef>>? saved = null)
+    {
+        _box = box;
+        _saved = saved ?? (() => Array.Empty<CharacterRef>());
+    }
 
     private readonly Func<ModHost.PickBox?> _box = () => null;
+    private readonly Func<IReadOnlyList<CharacterRef>> _saved = () => Array.Empty<CharacterRef>();
+
+    /// <summary>
+    /// The id and name of every character saved in the world, loaded or not, in or out of the party -
+    /// the dead, the lost and those held back for a rename included (API version 18) - for a mod that
+    /// re-keys data it kept by name (a 0.1 file) to <see cref="Character.Id"/>, or shows a name for an
+    /// id it keeps. Read from the saves folder each time it is asked, so ask once and keep the answer
+    /// for the moment at hand. Empty with no saves folder (a headless run).
+    /// </summary>
+    public IReadOnlyList<CharacterRef> SavedCharacters
+    {
+        get
+        {
+            try { return _saved(); }
+            catch { return Array.Empty<CharacterRef>(); }
+        }
+    }
 
     /// <summary>
     /// The game's own "Cast on Who?" box for <paramref name="spell"/> (API version 4) - the one a
@@ -662,7 +710,14 @@ public sealed class MainMenuContext
         SavesDirectory = savesDirectory; _ask = ask; _quit = quit;
     }
 
-    /// <summary>The saves folder in use: where the characters, the world's files and settings.ini are.</summary>
+    /// <summary>
+    /// The saves folder in use, the root of the 0.2 layout (docs/design/SAVES-0.2.md 3; docs/GAME_FILES.md):
+    /// the world is its <c>saves-format.json</c>, <c>characters/</c>, <c>world/</c>, <c>mods/</c> and
+    /// <c>gamedata/</c>; <c>config/</c> (settings.ini, each mod's <see cref="IModContext.LocalDirectory"/>),
+    /// <c>logs/</c> and <c>recovery/</c> are this machine's; <c>backups/</c>, <c>exports/</c> and
+    /// <c>0.1-files/</c> are kept apart. A mod never writes into <c>characters/</c> or <c>world/</c>: the
+    /// game alone saves them, and a mod reaches a character only through the game in memory.
+    /// </summary>
     public string SavesDirectory { get; }
 
     /// <summary>False once the hook it was handed to has finished.</summary>

@@ -58,9 +58,23 @@ public static partial class SelfCheckProbe
               f.Beside(SaveFolder.CharStatName) == Path.Combine(Path.GetDirectoryName(Path.GetFullPath(s))!, "CHARSTAT.TXT"), true);
         Check("SaveFolder: a world file's path relative to the folder, and back", $"{Rel(f.Relative("world/automap/01.bin"))} {f.Relative("world/automap/01.bin") == f.AutomapLevelFile(1)}",
               "world/automap/01.bin True");
-        Check("SaveFolder: the iCloud mod's sync keeps 0.1's top-level rule until step 9",
-              string.Join(" ", new[] { "Hob.json", "mdata9.mdr", "settings.ini", ".DS_Store", ".x.json", "MDATA9B.MDR", "" }.Select(SaveFolder.CarriesWorld)),
-              "True True False False False False False");
+        Check("SaveFolder: the world is the marker and what is under characters/, world/, mods/ and gamedata/ (the iCloud mod syncs it, step 9)",
+              string.Join(" ", new[] { "saves-format.json", "characters/k7m2q9x4h1za.jsonl", "World/automap/01.bin", "mods/Kaizen/kaizen.json", "gamedata/x/set.json",
+                                       "config/settings.ini", "logs/mods.log", "0.1-files/Hob.json", "Hob.json", "world/", "world", "" }.Select(SaveFolder.InWorld)),
+              "True True True True True False False False False False False False");
+        {
+            var tree = new SaveFolder(Path.Combine(Path.GetTempPath(), "mordor-savefolder-tree-" + Guid.NewGuid().ToString("N")[..8]));
+            try
+            {
+                Directory.CreateDirectory(tree.AutomapDir);
+                File.WriteAllText(tree.AutomapLevelFile(2), "x");
+                Directory.CreateDirectory(tree.ConfigDir);
+                File.WriteAllText(tree.SettingsFile, "x");
+                File.WriteAllText(tree.FormatFile, "{}");
+                Check("SaveFolder: the world's files on disk, by path; this machine's left out", string.Join(",", tree.WorldTree()), "saves-format.json,world/automap/02.bin");
+            }
+            finally { try { Directory.Delete(tree.Dir, true); } catch { } }
+        }
         Check("SaveFolder: the names kept by the classes are its own",
               string.Join(" ", new[] { SaveJournal.FileName, SaveFormat.FileName, PortSettings.FileName, GuildLog.FileName, GuildLog.BackupName, GuildLog.TextName,
                                        SaveRecovery.DamagedDir, PortFiles.CrashLogName, CharStatFile.FileName }),
@@ -120,7 +134,6 @@ public static partial class SelfCheckProbe
             ("GameFiles.cs", "Path.Combine(UserFolders.Roaming, \"settings.ini\")", "the launch settings in the per-user folder, not the saves folder's settings.ini"),
             ("OriginalSaves.cs", "s.Guard(\"MDATA9.MDR\"", "the original's DATA folder, read by the original's own names (the import)"),
             ("CharacterLog.cs", "public const string Extension = \".jsonl\";", "the log's own extension (docs/CHARACTER_LOG.md), which SaveFolder takes for a character's file"),
-            ("CloudSync.cs", "public string StatePath => Path.Combine(SavesDir, StateFileName)", "the iCloud mod's own record in its DataDirectory, as every mod names its own files"),
         };
         string src = PortTree.At("src");
         var files = Directory.GetFiles(src, "*.cs", SearchOption.AllDirectories)

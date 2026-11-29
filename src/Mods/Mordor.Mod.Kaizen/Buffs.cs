@@ -19,9 +19,9 @@ public static class Buffs
     private static bool Same(string a, string b) =>
         string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A party member by name, or null.</summary>
-    public static Character? Member(IReadOnlyList<Character> members, string name) =>
-        members.FirstOrDefault(m => Same(m.Name, name));
+    /// <summary>A party member by id (<see cref="Character.Id"/>, what a row's target is), or null - also for a target 0.1 named that matched nobody.</summary>
+    public static Character? Member(IReadOnlyList<Character> members, string id) =>
+        string.IsNullOrWhiteSpace(id) ? null : members.FirstOrDefault(m => string.Equals(m.Id, id.Trim(), StringComparison.Ordinal));
 
     /// <summary>
     /// What the pack calls an item at the level it is known, without the charges or alignment
@@ -101,7 +101,7 @@ public static class Buffs
         if (v.Row == null) return (null, v.Refusal);
         if (v.AsksFor == null) return (v.Row, null);
         var who = await ask(v.AsksFor);
-        return who == null ? (null, null) : (v.Row with { Target = who.Name.Trim() }, null);
+        return who == null ? (null, null) : (v.Row with { Target = (who.Id ?? "").Trim() }, null);
     }
 
     /// <summary>
@@ -116,8 +116,8 @@ public static class Buffs
 
     // ------------------------------------------------------------------------------------ the run
 
-    /// <summary>Every member's list from <paramref name="lists"/>, by the member's name.</summary>
-    public static Task Run(DungeonContext d, BuffLists lists) => Run(d, m => lists.For(m.Name));
+    /// <summary>Every member's list from <paramref name="lists"/>, by the member's id.</summary>
+    public static Task Run(DungeonContext d, BuffLists lists) => Run(d, m => lists.For(m.Id));
 
     /// <summary>Every member's list, in party order, each in its own order.</summary>
     public static async Task Run(DungeonContext d, Func<Character, IReadOnlyList<BuffRow>> listOf)

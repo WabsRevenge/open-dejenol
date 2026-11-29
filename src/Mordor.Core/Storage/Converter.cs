@@ -31,8 +31,8 @@ public static partial class Converter
     /// <summary>The cause of a converted character's first log record (the approved vocabulary, 4.5).</summary>
     public const string Cause = SaveCause.ConvertedFrom01;
 
-    /// <summary>The folder at the top of a converted saves folder that keeps what 0.1 wrote, unchanged.</summary>
-    public const string LegacyFilesName = "0.1-files";
+    /// <summary>The folder at the top of a converted saves folder that keeps what 0.1 wrote, unchanged (<see cref="SaveFolder.LegacyFilesName"/>).</summary>
+    public const string LegacyFilesName = SaveFolder.LegacyFilesName;
 
     /// <summary>The marker's <c>ConvertedFrom.Kind</c>.</summary>
     public const string FromKind = "0.1";

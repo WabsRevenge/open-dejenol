@@ -53,18 +53,28 @@ internal sealed class ModContext : IModContext
 {
     private HarmonyLib.Harmony? _harmony;
 
-    public ModContext(DiscoveredMod mod, ModSettingsStore store, Action<string> sink, Action<string> errors, Func<ModHost.PickBox?>? box = null)
+    public ModContext(DiscoveredMod mod, ModSettingsStore store, Action<string> sink, Action<string> errors, Func<ModHost.PickBox?>? box = null,
+                      Func<IReadOnlyList<CharacterRef>>? saved = null)
     {
-        Game = new ModGame(box ?? (() => null));
+        Game = new ModGame(box ?? (() => null), saved);
         Manifest = mod.Manifest;
         Directory = mod.Directory;
         Settings = new ModSettings(mod.Id, store, mod.Manifest.Settings, mod.Manifest.Choices);
         Log = new ModLog(mod.Id, sink, errors);
-        DataDirectory = Mordor.Core.SaveFolder.OfSettingsFile(store.Path).ModDataDirectory(mod.Id);
+        // the saves folder's paths (docs/design/SAVES-0.2.md 9.1): the world's mods/<id>, this machine's
+        // config/mods/<id>, and 0.1-files while a converted world still has it
+        var folder = Mordor.Core.SaveFolder.OfSettingsFile(store.Path);
+        DataDirectory = folder.ModDataDirectory(mod.Id);
+        LocalDirectory = folder.ModLocalDirectory(mod.Id);
+        LegacyDataDirectory = folder.LegacyFilesDirectory();
+        // read-only by contract, and so by the game's safe write too: 0.2 never writes into 0.1's files
+        if (LegacyDataDirectory != null) Mordor.Core.SafeFile.RefuseWritesUnder(LegacyDataDirectory);
     }
 
     public ModGame Game { get; }
     public string DataDirectory { get; }
+    public string LocalDirectory { get; }
+    public string? LegacyDataDirectory { get; }
 
     public ModManifest Manifest { get; }
     public string Directory { get; }
@@ -164,6 +174,32 @@ public sealed class ModHost
     /// </summary>
     public PickBox? CastOnWhoBox { get; set; }
 
+    /// <summary>
+    /// Every character in the world, by id and name (<see cref="ModGame.SavedCharacters"/>), read each
+    /// time a mod asks. Null - the game's - reads the saves folder that holds this host's settings.ini
+    /// (<see cref="SavedCharactersIn"/>); the probes give their own.
+    /// </summary>
+    public Func<IReadOnlyList<CharacterRef>>? SavedCharacterSource { get; set; }
+
+    private IReadOnlyList<CharacterRef> ReadSavedCharacters() =>
+        SavedCharacterSource?.Invoke() ?? SavedCharactersIn(Mordor.Core.SaveFolder.OfSettingsFile(Settings.Path).Dir);
+
+    /// <summary>
+    /// The id and name of every character file in the world's <c>characters/</c> that reads with a name,
+    /// loaded or not, in file order; only read. The one place the mod API learns the characters from
+    /// the saves folder: the character logs, <c>characters/&lt;id&gt;.jsonl</c>, each with the name its log
+    /// holds (Storage.CharacterFiles.Names), held-back ones among them.
+    /// </summary>
+    public static IReadOnlyList<CharacterRef> SavedCharactersIn(string savesDir)
+    {
+        try
+        {
+            return Mordor.Core.Storage.CharacterFiles.Names(savesDir)
+                .Select(e => new CharacterRef(e.Id, e.Name.TrimEnd())).ToList();
+        }
+        catch { return Array.Empty<CharacterRef>(); }
+    }
+
     /// <summary>A mod setting changed, or a mod was disabled: whatever reads them live should look again.</summary>
     public event Action? Changed;
 
@@ -217,8 +253,6 @@ public sealed class ModHost
                     continue;
                 }
                 _discovered.Add(new DiscoveredMod(dir, m, problem));
-                // its files in the saves folder are never characters, the mod on or off
-                Mordor.Core.SaveRecovery.ModDataFiles(m.DataFiles ?? new());
                 if (problem != null) Problem($"mods: {file}: {problem}");
             }
         }
@@ -316,7 +350,7 @@ public sealed class ModHost
     /// </summary>
     private LoadedMod Load(DiscoveredMod d, IMod? made, Exception? makeFailed)
     {
-        var ctx = new ModContext(d, Settings, _log, Problem, () => CastOnWhoBox);
+        var ctx = new ModContext(d, Settings, _log, Problem, () => CastOnWhoBox, () => ReadSavedCharacters());
         var lm = new LoadedMod(d, ctx);
         // in the order they were found, as at a start - one loaded on the main menu takes its place
         // among the others, so its buttons and columns stand where they will at the next start
@@ -744,13 +778,17 @@ public sealed class ModHost
         foreach (var lm in live) Guard(lm, "ExperienceGained", () => lm.Context.Events.RaiseExperienceGained(e));
     }
 
-    /// <summary>A character was deleted (<see cref="ModEvents.CharacterDeleted"/>). With no mod loaded, nothing.</summary>
-    public void CharacterDeleted(string name)
+    /// <summary>
+    /// A character was deleted (<see cref="ModEvents.CharacterDeleted"/>), with its id (null or empty for
+    /// one that had none) and its name. With no mod loaded, nothing.
+    /// </summary>
+    public void CharacterDeleted(string? id, string name)
     {
+        var who = new CharacterRef(id ?? "", (name ?? "").TrimEnd());
         // every loaded mod, switched off or not: one that keeps something per character lets the
-        // deleted one's go, or a new character of the same name would take it over when it is
-        // switched back on (the Kaizen buff lists, the DPS Meter's tallies)
-        foreach (var lm in _loaded.Where(m => !m.Faulted).ToList()) Guard(lm, "CharacterDeleted", () => lm.Context.Events.RaiseCharacterDeleted(name));
+        // deleted one's go, or it would be kept for ever for an id no character has any more (the
+        // Kaizen buff lists, the DPS Meter's tallies)
+        foreach (var lm in _loaded.Where(m => !m.Faulted).ToList()) Guard(lm, "CharacterDeleted", () => lm.Context.Events.RaiseCharacterDeleted(who));
     }
 
     /// <summary>The party in play (<see cref="ModGame"/>), or null: none.</summary>

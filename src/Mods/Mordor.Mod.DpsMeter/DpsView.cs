@@ -168,6 +168,8 @@ public static class DpsView
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 0), Children = { damageTab, xpTab } };
 
         string? selected = null;
+        // the selected member's id, whose tally the breakdown shows
+        string? selectedId = null;
         string drawn = "\0";
 
         void ShowTabs()
@@ -181,7 +183,7 @@ public static class DpsView
         void ShowBreakdown()
         {
             breakdown.Text = selected == null ? NoneSelected
-                : mode == DpsMode.Xp ? XpBreakdown(tally.For(selected)) : Breakdown(tally.For(selected));
+                : mode == DpsMode.Xp ? XpBreakdown(tally.For(selectedId)) : Breakdown(tally.For(selectedId));
         }
 
         // a line of three columns: name, bar, kills
@@ -274,9 +276,11 @@ public static class DpsView
 
         void Look(bool force)
         {
-            var members = game.Party?.Members.Select(m => m.Name.Trim()).Where(n => n != "").ToList() ?? new List<string>();
-            if (selected != null && !members.Contains(selected, StringComparer.OrdinalIgnoreCase)) selected = null;
-            var rows = members.Select(n => (Name: n, Row: tally.For(n))).ToList();
+            // each member's tally by their id (1.2.0), shown under their name
+            var members = game.Party?.Members.Where(m => m.Name.Trim() != "").Select(m => (Name: m.Name.Trim(), Id: m.Id)).ToList() ?? new();
+            if (selected != null && !members.Any(m => string.Equals(m.Name, selected, StringComparison.OrdinalIgnoreCase))) selected = null;
+            selectedId = members.FirstOrDefault(m => string.Equals(m.Name, selected, StringComparison.OrdinalIgnoreCase)).Id;
+            var rows = members.Select(m => (m.Name, Row: tally.For(m.Id))).ToList();
             double height = RowHeight(rowsPanel);
             // what the window shows: redrawn only when that changes (the party is drawn again on every blow)
             string now = string.Join("|", rows.Select(x => $"{x.Name}:{x.Row}")) + "#" + selected + "#" + mode + "#" + height.ToString(CultureInfo.InvariantCulture);

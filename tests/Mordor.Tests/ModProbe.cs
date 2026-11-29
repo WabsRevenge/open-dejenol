@@ -352,6 +352,10 @@ public static partial class ModProbe
             // ---- switching mods on and off on the main menu (ModProbe.Switch.cs) ----
             SwitchChecks(scratch, bundled, items, Lookup);
 
+            // ---- the mod API on the 0.2 saves folder (ModProbe.Saves.cs) ----
+            SavesApiChecks(scratch, bundled);
+            SavesMigrationChecks(scratch, bundled);
+
             // ---- a mod built against another Avalonia (ModProbe.Avalonia.cs) ----
             AvaloniaChecks(scratch);
 
@@ -984,8 +988,32 @@ public static partial class ModProbe
     {
         var c = Character.Create(name, RaceData.All[0], Alignment.Neutral, Sex.Male, new[] { 12, 12, 12, 12, 12, 12 });
         c.ClearPack();
+        return Identified(c);
+    }
+
+    /// <summary>The probes' characters by id, as a world would list them (ModGame.SavedCharacters).</summary>
+    private static readonly Dictionary<string, string> ProbeNames = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The id a probe character called <paramref name="name"/> is given: its name, lower case, after "id-" -
+    /// never the name itself, so a check that finds a list or a tally by it finds it by id. A real id is
+    /// 12 characters of Crockford base32 (CharacterId); the mods take any text.
+    /// </summary>
+    private static string Pid(string name) => "id-" + name.Trim().ToLowerInvariant();
+
+    /// <summary>A probe character given its id (<see cref="Pid"/>), and listed among the probes' characters.</summary>
+    private static Character Identified(Character c)
+    {
+        c.Id = Pid(c.Name);
+        ProbeNames[c.Id] = c.Name.Trim();
         return c;
     }
+
+    /// <summary>The name of the probe character with this id, or the text itself.</summary>
+    private static string ProbeName(string id) => ProbeNames.TryGetValue(id, out var n) ? n : id;
+
+    /// <summary>Every probe character so far, by id and name.</summary>
+    private static IReadOnlyList<CharacterRef> ProbeCharacters() => ProbeNames.Select(p => new CharacterRef(p.Key, p.Value)).ToList();
 
     /// <summary>
     /// 1.7.0's "Mark active quests": the game's own quest state (Progress.QuestStateOf), the mark and

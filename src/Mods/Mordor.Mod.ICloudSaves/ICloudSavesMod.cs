@@ -41,17 +41,33 @@ public sealed class ICloudSavesMod : IMod, IModLifecycle
         }
         var settings = ctx.Settings;
         void Report(string what, Exception? ex) { try { ctx.Log.Error(what, ex); } catch { } }
-        var saves = new CloudSaves(ctx.DataDirectory, ICloudDrive.Locate, Environment.MachineName,
+        string world = SavesFolderOf(ctx.DataDirectory);
+        // this Mac's record from 0.1, kept in 0.1-files by the conversion, copied over once (1.1.0)
+        try
+        {
+            if (new CloudSync(world, "", Environment.MachineName, stateDir: ctx.LocalDirectory).AdoptLegacyState(ctx.LegacyDataDirectory))
+                ctx.Log.Info($"{CloudSync.StateFileName} brought over from 0.1 ({ctx.LegacyDataDirectory}, left as it was)");
+        }
+        catch (Exception ex) { Report("bringing this Mac's record over from 0.1", ex); }
+        var saves = new CloudSaves(world, ICloudDrive.Locate, Environment.MachineName,
                                    () => settings.Get("UploadAtSavePoints"), () => settings.Get("CheckAtStart"),
                                    line => { try { ctx.Log.Info(line); } catch { } }, Report,
                                    toldProblem: () => settings.GetText(ToldKey),
-                                   setToldProblem: v => { if (v == "") settings.Remove(ToldKey); else settings.SetText(ToldKey, v); });
+                                   setToldProblem: v => { if (v == "") settings.Remove(ToldKey); else settings.SetText(ToldKey, v); },
+                                   stateDir: ctx.LocalDirectory);
         Saves = saves;
         ctx.Events.Saved += p => saves.SavePoint(p.Kind);
         ctx.Actions.MainMenuOpened = saves.MainMenu;
         ctx.UI.AddWindow(WindowTitle, () => Draw.View(saves, Report));
-        ctx.Log.Info($"ready: iCloud Drive at {ICloudDrive.CloudDocs}, saves at {ctx.DataDirectory}");
+        ctx.Log.Info($"ready: iCloud Drive at {ICloudDrive.CloudDocs}, the world at {world}, this Mac's record in {ctx.LocalDirectory}");
     }
+
+    /// <summary>
+    /// The saves folder, the root of the 0.2 layout, from the mod's <see cref="IModContext.DataDirectory"/>:
+    /// that is <c>&lt;saves&gt;/mods/ICloudSaves/</c> (docs/MODDING.md), so the folder two above it.
+    /// </summary>
+    public static string SavesFolderOf(string dataDirectory) =>
+        Path.GetDirectoryName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory)))!)!;
 
     /// <summary>Switched on again on the main menu: nothing to restart - the hooks were wired once in Load.</summary>
     public void OnEnable() { }

@@ -30,25 +30,27 @@ public sealed class CloudSaves
     private readonly Action<string> _info;
     private readonly Action<string, Exception?> _error;
 
-    /// <param name="savesDir">The game's saves folder (<see cref="IModContext.DataDirectory"/>).</param>
+    /// <param name="savesDir">The game's saves folder, the root of the 0.2 layout (the folder above the world's <c>mods/</c>, which holds <see cref="IModContext.DataDirectory"/>).</param>
     /// <param name="locate">The mod's iCloud Drive folder, or why there is none (<see cref="ICloudDrive.Locate"/>).</param>
     /// <param name="device">This Mac's name.</param>
     /// <param name="uploadAtSavePoints">The "Upload at save points" toggle, read each time.</param>
     /// <param name="checkAtStart">The "Check iCloud at start" toggle, read each time.</param>
     /// <param name="toldProblem">Why there was no iCloud Drive folder when the player was last told at start ("" for never), kept on this Mac.</param>
     /// <param name="setToldProblem">Keeps it.</param>
+    /// <param name="stateDir">Where this Mac's record of the last sync is kept (<see cref="IModContext.LocalDirectory"/>); by default the saves folder's <c>config/mods/ICloudSaves/</c>.</param>
     public CloudSaves(string savesDir, Func<(string? Folder, string? Problem)> locate, string device,
                       Func<bool> uploadAtSavePoints, Func<bool> checkAtStart,
                       Action<string> info, Action<string, Exception?> error,
                       Func<DateTime>? utcNow = null, Func<string, bool>? isDataless = null,
-                      Func<string>? toldProblem = null, Action<string>? setToldProblem = null)
+                      Func<string>? toldProblem = null, Action<string>? setToldProblem = null, string? stateDir = null)
     {
-        SavesDir = savesDir; _locate = locate; Device = device;
+        SavesDir = savesDir; _locate = locate; Device = device; _stateDir = stateDir;
         _upload = uploadAtSavePoints; _check = checkAtStart; _info = info; _error = error;
         _utcNow = utcNow; _isDataless = isDataless;
         _told = toldProblem ?? (() => ""); _setTold = setToldProblem ?? (_ => { });
     }
 
+    private readonly string? _stateDir;
     private readonly Func<string> _told;
     private readonly Action<string> _setTold;
 
@@ -73,7 +75,7 @@ public sealed class CloudSaves
     public (CloudSync? Sync, string? Problem) Open()
     {
         var (folder, problem) = _locate();
-        return folder == null ? (null, problem) : (new CloudSync(SavesDir, folder, Device, _utcNow, _isDataless), null);
+        return folder == null ? (null, problem) : (new CloudSync(SavesDir, folder, Device, _utcNow, _isDataless, _stateDir), null);
     }
 
     private void Say(string line)
@@ -200,11 +202,20 @@ public sealed class CloudSaves
     private static string BackupNote(CloudSync sync) =>
         $"This Mac's saves are copied to a saves-backup folder beside {sync.SavesDir} first, and OpenDejenol closes afterwards so that everything starts from the restored world.";
 
+    /// <summary>
+    /// What a snapshot from OpenDejenol 0.1 (<see cref="EntryState.FromV01"/>) adds to a question: it is
+    /// converted to a 0.2 world as it is restored ("from 0.1: convert and restore"). Empty for any other.
+    /// </summary>
+    private static string FromV01Note(CloudEntry? e) =>
+        e?.State == EntryState.FromV01 ? " It was saved by OpenDejenol 0.1, and is converted to this version's saves as it is restored." : "";
+
     private async Task OfferNewer(MainMenuContext menu, CloudSync sync, SyncStatus st)
     {
         string here = st.Local.HasWorld ? "This Mac's saves have not changed since they were last synced." : "This Mac has no saved world yet.";
-        int b = await menu.Ask(Title, $"iCloud has a newer saved world, from {CloudSync.Describe(st.Candidate)}.\n\n{here}\n\nRestore it?\n\n{BackupNote(sync)}",
-                               "Restore", "Not now");
+        bool v01 = st.Candidate?.State == EntryState.FromV01;
+        int b = await menu.Ask(Title, $"iCloud has a newer saved world, from {CloudSync.Describe(st.Candidate)}.{FromV01Note(st.Candidate)}\n\n{here}\n\n"
+                                    + $"{(v01 ? "Convert and restore it?" : "Restore it?")}\n\n{BackupNote(sync)}",
+                               v01 ? "Convert and restore" : "Restore", "Not now");
         if (b == 0) await DoRestore(menu, sync, st.Candidate!.FileName);
         else Say("A newer world in iCloud was not restored.");
     }
@@ -212,11 +223,11 @@ public sealed class CloudSaves
     private async Task OfferConflict(MainMenuContext menu, CloudSync sync, SyncStatus st)
     {
         string mine = st.Local.LastWrittenUtc is { } w ? $"This Mac: last saved at {CloudSync.Local(w)}." : "This Mac: changed.";
-        string theirs = $"iCloud: saved on {CloudSync.Describe(st.Candidate)}.";
+        string theirs = $"iCloud: saved on {CloudSync.Describe(st.Candidate)}.{FromV01Note(st.Candidate)}";
         // Keep this Mac's uploads them, which lifts the hold kept after an interrupted restore: say so
         if (st.State?.UploadsHeld == true)
             mine += " These saves were kept after an interrupted restore, and may be part one world and part another.";
-        if (st.Candidate!.State != EntryState.Ready)
+        if (!CloudSync.Restorable(st.Candidate!.State))
         {
             int k = await menu.Ask(Title, "This Mac's saves and iCloud's have both changed since they were last synced, and iCloud's is not downloaded "
                                         + $"to this Mac yet.\n\n{theirs}\n{mine}\n\nNothing will be uploaded until you choose. You can keep this Mac's now "
@@ -351,7 +362,7 @@ public sealed class CloudSaves
                 SyncKind.Empty => "Nothing saved yet, here or in iCloud.",
                 SyncKind.InSync => "In sync with iCloud.",
                 SyncKind.LocalNewer => "This Mac has changes not yet in iCloud.",
-                SyncKind.CloudNewer => $"iCloud has a newer world, from {CloudSync.Describe(st.Candidate)}.",
+                SyncKind.CloudNewer => $"iCloud has a newer world, from {CloudSync.Describe(st.Candidate)}.{FromV01Note(st.Candidate)}",
                 SyncKind.CloudNotDownloaded => $"iCloud has a newer world, from {CloudSync.Describe(st.Candidate)}, still downloading.",
                 _ => $"Both changed: this Mac's saves and iCloud's (from {CloudSync.Describe(st.Candidate)}). Choose which to keep.",
             };
@@ -366,7 +377,7 @@ public sealed class CloudSaves
             int waiting = st.Cloud.Count(e => e.State == EntryState.NotDownloaded), bad = st.Cloud.Count(e => e.State == EntryState.Unreadable);
             if (waiting > 0) newest += $" {waiting} not downloaded yet.";
             if (bad > 0) newest += $" {bad} unreadable (never restored).";
-            CloudEntry? restorable = st.Candidate is { State: EntryState.Ready } c ? c : st.NewestReady;
+            CloudEntry? restorable = st.Candidate is { } c && CloudSync.Restorable(c.State) ? c : st.NewestReady;
             return new StatusLines(head, last, newest, restorable?.FileName, st.State?.PendingRestore, st.Kind == SyncKind.Conflict);
         }
         catch (Exception ex)

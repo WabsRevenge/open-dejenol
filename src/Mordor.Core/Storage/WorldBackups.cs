@@ -64,14 +64,8 @@ public static partial class WorldBackups
         public const string Import = "import";
     }
 
-    /// <summary>The top-level folders of the world, each backed up whole (3).</summary>
-    public static readonly IReadOnlyList<string> WorldFolders = new[]
-    {
-        SaveFolder.CharactersName, SaveFolder.WorldName, SaveFolder.ModsName, GameDataName,
-    };
-
-    /// <summary>The editable copies of the game data (3; step 12).</summary>
-    public const string GameDataName = "gamedata";
+    /// <summary>The top-level folders of the world, each backed up whole (3): <see cref="SaveFolder.WorldFolders"/>.</summary>
+    public static IReadOnlyList<string> WorldFolders => SaveFolder.WorldFolders;
 
     /// <summary>The version said in each manifest's <c>WrittenBy</c> and a compacted log's <c>by</c>: the game sets it at the start.</summary>
     public static string? WrittenBy { get; set; }

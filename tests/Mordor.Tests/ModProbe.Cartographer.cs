@@ -56,7 +56,7 @@ public static partial class ModProbe
         var cm = off.Discovered.FirstOrDefault(d => d.Id == "Cartographer");
         Check("Cartographer manifest found, no problem", cm != null && cm.Problem == null, true);
         Check("its name, version and one-line description", $"{cm?.Manifest.Name} {cm?.Manifest.Version}: {cm?.Manifest.Description}",
-              "Cartographer 1.2.1: Mark squares on the automap with colours and waypoints, and find the shortest route between squares");
+              "Cartographer 1.3.0: Mark squares on the automap with colours and waypoints, and find the shortest route between squares");
         Check("nothing on the Mods page but the switch: the route settings are on the Automap's menu",
               $"{cm?.Manifest.Settings.Count} {cm?.Manifest.Choices.Count} {cm?.Manifest.SettingsWindow == null}", "0 0 True");
         Check("not enabled by default (off until ticked, as the others)", off.IsEnabled("Cartographer"), false);

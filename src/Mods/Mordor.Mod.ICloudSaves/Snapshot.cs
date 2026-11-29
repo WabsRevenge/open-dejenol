@@ -59,7 +59,15 @@ public sealed class SnapshotInvalidException : Exception
 /// </summary>
 public static class Snapshot
 {
-    public const int CurrentFormat = 1;
+    /// <summary>
+    /// The layout this version writes: 2, the 0.2 world - each file under <c>world/</c> by its path
+    /// relative to the saves folder (<c>world/characters/k7m2q9x4h1za.jsonl</c>,
+    /// <c>world/world/automap/01.bin</c>). A 0.1 Mac reads it as a format it does not know: unreadable,
+    /// which holds its save-point upload back and is never restored, so a mixed pair of Macs loses nothing.
+    /// </summary>
+    public const int CurrentFormat = 2;
+    /// <summary>OpenDejenol 0.1's layout: the 0.1 saves folder's top-level files under <c>world/</c>. Read, to be converted (<see cref="CloudSync.ConvertFromV01"/>); never written.</summary>
+    public const int V01Format = 1;
     public const string Extension = ".odsave";
     public const string ManifestEntry = "manifest.json";
     public const string WorldPrefix = "world/";
@@ -100,26 +108,35 @@ public static class Snapshot
     }
 
     /// <summary>
-    /// A name that may be written into the saves folder on a restore: a plain file name - no folder
-    /// part, nothing that climbs out (<c>..</c>), not hidden - and one that is synced at all
-    /// (<see cref="CloudSync.IsSynced"/>), so a snapshot can never carry another Mac's settings.ini
-    /// or mods.log over this one's.
+    /// A path that may be written into the saves folder on a restore (a format 2 snapshot's names): a
+    /// path relative to the saves folder with '/' between its parts - none empty, none <c>.</c> or
+    /// <c>..</c> (nothing climbs out), none hidden - in the synced world (<see cref="CloudSync.IsSynced"/>:
+    /// <c>saves-format.json</c>, <c>characters/</c>, <c>world/</c>, <c>mods/</c>, <c>gamedata/</c>), so a
+    /// snapshot can never carry another Mac's settings.ini, logs or record over this one's.
     ///
-    /// The name must also be in Unicode normal form KC already, with no control character. APFS
-    /// matches names without regard to case or normal form, and by its own folding, so a name such
-    /// as "ſettings.ini" (U+017F, long s) opens this Mac's settings.ini while .NET's ordinal
-    /// comparison calls it another file; NFKC folds such letters (the long s, the Kelvin sign,
-    /// ligatures, full-width forms) to their plain ones, so a name that changes under it is refused.
-    /// A name the game writes is plain already.
+    /// The path must also be in Unicode normal form KC already, with no control character, no backslash
+    /// and no colon. APFS matches names without regard to case or normal form, and by its own folding, so
+    /// a name such as "ſettings.ini" (U+017F, long s) opens this Mac's settings.ini while .NET's ordinal
+    /// comparison calls it another file; NFKC folds such letters (the long s, the Kelvin sign, ligatures,
+    /// full-width forms) to their plain ones, so a name that changes under it is refused. A path the game
+    /// writes is plain already.
     /// </summary>
     public static bool IsSafeName(string name) =>
+        Plain(name) && name.Split('/').All(p => p.Length > 0 && p != "." && p != "..") && CloudSync.IsSynced(name);
+
+    /// <summary>
+    /// A format 1 snapshot's name (one made by OpenDejenol 0.1): a plain file name at the top of a 0.1
+    /// saves folder - no folder part - that 0.1's mod synced (<see cref="CloudSync.IsSyncedByV01"/>), under
+    /// the same rules of form as <see cref="IsSafeName"/>. Read only to be converted, never written as it is.
+    /// </summary>
+    public static bool IsSafeV01Name(string name) =>
+        Plain(name) && !name.Contains('/') && name != "." && name != ".." && CloudSync.IsSyncedByV01(name);
+
+    private static bool Plain(string name) =>
         !string.IsNullOrWhiteSpace(name)
-        && name.IndexOfAny(new[] { '/', '\\', ':', '\0' }) < 0
+        && name.IndexOfAny(new[] { '\\', ':', '\0' }) < 0
         && !name.Any(char.IsControl)
-        && name.IsNormalized(NormalizationForm.FormKC)
-        && name != "." && name != ".."
-        && name == Path.GetFileName(name)
-        && CloudSync.IsSynced(name);
+        && name.IsNormalized(NormalizationForm.FormKC);
 
     /// <summary>The archive's bytes for a world and its manifest. The manifest is built by the caller from the same bytes.</summary>
     public static void Write(Stream to, SnapshotManifest manifest, IReadOnlyDictionary<string, byte[]> files)
@@ -153,8 +170,8 @@ public static class Snapshot
         if (entry.Length > 4 * 1024 * 1024) throw new SnapshotInvalidException("its manifest is too large to be one");
         using var s = entry.Open();
         var m = JsonSerializer.Deserialize<SnapshotManifest>(s, Json) ?? throw new SnapshotInvalidException("its manifest is empty");
-        if (m.Format != CurrentFormat)
-            throw new SnapshotInvalidException($"it is in format {m.Format}, which this version of the mod does not know (it knows {CurrentFormat})");
+        if (m.Format != CurrentFormat && m.Format != V01Format)
+            throw new SnapshotInvalidException($"it is in format {m.Format}, which this version of the mod does not know (it knows {V01Format} and {CurrentFormat})");
         // the file comes from another Mac, or from anyone who can write to the iCloud Drive: a field
         // left out or nulled is a snapshot refused, never a crash in whatever reads it next
         if (string.IsNullOrWhiteSpace(m.Device) || !IsHash(m.WorldHash) || m.Files == null
@@ -190,7 +207,7 @@ public static class Snapshot
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in m.Files)
             {
-                if (!IsSafeName(f.Name)) throw new SnapshotInvalidException($"it names a file that may not be restored: \"{f.Name}\"");
+                if (!(m.Format == V01Format ? IsSafeV01Name(f.Name) : IsSafeName(f.Name))) throw new SnapshotInvalidException($"it names a file that may not be restored: \"{f.Name}\"");
                 if (!names.Add(f.Name)) throw new SnapshotInvalidException($"it lists \"{f.Name}\" twice");
                 if (f.Size < 0) throw new SnapshotInvalidException($"it gives \"{f.Name}\" a negative size");
             }

@@ -70,7 +70,7 @@ public static partial class ModProbe
         var dps = h.Loaded.Single(m => m.Id == "DpsMeter");
         dynamic tally = ((dynamic)dps.Instance!).Tally;
         var hitter = party.Members[0];
-        long Total() => (long)((dynamic)tally.For(hitter.Name)).Total;
+        long Total() => (long)((dynamic)tally.For(hitter.Id)).Total;
         long t0 = Total();
         h.DamageDealt(new CombatDamage(hitter, 9, DamageKind.Physical, 0, true));
         Check("DPS on: a blow counted once", Total() - t0, 9);
@@ -79,7 +79,7 @@ public static partial class ModProbe
         h.DamageDealt(new CombatDamage(hitter, 9, DamageKind.Physical, 0, true));
         Check("... a blow not counted", Total() - t0, 9);
         Check("... its window gone", h.Windows.Any(w => w.Window.Title == "DPS Meter"), false);
-        h.CharacterDeleted(hitter.Name);
+        h.CharacterDeleted(hitter.Id, hitter.Name);
         Check("... a character deleted meanwhile: its tally goes even so", Total(), 0);
         t0 = 0;
         Check("DPS switched on again", h.Switch("DpsMeter", true), ModSwitchResult.Now);
