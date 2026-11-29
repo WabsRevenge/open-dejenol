@@ -5242,6 +5242,7 @@ public static partial class SelfCheckProbe
         Section(() => CharacterLogChecks());
         Section(() => SaveFolderChecks(dir));
         Section(() => V01ReaderChecks(dir));
+        Section(() => ConverterChecks(dir));
         Section(() => CharacterIdsChecks(dir));
         Section(() => FixtureChecks(dir));
 

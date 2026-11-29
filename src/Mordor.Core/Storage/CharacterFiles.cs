@@ -440,8 +440,11 @@ public static class CharacterFiles
     }
 
     /// <summary>
-    /// The main menu's box for the characters that wait for the Save Tool (7.4), once a run for each
-    /// set of them. Corrupted logs have their own box (<see cref="TellCorrupt"/>).
+    /// The main menu's one box for the characters that wait for the Save Tool (7.4), once a run for
+    /// each set of them, in the words of <see cref="Converter.HeldBackText"/>: those needing a new
+    /// name, then those to be looked at, each name shown with anything invisible in it spelt out.
+    /// This is the only place the box is told, after a conversion as at every start. Corrupted logs
+    /// have their own box (<see cref="TellCorrupt"/>).
     /// </summary>
     private static void TellHeldBack(List<CharacterFileEntry> found)
     {
@@ -456,17 +459,9 @@ public static class CharacterFiles
             SaveRecovery.Log?.Invoke($"character {e.Name ?? e.Id} ({e.File}) {e.Why}: not loaded or written until it is seen to in the Save Tool");
             SaveJournal.HeldBack(e.File, e.Why ?? e.Status.ToString());
         }
-        string Names(IEnumerable<CharacterFileEntry> es) => string.Join(", ", es.Select(e => (e.Name ?? e.Id).TrimEnd()));
-        var rename = waiting.Where(e => e.Status == CharacterFileStatus.NeedsRename).ToList();
-        var review = waiting.Where(e => e.Status == CharacterFileStatus.Review).ToList();
-        if (rename.Count > 0)
-            SaveRecovery.Tell(rename.Count == 1
-                ? $"1 character needs a new name before it can be played: {Names(rename)}. Open the OpenDejenol Save Tool to rename it."
-                : $"{rename.Count} characters need a new name before they can be played: {Names(rename)}. Open the OpenDejenol Save Tool to rename them.");
-        if (review.Count > 0)
-            SaveRecovery.Tell(review.Count == 1
-                ? $"1 character needs to be looked at before it can be played: {Names(review)}. Open the OpenDejenol Save Tool to review it."
-                : $"{review.Count} characters need to be looked at before they can be played: {Names(review)}. Open the OpenDejenol Save Tool to review them.");
+        var held = waiting.Select(e => new HeldBackCharacter(e.Id, e.Name,
+            e.Status == CharacterFileStatus.Review ? HeldBackKind.Review : HeldBackKind.NeedsRename, e.Why ?? "")).ToList();
+        if (Converter.HeldBackText(held) is string text) SaveRecovery.Tell(text);
     }
 
     /// <summary>Whether the last scan held this character back (<see cref="Scan"/>).</summary>

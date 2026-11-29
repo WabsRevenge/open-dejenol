@@ -247,7 +247,7 @@ public static partial class SelfCheckProbe
             notices = SaveRecovery.TakeNotices();
             Check("...the main menu's box names the three, once",
                   $"{notices.Count} {notices.FirstOrDefault()}",
-                  "1 3 characters need a new name before they can be played: Bob, bob, Ze​d. Open the OpenDejenol Save Tool to rename them.");
+                  "1 3 characters need a new name before they can be played: Bob, bob, Ze<U+200B>d. Open the OpenDejenol Save Tool to rename them.");
             Roster.Saved(names);
             Check("...and not again at the next list", SaveRecovery.TakeNotices().Count, 0);
             string bobLog = LogOf(names, bob);
@@ -334,6 +334,7 @@ public static partial class SelfCheckProbe
                 ("SaveJournal.cs", "File.WriteAllBytes(temp, all[from..])", "saves-journal.log's newest half, to a .tmp moved over it; not a save, and never journalled itself"),
                 ("CharacterLog.cs", "new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)", "a character log written whole: SafeFile's temp, flush and rename, with the read back before the rename (SAVES-0.2.md 4.9)"),
                 ("CharacterLog.cs", "return new FileStream(path, mode, access, FileShare.Read)", "a character log's append: one write at the end it checked, flushed (SAVES-0.2.md 4.7)"),
+                ("Converter.Backup.cs", "new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)", "an event backup zip: its own .tmp, flushed, checked entry by entry, renamed (SAVES-0.2.md 7.3, 8)"),
             };
             string core = Path.Combine(PortTree.Root, "src", "Mordor.Core");
             var writes = new System.Text.RegularExpressions.Regex(@"(?<![\w.])File\.(WriteAll\w*|AppendAll\w*|Copy|Create|Open\w*)\(|new (BinaryWriter|StreamWriter|FileStream)\(");

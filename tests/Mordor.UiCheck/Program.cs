@@ -86,7 +86,7 @@ Environment.SetEnvironmentVariable("MORDOR_ART_CACHE", artRoot);
 string? artError = Art.Prepare(game);
 if (artError != null) { Console.WriteLine($"  FAIL  the game's art could not be read: {artError}"); return 1; }
 
-if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--playthrough"))
+if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--saves-title-only" or "--playthrough"))
 {
     try
     {
@@ -94,6 +94,7 @@ if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--
             : args.Contains("--automap-place-only") ? (AutomapPlaceCheck.Run(game, AutomapShots()) == 0 ? 0 : 1)
             : args.Contains("--themes-only") ? ThemeRegressionCheck.Run(game)
             : args.Contains("--resize-only") ? (ResizeCheck.Run(game) == 0 ? 0 : 1)
+            : args.Contains("--saves-title-only") ? (SavesTitleCheck.Run(game) == 0 ? 0 : 1)
             : args.Contains("--contrast-only") ? ContrastCheck.Run(game)
             : args.Contains("--store-exit-only") ? StoreExitCheck.Run(game)
             : args.Contains("--m1full-only") ? LegacyInstallerCheck.Run(game)

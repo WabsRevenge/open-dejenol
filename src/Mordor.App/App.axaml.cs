@@ -429,20 +429,35 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Whether the saves folder of <paramref name="gameDir"/> is one this version must not write into:
-    /// 0.1's files with no Format 2 marker (docs/design/SAVES-0.2.md 7.1, until the conversion of step
-    /// 7), or a newer game's. Such a folder is marked so that every write into it is refused from here
-    /// on (SafeFile.RefuseWritesUnder: the journal, the crash log and every save), and the title tells
-    /// the player and closes. Reads only.
+    /// Whether the saves folder of <paramref name="gameDir"/> is one this version must not write into
+    /// as it stands: 0.1's files with no Format 2 marker, a conversion cut short, or a newer game's
+    /// (docs/design/SAVES-0.2.md 7.1, Storage.Converter.Survey). Such a folder is marked so that every
+    /// write into it is refused from here on (SafeFile.RefuseWritesUnder: the journal, the crash log and
+    /// every save), and the title deals with it: offers the conversion, finishes one cut short, tidies
+    /// 0.1's settings away, or says why it stops (TitleWindow.Conversion) - and lets it be written
+    /// again (<see cref="SavesReady"/>) only once it is a 0.2 world. Reads only.
     /// </summary>
     public static bool RefusesSaves(string gameDir)
     {
         if (string.IsNullOrEmpty(gameDir)) return false;
         string saves = Mordor.Core.Saves.DirFor(gameDir);
-        var kind = new Mordor.Core.SaveFolder(saves).Detect();
-        if (kind is not (Mordor.Core.SaveFolder.Kind.V01 or Mordor.Core.SaveFolder.Kind.TooNew)) return false;
+        var state = Mordor.Core.Storage.Converter.Survey(saves);
+        if (state is Mordor.Core.Storage.SavesState.Fresh or Mordor.Core.Storage.SavesState.World) return false;
         Mordor.Core.SafeFile.RefuseWritesUnder(saves);
         return true;
+    }
+
+    /// <summary>
+    /// A saves folder <see cref="RefusesSaves"/> held back, now a 0.2 world (converted, its conversion
+    /// finished, or tidied): written into again, and given what the start gives a playable one - the
+    /// save journal and the mods.
+    /// </summary>
+    public static void SavesReady(string gameDir)
+    {
+        if (string.IsNullOrEmpty(gameDir)) return;
+        Mordor.Core.SafeFile.AllowWritesUnder(Mordor.Core.Saves.DirFor(gameDir));
+        OpenJournal(gameDir);
+        ModStartup.Start(gameDir);
     }
 
     /// <summary>

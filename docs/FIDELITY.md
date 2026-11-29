@@ -3934,6 +3934,18 @@ are unchanged, but for one: a remembered member whose character has been deleted
 this from step 6a of the 0.2 saves work (deleting a leader removes its party, `Party.Forget`);
 `selfcheck` (the world's files section).
 
+**0.1 saves converted at the first start of 0.2; characters held back for the Save Tool - port
+necessity (0.2, step 7 of the saves work).** The original has one save layout and nothing to convert.
+The port's 0.2 keeps saves in a new form (docs/GAME_FILES.md, "Saves"), so a 0.1 saves folder is
+offered the conversion at the title, before anything is read for play: one box, "Convert" or "Not
+now", and Not now closes the game (0.2 cannot play 0.1 files). The conversion keeps every 0.1 file,
+unchanged, in `0.1-files/`. A character whose name the rules of 0.2 refuse (above), two characters
+whose names differ only in case, and a character whose 0.1 file was also a world or mod file's are
+converted but held back - never loaded, never written, left out of the menus - until they are
+renamed or looked at in the Save Tool; one box at the main menu names them. None of it changes a
+rule of play. `selfcheck` (the converter section) and the window checks (the title on a 0.1
+folder).
+
 Left unsettled: what a dead character in town may do. The original city form has no dead check at
 all (its Dungeon button just sets level 1), and the rest lives in routines not yet traced, so the
 port's "You are dead. Visit the Morgue to be revived first." and "You are dead. The Morgue can

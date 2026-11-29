@@ -77,7 +77,14 @@ public static class SaveFormat
             if (format > Current || (format == Current && by == version)) return;
             if (!Directory.Exists(savesDir)) return;   // nothing saved yet: the first save makes the folder
             if (format < Current && new SaveFolder(savesDir).Detect() == SaveFolder.Kind.V01) return;
-            SafeFile.WriteAllText(PathFor(savesDir), JsonSerializer.Serialize(new Marker { Format = Current, WrittenBy = version }));
+            // what else the marker says - where a converted world came from (ConvertedFrom, 3.3) - is kept
+            System.Text.Json.Nodes.JsonObject? kept = null;
+            try { kept = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(PathFor(savesDir))) as System.Text.Json.Nodes.JsonObject; }
+            catch { }
+            if (format != Current || kept == null) kept = new System.Text.Json.Nodes.JsonObject();
+            kept["Format"] = Current;
+            kept["WrittenBy"] = version;
+            SafeFile.WriteAllText(PathFor(savesDir), kept.ToJsonString());
         }
         catch { }
     }

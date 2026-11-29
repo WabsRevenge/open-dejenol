@@ -287,6 +287,7 @@ S/logs/                      saves-journal.log, mods.log, crash.log
 S/recovery/damaged/          world files that would not read, and character logs' torn last lines
 S/backups/                   the import's copy of the world before it writes; Options' Backup starts here
 S/exports/GUILDLOG.TXT       the guild log clean's print
+S/0.1-files/                 after a conversion from 0.1: the files 0.1 wrote, unchanged (below)
 ```
 
 The world files are small binary files in one container format ([SAVE_FORMAT.md](SAVE_FORMAT.md)):
@@ -348,15 +349,113 @@ is stale, and taken over, when its process on this machine is gone (or the id is
 program's now), when another machine's lock has not been refreshed for five minutes, or when it
 will not read. (`WorldLock`; `selfcheck` and the window checks.)
 
-**A 0.1 saves folder** - any file 0.1 itself writes at the top (a character's `*.json`, `roster.json`,
-`automap.json`, `dungeon*.json`, `MDATA9.MDR`, `party-*.json`, `settings.ini`, the logs, `last-good/`,
-...) and no Format 2 marker - is never written by this version: the title says "Your saves are from
-OpenDejenol 0.1 ... the conversion that brings 0.1 saves into it is not ready yet. Nothing has been
-changed." and closes. Not a line of the journal, the crash log or a mod's log goes into it (every
-write under it is refused, `SafeFile.RefuseWritesUnder`). The conversion that offers to bring them in
-place comes in a later step (docs/design/SAVES-0.2.md 7). A folder whose marker says a Format above
-2 (a newer version's) is refused the same way, as before. (`SaveFolder.Detect`; the window checks
-open the title on the permanent 0.1.8 fixture and compare every file before and after.)
+**A 0.1 saves folder** is converted, when the player says so: below. A folder whose marker says a
+Format above 2 (a newer version's) is refused at the title, as before.
+
+### Converting 0.1 saves (`Storage.Converter`, from 0.2)
+
+A 0.1 saves folder - 0.1 progress at the top (a character's `*.json`, `roster.json`, `automap.json`,
+`dungeon*.json`, `MDATA9.MDR`, `party-*.json`, ...) and no Format 2 marker - is never played or
+written by 0.2 as it is. Until the player says otherwise not a line of the journal, the crash log or
+a mod's log goes into it (every write under it is refused, `SafeFile.RefuseWritesUnder`; the app
+opens no journal and no mods on it). At the title, before anything is read for play, in this order
+(docs/design/SAVES-0.2.md 7.1; `Converter.Survey`):
+
+1. **A conversion cut short after its plan** (`.converting/plan.json`): finished without asking, and
+   a box says so: "The conversion of your saves from OpenDejenol 0.1 was cut short last time. It has
+   been finished now."
+2. **A conversion cut short before it** (`.converting/` with the converter's `.staging` mark and no
+   plan): nothing at the top had moved; the staging folder is removed and the start goes on.
+3. **A 0.2 world** (Format 2): played. A newer game's (above 2) is refused.
+4. **0.1 progress: the conversion is offered**, one box: "Your saves are from OpenDejenol 0.1. 0.2
+   keeps them in a new form. Convert them now? A copy of your 0.1 files is kept in the saves
+   folder's 0.1-files folder." **Convert** or **Not now**; Not now closes the game with nothing
+   changed, and the box comes back at the next start.
+5. **Only 0.1's settings and logs** (and the mods' files): nothing to convert. `settings.ini` is
+   copied to `config/` and they move into `0.1-files/`; the start goes on with a fresh world.
+
+**The conversion in place** (`Converter.ConvertInPlace`), with the world locked:
+
+1. The top level is sorted into **0.1's own** - the world files' fixed names, `dungeon.json.old`,
+   `party-*.json`, any other `*.json` 0.1 takes for a character (one that reads with a name, or will
+   not read at all), `settings.ini`, `saves-journal.log`, `mods.log`, the bundled mods' files, the
+   leftovers of any of these (`.tmp`, `.bad-<stamp>`, `.good`), the 0.1 marker, `last-good/`,
+   `damaged/`, and `BACKUP/` (whole when it holds only the import's `before-import-<stamp>` folders,
+   else just those) - and **the player's**, everything else (a `BACKUP-OLD/`, notes, another mod's
+   file), which stays where it is. An entry of the player's with a name the 0.2 world needs
+   (`config`, `logs`, `characters`, `world`, `mods`, `0.1-files`) stops the conversion before
+   anything is done, naming it.
+2. 0.1's own entries are zipped into `backups/before-conversion-<stamp>.zip`: written as `.tmp`,
+   flushed, opened again and checked entry by entry (size and SHA-256), then renamed into place
+   (`EventBackup`, which the backups of step 8 take over).
+3. The folder is read by `V01Reader`, which changes nothing; every character gets an id, the roster,
+   parties, carried bodies and guildmasters are resolved to ids (`SaveWorld.AssignIds`), and every
+   name is held to the name rules (below).
+4. The 0.2 world is written into `.converting/` (its `.staging` mark first): each character a
+   one-line log `characters/<id>.jsonl`, cause `converted from 0.1`, detail its 0.1 file; the
+   world's binary files; an empty `mods/` (each bundled mod brings its own 0.1 file over from
+   `0.1-files/`); `config/settings.ini`, the 0.1 one byte for byte; `logs/conversion-<stamp>.txt`,
+   the report; and `saves-format.json`,
+   `{"Format":2,"WrittenBy":"<version>","ConvertedFrom":{"Kind":"0.1","WrittenBy":"0.1.8","At":"..."}}`
+   (a later version's stamp keeps `ConvertedFrom`).
+5. It is read back by `V02Reader` - every log replayed and its hashes checked, every character read
+   as the game reads one, every world file decoded - and compared with what was read, part by part
+   and field by field. A difference removes the staging folder and stops; nothing at the top has
+   moved.
+6. The plan, `.converting/plan.json` (through SafeFile): 0.1's own entries into `0.1-files/` with
+   their relative paths, then the staged entries to the top, `saves-format.json` last.
+7. The moves, one rename each. The 0.2 marker's arrival is the commit. Then the plan and the staging
+   folder are removed.
+
+A crash before the plan leaves the top level as it was, and the next start removes the staging
+folder and offers again; from the plan on, the next start makes each move whose source is still
+there and whose destination is not, so none is made twice and none is lost. Nothing is deleted but
+the converter's own staging folder and plan. After it a box says what was done: how many
+characters, where the 0.1 files and the backup are, the files that could not be read (kept in
+`0.1-files/`), and every entry of the player's left where it was. 0.2 never changes `0.1-files/`;
+the player may delete it once they no longer want it. The guild log's spare copy (`MDATA9B.MDR`),
+its print (`GUILDLOG.TXT`) and `dungeon.json.old` are kept there and not carried into the world.
+
+**Characters held back** (7.4). They are converted all the same, with an id, a slot and a log, so
+nothing is left in a form the game will not read again; but the game never loads or writes them,
+and the menus leave them out, until they are seen to in the OpenDejenol Save Tool:
+
+| Case | |
+|---|---|
+| a name the rules refuse: a `"` pasted in, a control, a zero-width or bidi character | needs a new name: "has a character names may not have" |
+| a name longer than 30 characters (or 120 bytes) | needs a new name: "is longer than 30 characters" |
+| two names the same ignoring case (`Bob` and `bob`, from a Linux folder) | both need a new name, named together |
+| a character in a world or bundled mod's file (`kaizen.json`) | marked for review (`Character.Review`): "this character's file was shared with the Kaizen mod's file; its progress may have been overwritten". If the mod's data won the file, the character comes from its `last-good/` copy, marked the same way |
+| a file that does not read as a character (cut short, a race or guild the game's tables lack) | not converted; kept in `0.1-files/` and listed |
+
+A name the rules keep is stored as they store it (NFC, trimmed). At every start the main menu shows
+one box while any character is held back - "3 characters need a new name before they can be
+played: Sa"ra, Ze<U+200B>ro, Abcdefghijklmnopqrstuvwxyzabcde. Open the OpenDejenol Save Tool to
+rename them.", and the like for the ones to be looked at ("1 character needs to be looked at before
+it can be played: kaizen. Open the OpenDejenol Save Tool to review it.") and for a log that does not
+replay. A character that does not show (a zero-width space) is written as its code.
+
+**Stray 0.1 files** (7.5). A 0.1 game from before 0.1.7, or files copied in by hand, can put 0.1
+progress files beside a 0.2 world. The menu says so once, and again only if the set of them changes
+(remembered in `config/settings.ini`, `[Saves] StrayV01Files`): "Files from OpenDejenol 0.1 are in
+your saves folder beside your 0.2 saves: ... They have been left as they are: this version does not
+read them, and nothing of yours has changed. The OpenDejenol Save Tool can convert them, and bring
+their characters into these saves." They are never read, moved or written. `mods.log` and
+`saves-journal.log`, which a refused 0.1 start may still write, are not counted.
+
+**Into an empty folder** (`Converter.Convert(source, destination, options, report)`, for the Save
+Tool and its CLI): a 0.1 folder or a zip of one - a zip from Linux may hold `Bob.json` beside
+`bob.json` - converted into a folder that is not there or is empty, never over anything: the same
+files as above, read back and compared, and removed again if they do not compare. The source is
+only read. The report (`ConversionReport`) has the counts, every character and what became of it,
+the renames and reviews needed with their reasons, what was not converted and why, and the read's
+notes.
+
+(`selfcheck`, the converter section: both fixtures converted from their zips and read back equal;
+the 0.1.8 fixture in place, every 0.1 file found byte for byte in `0.1-files/` and in the backup; a
+crash injected after every step and every move, each folder ending as an uninterrupted conversion
+leaves it. The window checks open the title on the 0.1.8 fixture: Not now changes nothing, Convert
+converts and the menu names the held-back characters.)
 
 ### Character names (`NameRules`, from 0.2)
 
