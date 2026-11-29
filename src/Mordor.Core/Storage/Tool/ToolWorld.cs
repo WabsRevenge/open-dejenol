@@ -101,6 +101,8 @@ public sealed class ToolWorld : IDisposable
     /// <summary>The world's theme (config/settings.ini [Appearance] Theme): Light, Dark or System.</summary>
     public string Theme => _snapshot.Theme();
     public WorldSnapshot Snapshot => _snapshot;
+    /// <summary>How the world was opened: the game folder the tool was given or finds (the Game data page makes copies from it), the backups.</summary>
+    public ToolOptions Options => _options;
     private SaveFolder Folder => new(Source);
 
     private ToolWorld(string source, ToolOptions options, WorldSnapshot snapshot)
