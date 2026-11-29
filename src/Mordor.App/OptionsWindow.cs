@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -272,6 +273,7 @@ public sealed class OptionsWindow : Window
                                         },
                                     }),
                                     Group("File Backups", Backups()),
+                                    Group("Game Data", GameDataChoice()),
                                 },
                             }, 2),
                         },
@@ -385,6 +387,40 @@ public sealed class OptionsWindow : Window
     }
 
     private string SavesDir => Saves.DirFor(_gameDir);
+
+    /// <summary>The first entry of the Game Data choice: no copy, the game folder's own files.</summary>
+    private const string OwnGameData = "The game's own files";
+    private ComboBox? _gameData;
+    private string _gameDataWas = "";
+
+    /// <summary>The game data chosen differs from what it was when the form opened (set by OK).</summary>
+    public bool GameDataChanged { get; private set; }
+
+    /// <summary>
+    /// The port's own: which game data the game plays on - the game folder's own files, or an editable
+    /// copy of them made in the Save Tool (GameDataCopy; docs/GAME_FILES.md, "Game data copies").
+    /// Taken by OK, from the main menu only, as Backup and Restore are: the tables are read again
+    /// there, and a game in play keeps the ones it was started on. Nothing warns about a copy.
+    /// </summary>
+    private Control GameDataChoice()
+    {
+        var copies = Mordor.Core.GameData.GameDataCopy.List(SavesDir).Select(c => c.Name).ToList();
+        _gameDataWas = Mordor.Core.GameData.GameDataCopy.Chosen(SavesDir);
+        int at = copies.FindIndex(n => string.Equals(n, _gameDataWas, StringComparison.OrdinalIgnoreCase));
+        _gameData = new ComboBox
+        {
+            ItemsSource = new[] { OwnGameData }.Concat(copies).ToList(),
+            SelectedIndex = at + 1,
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsEnabled = !_inGame && copies.Count > 0,
+        };
+        return _gameData;
+    }
+
+    /// <summary>The copy chosen on the form, "" for the game folder's own files.</summary>
+    private string GameDataPicked() =>
+        _gameData?.SelectedItem is string s && _gameData.SelectedIndex > 0 ? s : "";
 
     /// <summary>
     /// cmdCommand_Click's Backup and Restore case (FRMOPTIO.BAS:259-281).
@@ -549,6 +585,8 @@ public sealed class OptionsWindow : Window
         _o.NoBlinkCursor = Ticked(nameof(GameOptions.NoBlinkCursor));
         _o.MusicVolume = (int)_music.Value;
         _o.FXVolume = _fxRaw;
+        string picked = GameDataPicked();
+        GameDataChanged = !_inGame && !string.Equals(picked, _gameDataWas, StringComparison.OrdinalIgnoreCase);
         // written to the saves directory's settings.ini, never a MORDOR.INI. The smoke tests drive this
         // window, and none of them is going to rewrite the player's settings.
         if (Environment.GetEnvironmentVariable("MORDOR_TEST") == null)
@@ -558,6 +596,8 @@ public sealed class OptionsWindow : Window
             if (_boxes.ContainsKey(SoundfontKey))
                 PortSettings.Write(Saves.DirFor(_gameDir), MusicPlayers.SettingKey,
                     Ticked(SoundfontKey) ? MusicPlayers.SoundfontValue : "Windows");
+            // the game data the game plays on, into the same settings.ini ([Game data] Copy=)
+            if (GameDataChanged) Mordor.Core.GameData.GameDataCopy.Choose(SavesDir, picked);
         }
         Accepted = true;
     }

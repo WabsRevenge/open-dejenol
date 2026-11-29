@@ -5246,6 +5246,7 @@ public static partial class SelfCheckProbe
         Section(() => ConverterChecks(dir));
         Section(() => CharacterIdsChecks(dir));
         Section(() => FixtureChecks(dir));
+        Section(() => GameDataChecks(dir));
 
         Console.WriteLine(_failed == 0 ? "\nall checks passed" : $"\n{_failed} CHECK(S) FAILED");
         return _failed == 0 ? 0 : 1;

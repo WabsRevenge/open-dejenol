@@ -26,6 +26,7 @@ namespace Mordor.Core;
 /// S/backups/                   the import's copies, Options' Backup's starting place
 /// S/recovery/damaged/          world files that would not read, character logs' torn last lines
 /// S/exports/GUILDLOG.TXT       the guild log clean's print
+/// S/gamedata/&lt;name&gt;/          an editable copy of the game data and its set.json (GameDataCopy)
 /// S/world.lock                 present while a game has the world open (WorldLock)
 /// S/0.1-files/                 after a conversion, the files 0.1 wrote (mods' LegacyDataDirectory)
 /// </code>
@@ -76,8 +77,10 @@ public sealed class SaveFolder
     public const string RecoveryName = "recovery";
     public const string ExportsName = "exports";
     public const string LockName = "world.lock";
-    /// <summary>Editable copies of the game data (the standalone tool's, docs/design/SAVES-0.2.md 10.2): part of the world.</summary>
+    /// <summary>Editable copies of the game data (GameDataCopy; the standalone tool's, docs/design/SAVES-0.2.md 10.2), one folder each: part of the world.</summary>
     public const string GameDataName = "gamedata";
+    /// <summary>What a copy of the game data was made from: the source files' hashes (GameDataCopy).</summary>
+    public const string GameDataSetName = "set.json";
     /// <summary>The files 0.1 wrote, kept unchanged after a conversion (<see cref="LegacyFilesDir"/>).</summary>
     public const string LegacyFilesName = "0.1-files";
 
@@ -378,6 +381,15 @@ public sealed class SaveFolder
 
     /// <summary>The folder Options' Backup and Restore start in, and the import's copies go under.</summary>
     public string BackupDir => BackupsDir;
+
+    /// <summary>Where the copies of the game data are, <c>gamedata/</c> (GameDataCopy). Only named here.</summary>
+    public string GameDataDir => Path.Combine(Dir, GameDataName);
+
+    /// <summary>One copy of the game data, <c>gamedata/&lt;name&gt;/</c>; the name is GameDataCopy's to check.</summary>
+    public string GameDataCopyDir(string name) => Path.Combine(GameDataDir, name);
+
+    /// <summary>A copy's record of what it was made from, <c>gamedata/&lt;name&gt;/set.json</c>.</summary>
+    public string GameDataSetFile(string name) => Path.Combine(GameDataCopyDir(name), GameDataSetName);
 
     /// <summary>The import's copy of the world taken at <paramref name="now"/> (SaveImport.Backup), before any second one's "-2".</summary>
     public string BeforeImportDir(DateTime now) => Path.Combine(BackupsDir, BeforeImportPrefix + Stamp(now));

@@ -289,6 +289,7 @@ S/recovery/damaged/          world files that would not read, and character logs
 S/backups/                   the world's backups: daily-<stamp>.zip (20 kept), before-<what>-<stamp>.zip (below); Options' Backup starts here
 S/exports/GUILDLOG.TXT       the guild log clean's print
 S/0.1-files/                 after a conversion from 0.1: the files 0.1 wrote, unchanged (below; IModContext.LegacyDataDirectory)
+S/gamedata/<name>/           an editable copy of the game data, with set.json (below, "Game data copies")
 ```
 
 The world files are small binary files in one container format ([SAVE_FORMAT.md](SAVE_FORMAT.md)):
@@ -539,6 +540,69 @@ judged differently on two systems; the letters players type are not. The refusal
 `NameRules.Box`. Checked by `selfcheck` (the name rules section): a table of names, every refused
 kind with an example, the 30-character and 120-byte edges, the keys under two cultures, and the
 original's two boxes word for word against CHARCREA.BAS.
+
+### Game data copies (`GameDataCopy`, `GameDataTable`, from 0.2)
+
+The game's own data - the races and guilds (MDATA1), the spells (MDATA2), the items (MDATA3), the
+monsters (MDATA5) and the dungeon (MDATA11) - can be copied into the saves folder and edited there,
+and the game can be played on the edited copy (docs/design/SAVES-0.2.md 10.2). The editor screens
+come with the Save Tool; the game side is here.
+
+- **A copy** is `S/gamedata/<name>/`: those five files, read from the game folder (or its `DATA`
+  subfolder) and written whole, and `set.json`, which records each source file's SHA-256 and size and
+  when the copy was made. The game folder's files are only ever opened for reading; `selfcheck`
+  compares their hashes, sizes, and written and created times before and after a copy is made, edited
+  and deleted. A name is 1 to 40 letters, digits, spaces and `- _ . ( ) '`, not beginning or ending
+  with a space or a dot, and not a Windows device name; two copies cannot share a name in any case.
+  Deleting a copy takes its five files and `set.json` away and then the folder if nothing else is
+  in it; a file of the player's own put beside them is left, and nothing is deleted recursively.
+- **Playing on a copy** is a setting in `config/settings.ini`, `[Game data] Copy=<name>` (empty, or
+  absent, for the game folder's own files), chosen in Options under *Game Data* from the main menu
+  (greyed in a game, as Backup and Restore are). `GameFiles.DataFile`, the one place an MDATA path
+  is built for play, answers the chosen copy's file, so every loader - the tables at the title, the
+  town, the dungeon, the Hall, the import - reads the copy; a file the copy does not hold, or a
+  copy that is not there any more, reads the game folder's own, without a word. Changing the choice
+  at the title reads MDATA1's tables again at once. Nothing in play warns that a copy is in use: the
+  player chose it. A copy made from another game folder (its `set.json` hashes differ from this
+  folder's files, `GameDataCopy.FromThisGame`) is offered and used like any other. The tool reads the
+  same setting to know which copy a world is played on, so the format marker does not repeat it.
+- **The full or the shareware** is decided from the game folder alone: `GameFiles.Check` reads
+  `GameFiles.RealDataFile`, never a copy, so a copy cannot turn the shareware into the full game.
+  `selfcheck` dresses a copy as the full game (fifteen levels, a monster and an item on the fifteenth)
+  and finds the folder still the shareware.
+- **Editing** patches a field over its own bytes in the copy and changes nothing else, so every byte
+  the port does not read - the fields its loaders step over, each record's tail, the version and
+  count records - is kept. (`MdrWriter` cannot do this: it writes only what the port reads and zeroes
+  the rest.) `GameDataFields` lays each table out field by field in the loaders' own read order, with
+  the loaders' names for the values (after libDejenol and Wabbit's Editor), offsets counted from the
+  end of the record's name, the stored type (Integer, Long, Single) and its range:
+
+  | Table | File, record length | Editable | Read only |
+  |---|---|---|---|
+  | Items | MDATA3, 125 | name and 35 numbers | `Id` |
+  | Monsters | MDATA5, 160 | name and 60 numbers | `Id` |
+  | Spells | MDATA2, 75 | name and 18 numbers | `Id` |
+  | Races | MDATA1, 260 | 28 numbers | the name |
+  | Guilds | MDATA1, 260 | 64 numbers | the name |
+
+  A value outside its stored type's range, a fraction in a whole-number field, a Single that is not
+  a finite number, or a read-only field is refused with the reason, and nothing changes. The game
+  reads every one of these fields with a plain `Get` and bounds none of them, so there is no
+  narrower rule to hold an edit to. `Id` stays as it is because the saves and the other tables refer
+  to records by it; race and guild names because a character keeps its race and guilds by name.
+  Records are only edited, never added or removed: the saves refer to table rows too. A name moves
+  the rest of its record with it, as VB3's `Put` of a type with a variable-length String does; a
+  longer name must fit with every field after it and may only push unused (nought) bytes off the
+  record's end. Text is one byte a character: only the characters Windows-1252 (the original's) and
+  Latin-1 (the port's loaders') read alike are taken. The two tables of MDATA1 share one file's
+  bytes (`GameDataTable.Other`), and a save over a file changed since it was read is refused.
+
+Checked by `selfcheck` (the game data copies section), on the fixture with its unread bytes given
+values of their own: every editable field of every table patched alone, saved, read back through the
+game's own loader, with only that field's bytes and that value changed; names longer and shorter;
+the refusals; the game on a copy (the race, the guild and a character's worn attack as edited) and
+back; the full/shareware check; a copy from another folder; deleting. The window checks hold the
+Options choice: offered, taken by OK, left by Cancel, greyed in a game.
 
 ## Files the port writes (`PortFiles`)
 
