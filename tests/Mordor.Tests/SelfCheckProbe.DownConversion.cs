@@ -64,6 +64,16 @@ public static partial class SelfCheckProbe
               + " | Ghast\u0081: it has a character the original's code page, Windows-1252, has not: U+0081"
               + " | bob: it is the same name as \"Bob\" ignoring case: the original loads a character by its name ignoring case (fn04CD), so only one would load");
 
+        // the raiser's name after a raise offer is turned down is " " (MAINMOD2.BAS:3058-3066): in the
+        // original's space-padded String * 30 that is no name, so the read-back takes it as "" (found 2026-11-29)
+        var raised = w.Characters.First(c => c.Character != null).Character!;
+        string raisedWas = raised.RaisedBy;
+        raised.RaisedBy = " ";
+        string spaced = OriginalWriter.PortFields(raised, raised.Name, s => s);
+        raised.RaisedBy = "";
+        Check("OriginalWriter: a raiser's name of one space compares as no name, as the original holds it", spaced == OriginalWriter.PortFields(raised, raised.Name, s => s), true);
+        raised.RaisedBy = raisedWas;
+
         // ---- with the renames: written, read back, verified
         var opts = new ConversionOptions();
         Check("--rename id=name is taken; text without = is not", $"{opts.AddRename(id["bob"] + "=Robin")} {opts.AddRename("nonsense")}", "True False");

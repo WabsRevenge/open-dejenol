@@ -907,7 +907,9 @@ public static class OriginalWriter
                  })
             o.Remove(m);
         o["Name"] = name;
-        o["RaisedBy"] = history(c.RaisedBy);
+        // the raiser's name is a String * 30, padded with spaces: the game's " " after a raise offer is turned down
+        // (M58F9 = " ", MAINMOD2.BAS:3058-3066) is the same bytes as no name, and reads back as ""
+        o["RaisedBy"] = VbFile.RTrim(history(c.RaisedBy));
         // as the original holds them: a password of ten 1252 characters, no area as -1, the bank to
         // its last item, the guilds after the current one by guild index, the tallies and play time
         // to a Currency's ten-thousandth, the windows to the twip, an ailment as its level

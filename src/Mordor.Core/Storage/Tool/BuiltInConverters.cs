@@ -126,6 +126,7 @@ public static class BuiltInConverters
     private static ConvertOutcome V02ToV01(ConvertRequest r)
     {
         if (r.Destination == null) return Unreadable("a conversion out of 0.2 writes into a new folder");
+        if (NeedRaces(r.GameDir) is string noRaces) return Unreadable(noRaces);
         var w = V02Reader.Read(r.Source);
         w.RosterIds ??= new List<string?>();
         return FromResult(V01Writer.Write(w, r.Destination, WriterOptions(r, w)), w, null);
@@ -134,6 +135,7 @@ public static class BuiltInConverters
     private static ConvertOutcome V02ToOriginal(ConvertRequest r)
     {
         if (r.Destination == null) return Unreadable("a conversion out of 0.2 writes into a new folder");
+        if (NeedRaces(r.GameDir) is string noRaces) return Unreadable(noRaces);
         if (Tables(r, out var noTables) is not OriginalTables t) return Unreadable(noTables);
         var w = V02Reader.Read(r.Source);
         w.RosterIds ??= new List<string?>();

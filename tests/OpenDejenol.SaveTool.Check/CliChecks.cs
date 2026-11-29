@@ -25,6 +25,21 @@ internal static class CliChecks
         return (code, o.ToString().Replace("\r\n", "\n"), e.ToString().Replace("\r\n", "\n"));
     }
 
+    /// <summary>odj-save as its own process (the copy beside this program), with nothing of this process's tables read.</summary>
+    private static (int Code, string Out, string Err) OdjProcess(params string[] args)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "odj-save.exe" : "odj-save"))
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+        };
+        foreach (string a in args) psi.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var err = p.StandardError.ReadToEndAsync();
+        string output = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return (p.ExitCode, output.Replace("\r\n", "\n"), err.Result.Replace("\r\n", "\n"));
+    }
+
     public static void Run(string scratch)
     {
         Section("odj-save: check, inspect, history and convert, with their exit codes (OpenDejenol.SaveTool.Cli)");
@@ -178,6 +193,16 @@ internal static class CliChecks
         Check("...with it: exit 0", toOrig.Code, OdjSave.Done);
         True("...with the warning that the original game has not tried it yet", toOrig.Out.Contains("WARNING: " + BuiltInConverters.OriginalUnverified), toOrig.Out);
         True("...ten DATA files, MDATA4 among them", File.Exists(Path.Combine(orig, "MDATA4.MDR")) && Directory.GetFiles(orig).Length == 10, string.Join(" ", Directory.GetFiles(orig).Select(Path.GetFileName)));
+        // a fresh odj-save, as a player runs it, has not read MDATA1 yet: out of 0.2 it must read the races
+        // from --game, or every character fails to read and is left out with only a note (found 2026-11-29)
+        foreach (string to in new[] { "original", "0.1" })
+        {
+            string fresh = Path.Combine(scratch, "fresh-process-to-" + to);
+            var run = OdjProcess("convert", "--to", to, v17, fresh, "--game", game);
+            True($"a fresh odj-save process, 0.2 to {to}: exit 0, no character left out", run.Code == OdjSave.Done && !run.Out.Contains("is not written"), run.Out + run.Err);
+        }
+        int origChars = OriginalReader.Read(orig, OriginalTables.FromGameFolder(game)).Characters.Count(c => c.Character != null);
+        Check("...MDATA4 holds every character of the 0.2 world", origChars, V02Reader.Read(v17).Characters.Count(c => c.Character != null));
 
         // the original's DATA to 0.2 and to 0.1 (OriginalReader, then step 7's and step 11's writers)
         string data = Path.Combine(scratch, "original-data");
