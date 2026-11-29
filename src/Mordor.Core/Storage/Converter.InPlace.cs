@@ -13,9 +13,11 @@ public enum SavesState
     StagingCutShort,
     /// <summary>A 0.2 world: <c>saves-format.json</c> says Format 2 (case 3).</summary>
     World,
+    /// <summary>A 0.2 world with 0.1 progress files at its top as well (a game from before 0.1.7, or files copied in): the start refuses it until the player sorts it out (7.5).</summary>
+    Mixed,
     /// <summary>A newer game's: its marker's Format is above this game's.</summary>
     TooNew,
-    /// <summary>0.1 progress at the top - characters, the roster, the automap, ... (case 4): the conversion is offered.</summary>
+    /// <summary>0.1 progress at the top - characters, the roster, the automap, ... (case 4): converted at the start, without asking.</summary>
     V01,
     /// <summary>Only 0.1's settings and logs (and the mods' files): no progress to convert, the files tidied away (case 5).</summary>
     V01Leftovers,
@@ -66,7 +68,7 @@ public static partial class Converter
             if (File.Exists(StagingMark(dir))) return SavesState.StagingCutShort;
             var (format, _) = SaveFormat.Read(dir);
             if (format > SaveFormat.Current) return SavesState.TooNew;
-            if (format >= SaveFormat.Current) return SavesState.World;
+            if (format >= SaveFormat.Current) return ProgressFiles(dir).Count > 0 ? SavesState.Mixed : SavesState.World;
             if (ProgressFiles(dir).Count > 0) return SavesState.V01;
             return Sort(dir).Own.Count > 0 ? SavesState.V01Leftovers : SavesState.Fresh;
         }
@@ -245,7 +247,7 @@ public static partial class Converter
     /// commit; then the plan and the staging folder removed.</item>
     /// </list>
     /// A crash before the plan leaves the top level as it was, and the next start removes the staging
-    /// folder and offers the conversion again; from the plan on, the next start finishes it
+    /// folder and converts again; from the plan on, the next start finishes it
     /// (<see cref="Resume"/>). Nothing is deleted but the converter's own staging folder and plan. Fills
     /// <paramref name="report"/> and answers its outcome; an injected fault (<see cref="ConverterOptions.Fault"/>)
     /// is let through, as a crash.

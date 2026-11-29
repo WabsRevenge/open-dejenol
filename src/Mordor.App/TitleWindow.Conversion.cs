@@ -8,44 +8,36 @@ namespace Mordor.App;
 
 /// <summary>
 /// The title's part in bringing 0.1 saves into 0.2 (docs/design/SAVES-0.2.md 7): before anything is
-/// read for play, a conversion cut short is finished or its staging removed, a 0.1 folder is offered
-/// the conversion - "Convert" or "Not now", which closes the game, since 0.2 cannot play 0.1 files -
-/// and a folder with only 0.1's settings and logs has them tidied into <c>0.1-files/</c>. At the menu,
-/// the characters held back for the Save Tool and any stray 0.1 files are said with the save notices.
-/// The conversion itself is Mordor.Core's (<see cref="Converter"/>). All of it a port necessity.
+/// read for play, a conversion cut short is finished or its staging removed, a 0.1 folder is converted
+/// without asking - there is nothing for the player to decide, and 0.2 cannot play 0.1 files - and then
+/// told so in one box, and a folder with only 0.1's settings and logs has them tidied into
+/// <c>0.1-files/</c>. A 0.2 world with 0.1 progress files beside it is played by neither: the box says
+/// so and the game closes, nothing changed. At the menu, the characters held back for the Save Tool
+/// are said with the save notices. The conversion itself is Mordor.Core's (<see cref="Converter"/>).
+/// All of it a port necessity.
 /// </summary>
 public partial class TitleWindow
 {
-    /// <summary>The offer (7.2).</summary>
-    public const string ConvertOfferText =
-        "Your saves are from OpenDejenol 0.1. 0.2 keeps them in a new form. Convert them now?\n\n"
-        + "A copy of your 0.1 files is kept in the saves folder's 0.1-files folder.";
-
-    /// <summary>The offer's buttons: the first converts, the second closes the game.</summary>
-    public const string ConvertButton = "Convert", NotNowButton = "Not now";
-
-    /// <summary>The box after a conversion: where the 0.1 files and the backup are, and what of the player's was left alone.</summary>
+    /// <summary>The box after a conversion: the saves upgraded, where the 0.1 files are, and what of the player's was left alone.</summary>
     public static string ConvertedText(ConversionReport r)
     {
-        string text = $"Your saves have been converted: {r.Characters.Count} character{(r.Characters.Count == 1 ? "" : "s")}."
-                    + $"\n\nYour 0.1 files are kept, unchanged, in the saves folder's {Converter.LegacyFilesName} folder"
-                    + (r.Backup != null ? $", and a backup of them is in {r.Backup}." : ".");
+        string text = "Your save files have been upgraded from the OpenDejenol 0.1 format to the 0.2 format."
+                    + $"\n\nYour 0.1 files are kept, unchanged, in the saves folder's {Converter.LegacyFilesName} folder.";
         if (r.NotConverted.Count > 0)
-            text += $"\n\nNot converted, because they could not be read: {string.Join(", ", r.NotConverted.Select(n => n.File))}. They are kept in {Converter.LegacyFilesName}.";
+            text += $"\n\nNot upgraded, because they could not be read: {string.Join(", ", r.NotConverted.Select(n => n.File))}. They are kept in {Converter.LegacyFilesName}.";
         if (r.LeftInPlace.Count > 0)
             text += $"\n\nLeft where they were, as they are not files 0.1 wrote: {string.Join(", ", r.LeftInPlace)}.";
-        if (r.File != null) text += $"\n\nWhat was done is in {r.File}.";
         return text;
     }
 
     /// <summary>The box when a conversion stops: why, and that the 0.1 files have not moved.</summary>
     public static string NotConvertedText(ConversionReport r) =>
-        $"Your saves could not be converted: {r.Problem}.\n\nYour 0.1 files have not been moved or changed. "
-        + "OpenDejenol will close now; the conversion will be offered again at the next start.";
+        $"Your save files could not be upgraded from the OpenDejenol 0.1 format to the 0.2 format: {r.Problem}.\n\nYour 0.1 files have not been moved or changed. "
+        + "OpenDejenol will close now; the upgrade will be tried again at the next start.";
 
     /// <summary>The line when a conversion cut short is finished at the start (7.1 case 1).</summary>
     public const string ResumedText =
-        "The conversion of your saves from OpenDejenol 0.1 was cut short last time. It has been finished now.";
+        "The upgrade of your save files from the OpenDejenol 0.1 format to the 0.2 format was cut short last time. It has been finished now.";
 
     /// <summary>The report of the last conversion made here, for the checks.</summary>
     internal static ConversionReport? LastConversion { get; private set; }
@@ -74,7 +66,14 @@ public partial class TitleWindow
                 return await FinishConversion(dir);
             case SavesState.V01:
                 if (!tablesRead) return true;
-                return await OfferConversion(dir);
+                return await ConvertSaves(dir);
+            case SavesState.Mixed:
+                // 0.1 progress files beside a 0.2 world (7.5): neither is played; nothing is changed
+                var stray = Converter.ProgressFiles(dir);
+                CrashLog.Note($"the saves folder {dir} has 0.1 files beside its 0.2 saves ({string.Join(", ", stray)}): the game closes, nothing changed");
+                await OriginalBox.Tell(this, "Saves", Converter.MixedText(dir, stray));
+                Quit();
+                return false;
             case SavesState.V01Leftovers:
                 SafeFile.AllowWritesUnder(dir);
                 try
@@ -90,12 +89,9 @@ public partial class TitleWindow
         }
     }
 
-    /// <summary>The offer, and on "Convert" the conversion in place (7.2, 7.3).</summary>
-    private async Task<bool> OfferConversion(string dir)
+    /// <summary>The conversion in place, without asking, then the box saying the saves were upgraded (7.2, 7.3).</summary>
+    private async Task<bool> ConvertSaves(string dir)
     {
-        bool convert = await OriginalBox.Ask(this, "Saves", ConvertOfferText, ConvertButton, NotNowButton);
-        if (!convert || !OriginalBox.CanOwn(this)) { Quit(); return false; }
-
         SafeFile.AllowWritesUnder(dir);
         if (!WorldLock.TakeForGame(dir, out var holder, out string? lockError))
         {
@@ -160,7 +156,7 @@ public partial class TitleWindow
             WorldLock.ReleaseForGame();
             SafeFile.RefuseWritesUnder(dir);
             await OriginalBox.Tell(this, "Saves",
-                $"The conversion of your saves from OpenDejenol 0.1 was cut short last time, and could not be finished: {failed}.\n\n"
+                $"The upgrade of your save files from the OpenDejenol 0.1 format to the 0.2 format was cut short last time, and could not be finished: {failed}.\n\n"
                 + "Nothing more has been changed. Your 0.1 files are in the saves folder, some of them in its 0.1-files folder, "
                 + "and all of them in the backup in its backups folder.");
             Quit();
@@ -169,13 +165,5 @@ public partial class TitleWindow
         App.SavesReady(GameDir);
         await OriginalBox.Tell(this, "Saves", ResumedText);
         return OriginalBox.CanOwn(this);
-    }
-
-    /// <summary>The characters held back for the Save Tool (7.4) and stray 0.1 files (7.5), queued for the menu's save notices.</summary>
-    private void QueueConversionNotices()
-    {
-        if (Converter.Survey(SavesDir) != SavesState.World) return;
-        // the held-back characters are told by the scan of characters/ itself (Storage.CharacterFiles.Scan), once
-        Converter.TellStrayFiles(SavesDir);
     }
 }

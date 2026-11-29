@@ -3937,9 +3937,10 @@ this from step 6a of the 0.2 saves work (deleting a leader removes its party, `P
 **0.1 saves converted at the first start of 0.2; characters held back for the Save Tool - port
 necessity (0.2, step 7 of the saves work).** The original has one save layout and nothing to convert.
 The port's 0.2 keeps saves in a new form (docs/GAME_FILES.md, "Saves"), so a 0.1 saves folder is
-offered the conversion at the title, before anything is read for play: one box, "Convert" or "Not
-now", and Not now closes the game (0.2 cannot play 0.1 files). The conversion keeps every 0.1 file,
-unchanged, in `0.1-files/`. A character whose name the rules of 0.2 refuse (above), two characters
+converted at the title, without asking, before anything is read for play, and one box says the saves
+were upgraded (0.2 cannot play 0.1 files, so there is nothing to choose). The conversion keeps every
+0.1 file, unchanged, in `0.1-files/`. A 0.2 folder with 0.1 files beside it is played by neither:
+the title says so and closes, nothing changed. A character whose name the rules of 0.2 refuse (above), two characters
 whose names differ only in case, and a character whose 0.1 file was also a world or mod file's are
 converted but held back - never loaded, never written, left out of the menus - until they are
 renamed or looked at in the Save Tool; one box at the main menu names them. None of it changes a
@@ -6145,11 +6146,9 @@ rest still follows.
 - Port necessity: the frame's scroll range holds still while a window's resize grip is held, as it already did for a
   title-bar drag, so shrinking the window that sets the range cannot move the others under the pointer.
 
-**The port's own: a Save Tool button on the main menu - 2026-11-28.** The second control added to frmMenu, after
-Mods...: "Save Tool..." in the side column's 120 x 27 at 26,217, under Character List a row down at the menu's pitch.
-It asks, closes the game as Exit does (a character loaded at the menu left as last saved) and starts the Save Tool, a
-program of its own beside the game (docs/SAVE_TOOL.md) that renames, checks and converts the 0.2 saves. Nothing of
-play changes.
+**No Save Tool button on the main menu - 2026-11-29.** A "Save Tool..." button was added to frmMenu on 2026-11-28
+and taken out the next day (the owner: it does not look good there). The Save Tool is started on its own, beside the
+game (docs/SAVE_TOOL.md); frmMenu is as before.
 
 **The port's own: the menu waits for the mods - 2026-10-30.** With a mod hooking `MainMenuOpened` (API version 17;
 docs/MODDING.md), the main menu's buttons but Exit are off while its hook runs, and the status line under them

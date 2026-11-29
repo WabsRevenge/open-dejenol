@@ -56,7 +56,7 @@ internal static class PackagingChecks
         True("...and checks the app has it", macos.Contains("$APP/Contents/MacOS/OpenDejenol.SaveTool") && macos.Contains("$APP/Contents/MacOS/odj-save"));
         string title = File.ReadAllText(At("src", "Mordor.App", "TitleWindow.axaml"));
         string titleCode = File.ReadAllText(At("src", "Mordor.App", "TitleWindow.axaml.cs"));
-        True("the game's main menu has a Save Tool... button", title.Contains("x:Name=\"SaveToolBtn\"") && title.Contains("Save _Tool...") && titleCode.Contains("OnSaveTool"));
+        True("the game's main menu has no Save Tool button (the tool is a program of its own, beside the game)", !title.Contains("SaveTool") && !titleCode.Contains("OnSaveTool"));
         True("the game's entry point hands --save-tool and --odj-save over (the AppImage's one entry point)",
              File.ReadAllText(At("src", "Mordor.App", "Program.cs")).Contains("SaveToolLaunch.Dispatch(args"));
         string sln = File.ReadAllText(At("Mordor.sln"));

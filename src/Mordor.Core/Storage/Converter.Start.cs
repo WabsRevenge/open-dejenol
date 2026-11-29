@@ -93,40 +93,16 @@ public static partial class Converter
         return string.Join("\n\n", parts);
     }
 
-    // ------------------------------------------------------------------ stray 0.1 files (7.5)
-
-    /// <summary>Where the stray 0.1 files last told are remembered, in <c>config/settings.ini</c>.</summary>
-    public const string StraySection = "Saves", StrayKey = "StrayV01Files";
+    // ------------------------------------------------------------------ 0.1 and 0.2 saves together (7.5)
 
     /// <summary>
-    /// 0.1 progress files at the top of a 0.2 world (7.5: a game from before 0.1.7, or files copied in
-    /// by hand), told once - and again only when the set of them changes, remembered in
-    /// <c>config/settings.ini</c> - that they were left as they are. Answers the text told, or null.
-    /// They are never read, moved or written. Never throws.
+    /// The box when a 0.2 world also has 0.1 progress files at its top (<see cref="SavesState.Mixed"/>:
+    /// a game from before 0.1.7 played on it, or files copied in by hand). The game cannot tell which
+    /// is the player's, so it plays neither and closes; nothing is read, moved or written.
     /// </summary>
-    public static string? TellStrayFiles(string dir)
-    {
-        try
-        {
-            var stray = ProgressFiles(dir);
-            string settings = new SaveFolder(dir).SettingsFile;
-            var ini = Ini.Read(settings);
-            string now = string.Join("|", stray);
-            if (ini.Text(StraySection, StrayKey) == now) return null;
-            ini.Set(StraySection, StrayKey, now);
-            ini.Write(settings);
-            if (stray.Count == 0) return null;
-            string text = StrayText(stray);
-            SaveRecovery.Log?.Invoke($"0.1 files at the top of the saves folder, left as they are: {string.Join(", ", stray)}");
-            SaveRecovery.Tell(text);
-            return text;
-        }
-        catch { return null; }
-    }
-
-    /// <summary>The box about stray 0.1 files (7.5).</summary>
-    public static string StrayText(IReadOnlyList<string> stray) =>
-        $"Files from OpenDejenol 0.1 are in your saves folder beside your 0.2 saves: {string.Join(", ", stray)}."
-        + "\n\nThey have been left as they are: this version does not read them, and nothing of yours has changed. "
-        + "The OpenDejenol Save Tool can convert them, and bring their characters into these saves.";
+    public static string MixedText(string dir, IReadOnlyList<string> stray) =>
+        "Your saves folder has saves in both the 0.1 format and the 0.2 format, and OpenDejenol cannot tell which to play.\n\n"
+        + $"0.1 files: {string.Join(", ", stray)}\nSaves folder: {dir}\n\n"
+        + "Move the 0.1 files out of the saves folder (or delete them) to keep playing the 0.2 saves, then start OpenDejenol again. "
+        + "The Save Tool can bring their characters into your 0.2 saves.\n\nNothing has been changed. OpenDejenol will close now.";
 }

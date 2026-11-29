@@ -103,7 +103,7 @@ public partial class TitleWindow : Window
                 return;
             }
             // a folder of 0.1's files, or a conversion cut short (docs/design/SAVES-0.2.md 7.1): the
-            // conversion offered, finished or the start stopped (TitleWindow.Conversion). A port necessity.
+            // folder converted, a conversion finished, or - 0.1 files beside 0.2 saves - the start stopped (TitleWindow.Conversion). A port necessity.
             if (!await OpenSaves(loadFailed == null)) return;
             // the world is this game's while it runs: world.lock (WorldLock), refreshed every minute. A
             // second game on the same folder stops here, before it reads or writes anything else
@@ -155,8 +155,6 @@ public partial class TitleWindow : Window
             // said - the lists below leave them out (SaveRecovery, Storage.CharacterFiles)
             if (!OriginalBox.CanOwn(this)) return;
             var saved = SavedCharacters();
-            // characters held back for the Save Tool, stray 0.1 files: said with the notices (7.4, 7.5)
-            QueueConversionNotices();
             await ShowSaveNotices();
             if (!OriginalBox.CanOwn(this)) return;
             if (OfferLegacyImport)
@@ -609,42 +607,6 @@ public partial class TitleWindow : Window
         try { await new ModsWindow(atMainMenu: true).ShowDialog(this); }
         catch (Exception ex) { CrashLog.Write("the Mods page", ex); }
         ShowMenuState();
-    }
-
-    /// <summary>The box before the game closes for the Save Tool.</summary>
-    public const string SaveToolAskText =
-        "The Save Tool renames characters, checks the saves and converts them.\n\n"
-        + "OpenDejenol closes so the tool can change these saves. Start the game again when you are done.";
-
-    /// <summary>The box when the Save Tool is not beside the game (a build folder without it).</summary>
-    public const string SaveToolMissingText =
-        "The Save Tool is not beside the game here. It comes with every package of OpenDejenol; "
-        + "a build of the game alone does not have it.";
-
-    /// <summary>
-    /// Not the original's: the Save Tool (docs/SAVE_TOOL.md), a program of its own beside the game.
-    /// The game closes as Exit closes it - a character loaded at the menu is left as it was last
-    /// saved - so the tool finds the world free (world.lock): it is started first, told to wait for
-    /// this process to end, and then the game lets go of the world and ends. From a Linux AppImage
-    /// the tool is started through the AppImage, so it keeps a mount of its own.
-    /// </summary>
-    private async void OnSaveTool(object? s, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        var start = Mordor.Core.Storage.Tool.SaveToolLaunch.ToolStart(AppContext.BaseDirectory, SavesDir, Environment.ProcessId,
-                                                                      Environment.GetEnvironmentVariable("APPIMAGE"));
-        if (start == null) { await OriginalBox.Tell(this, "Save Tool", SaveToolMissingText); return; }
-        if (!await OriginalBox.YesNo(this, "Save Tool", SaveToolAskText)) return;
-        try { System.Diagnostics.Process.Start(start)?.Dispose(); }
-        catch (Exception ex)
-        {
-            CrashLog.Write("starting the Save Tool", ex);
-            await OriginalBox.Tell(this, "Save Tool", "The Save Tool could not be started: " + ex.Message);
-            return;
-        }
-        if (IsSaveLoaded) SaveJournal.Unloaded(_loaded!, "the Save Tool at the main menu, still loaded", saved: null);
-        SaveJournal.Closed("the Save Tool started from the main menu");
-        WorldLock.ReleaseForGame();
-        Quit();
     }
 
     /// <summary>

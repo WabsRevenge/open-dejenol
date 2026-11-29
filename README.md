@@ -70,8 +70,8 @@ For `M1FULL.zip`, select the original ZIP directly. There is no need to extract 
 
 ### The Save Tool
 
-From 0.2, every package also has the **OpenDejenol Save Tool**, beside the game (its main menu's
-**Save Tool...** button starts it): it lists your characters, renames one, shows a character's
+From 0.2, every package also has the **OpenDejenol Save Tool**, a program of its own beside the
+game: it lists your characters, renames one, shows a character's
 history save by save, checks your saves and converts them between versions. `odj-save` is the same
 from the command line. See [docs/SAVE_TOOL.md](docs/SAVE_TOOL.md).
 

@@ -477,25 +477,21 @@ public static partial class SelfCheckProbe
         Check("Converter: a folder called .converting without the converter's mark is the player's, and not removed",
               $"{Converter.Survey(staged)} {Converter.DiscardStaging(staged)} {Directory.Exists(Path.Combine(staged, Converter.StagingName))}", "V01 False True");
 
-        // stray 0.1 files beside a 0.2 world (7.5): told once, again only when they change, never touched
+        // 0.1 progress files beside a 0.2 world (7.5): the folder is Mixed, which the start refuses; mods.log is not progress
         string world = Path.Combine(scratch, "stray");
         Check("Converter: a world for the stray files", Converter.Convert(z18, world, ConvertOptions(), new ConversionReport()), ConversionOutcome.Converted);
         SaveRecovery.TakeNotices();
+        File.WriteAllText(Path.Combine(world, "mods.log"), "a refused 0.1 start");
+        Check("Converter: a world with only 0.1's mods.log beside it is still a world", Converter.Survey(world), SavesState.World);
         File.WriteAllBytes(Path.Combine(world, "roster.json"), ZipEntry(z18, "roster.json"));
         File.WriteAllBytes(Path.Combine(world, "Aldric.json"), ZipEntry(z18, "Aldric.json"));
-        File.WriteAllText(Path.Combine(world, "mods.log"), "a refused 0.1 start");
-        var strayBefore = FileHashes(world).Where(kv => !kv.Key.StartsWith("config/")).ToList();
-        string? told = Converter.TellStrayFiles(world);
-        Check("Converter: stray 0.1 progress files are told, by name; mods.log is not progress",
-              $"{told?.Contains("Aldric.json, roster.json")} {SaveRecovery.TakeNotices().Count}", "True 1");
-        Check("Converter: ...once: the next start says nothing", $"{Converter.TellStrayFiles(world) == null} {SaveRecovery.TakeNotices().Count}", "True 0");
-        File.WriteAllBytes(Path.Combine(world, "store.json"), ZipEntry(z18, "store.json"));
-        Check("Converter: ...again when the set changes", Converter.TellStrayFiles(world)?.Contains("Aldric.json, roster.json, store.json"), true);
-        File.Delete(Path.Combine(world, "store.json"));
-        Check("Converter: ...and left as they are", FileHashes(world).Where(kv => !kv.Key.StartsWith("config/")).SequenceEqual(strayBefore), true);
+        var strayBefore = FileHashes(world).ToList();
+        Check("Converter: 0.1 progress files beside a 0.2 world: Mixed, the files named in the box",
+              $"{Converter.Survey(world)} {Converter.MixedText(world, Converter.ProgressFiles(world)).Contains("0.1 files: Aldric.json, roster.json")}", "Mixed True");
+        Check("Converter: ...and the survey leaves them as they are", FileHashes(world).SequenceEqual(strayBefore), true);
         // the box is the game's scan's (CharacterFiles.Scan), one for every kind held back, once a run
         CharacterFiles.ForgetAll();
-        SaveRecovery.TakeNotices();   // the stray files' box told just above
+        SaveRecovery.TakeNotices();
         int HeldIn(string d) => CharacterFiles.Scan(d).Count(e => e.Status != CharacterFileStatus.Ok);
         Check("Converter: the held-back box queued for the menu once a run, one box",
               $"{HeldIn(world)} {SaveRecovery.TakeNotices().Count} {HeldIn(world)} {SaveRecovery.TakeNotices().Count}", "6 1 6 0");

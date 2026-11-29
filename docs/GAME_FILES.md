@@ -387,28 +387,32 @@ a copy of the world as a folder tree, wherever the player chooses):
 A daily backup that cannot be made is said in crash.log and the game goes on. Checked in `selfcheck`
 (the world's backups section, scratch folders only, with a crash injected after each step).
 
-**A 0.1 saves folder** is converted, when the player says so: below. A folder whose marker says a
+**A 0.1 saves folder** is converted at the start, without asking: below. A folder whose marker says a
 Format above 2 (a newer version's) is refused at the title, as before.
 
 ### Converting 0.1 saves (`Storage.Converter`, from 0.2)
 
 A 0.1 saves folder - 0.1 progress at the top (a character's `*.json`, `roster.json`, `automap.json`,
 `dungeon*.json`, `MDATA9.MDR`, `party-*.json`, ...) and no Format 2 marker - is never played or
-written by 0.2 as it is. Until the player says otherwise not a line of the journal, the crash log or
+written by 0.2 as it is. Until it is converted not a line of the journal, the crash log or
 a mod's log goes into it (every write under it is refused, `SafeFile.RefuseWritesUnder`; the app
 opens no journal and no mods on it). At the title, before anything is read for play, in this order
 (docs/design/SAVES-0.2.md 7.1; `Converter.Survey`):
 
 1. **A conversion cut short after its plan** (`.converting/plan.json`): finished without asking, and
-   a box says so: "The conversion of your saves from OpenDejenol 0.1 was cut short last time. It has
-   been finished now."
+   a box says so: "The upgrade of your save files from the OpenDejenol 0.1 format to the 0.2 format
+   was cut short last time. It has been finished now."
 2. **A conversion cut short before it** (`.converting/` with the converter's `.staging` mark and no
    plan): nothing at the top had moved; the staging folder is removed and the start goes on.
-3. **A 0.2 world** (Format 2): played. A newer game's (above 2) is refused.
-4. **0.1 progress: the conversion is offered**, one box: "Your saves are from OpenDejenol 0.1. 0.2
-   keeps them in a new form. Convert them now? A copy of your 0.1 files is kept in the saves
-   folder's 0.1-files folder." **Convert** or **Not now**; Not now closes the game with nothing
-   changed, and the box comes back at the next start.
+3. **A 0.2 world** (Format 2): played. A newer game's (above 2) is refused. **A 0.2 world with 0.1
+   progress files at its top as well** (`SavesState.Mixed`, 7.5): refused - see "0.1 and 0.2 saves
+   together" below.
+4. **0.1 progress: converted without asking** (the owner's call, 2026-11-29: there is nothing for
+   the player to decide, and 0.2 cannot play 0.1 files), then one box: "Your save files have been
+   upgraded from the OpenDejenol 0.1 format to the 0.2 format. Your 0.1 files are kept, unchanged,
+   in the saves folder's 0.1-files folder." - with what could not be read and what of the player's
+   was left in place, when there is any. A conversion that stops says why and closes the game,
+   nothing moved; it is tried again at the next start.
 5. **Only 0.1's settings and logs** (and the mods' files): nothing to convert. `settings.ini` is
    copied to `config/` and they move into `0.1-files/`; the start goes on with a fresh world.
 
@@ -473,13 +477,15 @@ rename them.", and the like for the ones to be looked at ("1 character needs to 
 it can be played: kaizen. Open the OpenDejenol Save Tool to review it.") and for a log that does not
 replay. A character that does not show (a zero-width space) is written as its code.
 
-**Stray 0.1 files** (7.5). A 0.1 game from before 0.1.7, or files copied in by hand, can put 0.1
-progress files beside a 0.2 world. The menu says so once, and again only if the set of them changes
-(remembered in `config/settings.ini`, `[Saves] StrayV01Files`): "Files from OpenDejenol 0.1 are in
-your saves folder beside your 0.2 saves: ... They have been left as they are: this version does not
-read them, and nothing of yours has changed. The OpenDejenol Save Tool can convert them, and bring
-their characters into these saves." They are never read, moved or written. `mods.log` and
-`saves-journal.log`, which a refused 0.1 start may still write, are not counted.
+**0.1 and 0.2 saves together** (7.5). A 0.1 game from before 0.1.7, or files copied in by hand, can
+put 0.1 progress files beside a 0.2 world. The game cannot tell which the player means to play, so it
+plays neither: like a 0.1 folder it is refused at the start (no journal, no mods, no write), and the
+title says so and closes (owner's call, 2026-11-29): "Your saves folder has saves in both the 0.1
+format and the 0.2 format, and OpenDejenol cannot tell which to play. 0.1 files: ... Saves folder:
+... Move the 0.1 files out of the saves folder (or delete them) to keep playing the 0.2 saves, then
+start OpenDejenol again. The Save Tool can bring their characters into your 0.2 saves. Nothing has
+been changed. OpenDejenol will close now." The files are never read, moved or written. `mods.log`
+and `saves-journal.log`, which a refused 0.1 start may still write, are not counted.
 
 **Into an empty folder** (`Converter.Convert(source, destination, options, report)`, for the Save
 Tool and its CLI): a 0.1 folder or a zip of one - a zip from Linux may hold `Bob.json` beside
@@ -492,8 +498,9 @@ notes.
 (`selfcheck`, the converter section: both fixtures converted from their zips and read back equal;
 the 0.1.8 fixture in place, every 0.1 file found byte for byte in `0.1-files/` and in the backup; a
 crash injected after every step and every move, each folder ending as an uninterrupted conversion
-leaves it. The window checks open the title on the 0.1.8 fixture: Not now changes nothing, Convert
-converts and the menu names the held-back characters.)
+leaves it. The window checks open the title on the 0.1.8 fixture: it is converted without asking,
+the one box says so, and the menu names the held-back characters; and on a 0.2 folder with a 0.1
+file beside it: the box, the game closing, nothing changed.)
 
 ### Character names (`NameRules`, from 0.2)
 

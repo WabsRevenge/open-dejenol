@@ -14,11 +14,12 @@ using Mordor.Core.Storage;
 /// the real TitleWindow and the app's own start-up gate (App.RefusesSaves):
 /// <list type="bullet">
 /// <item>a 0.1 folder - the permanent 0.1.8 fixture, unpacked, on the invented FixtureGame whose
-/// tables its characters are of - is offered the conversion (Convert / Not now); Not now leaves it
-/// exactly as it was: every file's bytes, size and time, and no file or folder added (no journal, no
-/// logs/, no lock, no marker);</item>
-/// <item>Convert converts it in place, says so with what was left where it was, and the menu then
-/// shows the one box naming the characters held back for the Save Tool;</item>
+/// tables its characters are of - is refused by the app's start (no journal, no mods);</item>
+/// <item>a 0.2 folder with a 0.1 file beside it is refused too, and the title says so and closes,
+/// the folder exactly as it was: every file's bytes, size and time, and no file or folder added;</item>
+/// <item>the 0.1 folder at the title is converted in place without asking, one box says the saves were
+/// upgraded and what was left where it was, and the menu then shows the one box naming the characters
+/// held back for the Save Tool;</item>
 /// <item>a 0.2 world another game has open (its world.lock, a live process on this machine) is
 /// refused with the box naming that game, and left as it was too.</item>
 /// </list>
@@ -30,7 +31,7 @@ static class SavesTitleCheck
 
     public static int Run(string game)
     {
-        Console.WriteLine("\nthe title on saves it cannot play as they are: a 0.1 folder (the conversion offered), a world open in another game:");
+        Console.WriteLine("\nthe title on saves it cannot play as they are: a 0.1 folder (converted without asking), 0.1 files beside 0.2 saves, a world open in another game:");
         _failed = 0;
         string root = Path.Combine(Path.GetTempPath(), "mordor-uicheck-savestitle-" + Guid.NewGuid().ToString("N"));
         string? savesWas = Environment.GetEnvironmentVariable(Saves.EnvDir);
@@ -57,25 +58,31 @@ static class SavesTitleCheck
             string? zip = Fixture("saves-0.1.8.zip");
             if (zip == null) return Fail("the 0.1.8 fixture (tests/fixtures/saves-0.1.8.zip) is not to be found");
             Unpack(zip, v01);
-            string before = TreeState(v01);
             Environment.SetEnvironmentVariable(Saves.EnvDir, v01);
             Check("the folder is told as 0.1's", new SaveFolder(v01).Detect(), SaveFolder.Kind.V01);
             Check("the app's start refuses it: no journal, no mods (App.RefusesSaves)", App.RefusesSaves(fixtureGame), true);
-            var (said, buttons) = TitleAsk(opened, "Saves", TitleWindow.NotNowButton);
-            Check("the title offers the conversion (7.2): the saves are from 0.1, a copy kept in 0.1-files",
-                  said.Contains("Your saves are from OpenDejenol 0.1. 0.2 keeps them in a new form. Convert them now?") && said.Contains("0.1-files folder"), true);
-            Check("... with two buttons, Convert and Not now", buttons, "Convert,Not now");
-            Check("Not now: the folder exactly as it was, every file's bytes, size and time, nothing added", TreeState(v01) == before, true);
-            Check("... no world.lock, no logs/, no config/, no marker of 0.2, and this game holds no lock",
-                  $"{File.Exists(new SaveFolder(v01).LockFile)} {Directory.Exists(new SaveFolder(v01).LogsDir)} {Directory.Exists(new SaveFolder(v01).ConfigDir)} {SaveFormat.Read(v01).Format} {WorldLock.Held == null}",
-                  "False False False 1 True");
             SafeFile.ClearRefused();
 
-            // ---- the same offer, Convert: the conversion in place, then the menu's box about the held-back characters
+            // ---- 0.1 progress files beside a 0.2 world (7.5): the start refuses it, the title says so and closes, nothing changed
+            string mixed = Directory.CreateDirectory(Path.Combine(root, "mixed")).FullName;
+            File.WriteAllText(new SaveFolder(mixed).FormatFile, "{\"Format\":2,\"WrittenBy\":\"other\"}");
+            File.Copy(Path.Combine(v01, "roster.json"), Path.Combine(mixed, "roster.json"));
+            string mixedBefore = TreeState(mixed);
+            Environment.SetEnvironmentVariable(Saves.EnvDir, mixed);
+            Check("0.1 files beside 0.2 saves: Mixed, refused at the start (no journal, no mods)",
+                  $"{Converter.Survey(mixed)} {App.RefusesSaves(fixtureGame)}", "Mixed True");
+            var (said, buttons) = TitleAsk(opened, "Saves", "OK");
+            Check("the title says the folder has saves in both formats, names the 0.1 files, and closes",
+                  said.Contains("saves in both the 0.1 format and the 0.2 format") && said.Contains("0.1 files: roster.json") && said.Contains("OpenDejenol will close now"), true);
+            Check("... one button, OK", buttons, "OK");
+            Check("... the folder exactly as it was, no lock taken", $"{TreeState(mixed) == mixedBefore} {WorldLock.Held == null}", "True True");
+            SafeFile.ClearRefused();
+
+            // ---- the 0.1 folder at the start: converted without asking, then the menu's box about the held-back characters
             string conv = Directory.CreateDirectory(Path.Combine(root, "convert")).FullName;
             Unpack(zip, conv);
             Environment.SetEnvironmentVariable(Saves.EnvDir, conv);
-            Check("a second 0.1 folder refused at the start, for the title to offer", App.RefusesSaves(fixtureGame), true);
+            Check("a second 0.1 folder refused at the start, for the title to convert", App.RefusesSaves(fixtureGame), true);
             ConvertThroughTitle(opened, conv);
             SaveJournal.Detach();
             WorldLock.ReleaseForGame();
@@ -129,7 +136,7 @@ static class SavesTitleCheck
             if (Path.GetFileName(root).StartsWith("mordor-uicheck-savestitle-", StringComparison.Ordinal))
                 try { Directory.Delete(root, true); } catch { }
         }
-        Console.WriteLine(_failed == 0 ? "  the title offered the conversion and made it, and refused a world open elsewhere, changing nothing it should not" : $"  {_failed} title check(s) FAILED");
+        Console.WriteLine(_failed == 0 ? "  the title converted a 0.1 folder without asking, refused 0.1 files beside 0.2 saves and a world open elsewhere, changing nothing it should not" : $"  {_failed} title check(s) FAILED");
         return _failed;
     }
 
@@ -242,32 +249,29 @@ static class SavesTitleCheck
     }
 
     /// <summary>
-    /// The offer answered Convert on the unpacked 0.1.8 fixture: the conversion in place, the box after it
-    /// naming 0.1-files, the backup and the player's entries left where they were, and then at the menu
+    /// The unpacked 0.1.8 fixture at the start: converted in place without asking, the one box after it
+    /// naming 0.1-files and the player's entries left where they were, and then at the menu
     /// the one box about the characters held back for the Save Tool.
     /// </summary>
     static void ConvertThroughTitle(List<Window> opened, string dir)
     {
         var title = new TitleWindow();
         title.Show();
-        Window? offer = null;
-        WaitFor(() => (offer = opened.LastOrDefault(w => w.IsVisible && w.Title == "Saves")) != null, 15);
-        if (offer == null) { Fail("no offer came up"); CloseAll(opened); return; }
-        Press(offer, TitleWindow.ConvertButton);
         Window? done = null;
-        WaitFor(() => (done = opened.LastOrDefault(w => w.IsVisible && w.Title == "Saves" && w != offer)) != null, 90);
-        if (done == null) { Fail("no box came up after Convert"); CloseAll(opened); return; }
-        string said = Read(done).Text;
-        Check("Convert: the box says the saves are converted, the 0.1 files kept in 0.1-files, the backup, and what was left where it was",
-              said.Contains("Your saves have been converted: 13 characters.") && said.Contains("0.1-files folder")
-              && said.Contains("backups/before-conversion-") && said.Contains("Left where they were, as they are not files 0.1 wrote: BACKUP-OLD, notes.txt, thirdparty.json."), true);
+        WaitFor(() => (done = opened.LastOrDefault(w => w.IsVisible && w.Title == "Saves")) != null, 90);
+        if (done == null) { Fail("no box came up after the conversion"); CloseAll(opened); return; }
+        var (said, doneButtons) = Read(done);
+        Check("converted without asking: the one box says the saves were upgraded, the 0.1 files kept in 0.1-files, and what was left where it was",
+              said.Contains("Your save files have been upgraded from the OpenDejenol 0.1 format to the 0.2 format.") && said.Contains("0.1-files folder")
+              && said.Contains("Left where they were, as they are not files 0.1 wrote: BACKUP-OLD, notes.txt, thirdparty.json."), true);
+        Check("... one button, OK", doneButtons, "OK");
         Check("... and the folder is a 0.2 world, the 0.1 files in 0.1-files, the game holding its lock",
               $"{Converter.Survey(dir)} {Directory.Exists(Path.Combine(dir, Converter.LegacyFilesName))} {File.Exists(Path.Combine(dir, Converter.LegacyFilesName, "roster.json"))} {WorldLock.Read(dir)?.Pid == Environment.ProcessId}",
               "World True True True");
         Press(done, "OK");
         // on to the menu: its boxes answered until the save notices say who is held back
         var notices = new List<string>();
-        var answered = new HashSet<Window> { offer, done };
+        var answered = new HashSet<Window> { done };
         WaitFor(() =>
         {
             var box = opened.LastOrDefault(w => w.IsVisible && w is not TitleWindow && !answered.Contains(w));

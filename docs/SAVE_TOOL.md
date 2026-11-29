@@ -20,11 +20,8 @@ the last said plainly, each time, to be not yet tried in the original game itsel
 
 ## Starting it
 
-- **From the game**: the main menu's **Save Tool...** button. The game asks, then closes, and the
-  tool opens on the game's saves folder. It closes because the game holds the world while it runs
-  (`world.lock`); the tool waits for the game to end before it reads the lock. A character loaded at
-  the menu is left as it was last saved, as with Exit.
-- **On its own**: `OpenDejenol.SaveTool` beside `OpenDejenol` (Windows `OpenDejenol.SaveTool.exe`;
+- **On its own**, the only way: the game's main menu has no button for it (the owner's call: it
+  does not belong on the original's menu). `OpenDejenol.SaveTool` beside `OpenDejenol` (Windows `OpenDejenol.SaveTool.exe`;
   macOS inside the app, `OpenDejenol.app/Contents/MacOS/OpenDejenol.SaveTool`). With no world named it
   opens the saves folder the game uses, when there is one.
 
@@ -35,9 +32,7 @@ the last said plainly, each time, to be not yet tried in the original game itsel
       ./OpenDejenol.Game.AppImage --save-tool [--world <saves folder>]
       ./OpenDejenol.Game.AppImage --odj-save check ~/saves
 
-  The game's own Save Tool button starts the tool through the AppImage this way, so the tool keeps a
-  mount of its own after the game has closed (`SaveToolLaunch` in Mordor.Core). Not yet tried on a
-  Linux machine.
+  (`SaveToolLaunch.Dispatch` in Mordor.Core). Not yet tried on a Linux machine.
 
 ## The window
 

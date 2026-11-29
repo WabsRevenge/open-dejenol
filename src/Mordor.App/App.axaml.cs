@@ -430,11 +430,11 @@ public partial class App : Application
 
     /// <summary>
     /// Whether the saves folder of <paramref name="gameDir"/> is one this version must not write into
-    /// as it stands: 0.1's files with no Format 2 marker, a conversion cut short, or a newer game's
+    /// as it stands: 0.1's files with no Format 2 marker, 0.1 files beside 0.2 saves, a conversion cut short, or a newer game's
     /// (docs/design/SAVES-0.2.md 7.1, Storage.Converter.Survey). Such a folder is marked so that every
     /// write into it is refused from here on (SafeFile.RefuseWritesUnder: the journal, the crash log and
-    /// every save), and the title deals with it: offers the conversion, finishes one cut short, tidies
-    /// 0.1's settings away, or says why it stops (TitleWindow.Conversion) - and lets it be written
+    /// every save), and the title deals with it: converts it, finishes one cut short, tidies 0.1's
+    /// settings away, or says why it stops (0.1 files beside 0.2 saves among them) (TitleWindow.Conversion) - and lets it be written
     /// again (<see cref="SavesReady"/>) only once it is a 0.2 world. Reads only.
     /// </summary>
     public static bool RefusesSaves(string gameDir)
