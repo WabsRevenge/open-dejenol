@@ -167,8 +167,12 @@ a character carrying a body is refused (the body stays in its own world). It is 
   - *Guild log*: its lines. **Remove line** removes one.
 - **Mods**: each `mods/<id>/` folder's files and the chosen one's text. Read only.
 - **Backups**: the zips in `backups/`, newest first, and what the chosen one holds (its files, and its
-  characters with each log replayed from the zip). Read only: restoring comes with step 8's backups
-  (`TODO(integrator)` in `BackupsPage`); until then a backup opens read-only with **Open zip...**.
+  characters with each log replayed from the zip). **Restore...** (pressed twice) puts the world back
+  as the chosen backup holds it, through step 8's `WorldBackups.Restore`: the zip checked whole, a
+  `before-restore` backup of the world as it is, its files written and the world files it lacks
+  removed; refused on a world open read-only, and for the conversion's backup of 0.1's files (not a
+  world). A backup also opens read-only with **Open zip...**. A character's **History** reads the
+  records before a compaction from the daily backup its compacted line names.
 
 ## Game data
 

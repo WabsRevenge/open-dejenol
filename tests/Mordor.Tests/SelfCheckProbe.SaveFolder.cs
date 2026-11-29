@@ -48,7 +48,6 @@ public static partial class SelfCheckProbe
         Check("SaveFolder: a world file set aside in recovery/damaged, stamped",
               $"{Rel(f.DamagedWorldCopyOf(f.LibraryFile, new DateTime(2026, 11, 28, 12, 3, 55)))} {Rel(f.DamagedWorldCopyOf(f.AutomapLevelFile(3), new DateTime(2026, 11, 28, 12, 3, 55)))}",
               "recovery/damaged/world-library-20261128-120355.bin recovery/damaged/world-automap-03-20261128-120355.bin");
-        Check("SaveFolder: the import's backup", Rel(f.BeforeImportDir(new DateTime(2026, 11, 28, 12, 3, 55))), "backups/before-import-20261128-120355");
         Check("SaveFolder: a mod's DataDirectory is mods/<id>, the folder above config/settings.ini",
               $"{Rel(f.ModDataDirectory("Kaizen"))} {SaveFolder.OfSettingsFile(f.SettingsFile).ModDataDirectory("Kaizen") == Path.Combine(Path.GetFullPath(s), "mods", "Kaizen")}",
               "mods/Kaizen True");

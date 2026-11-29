@@ -23,7 +23,7 @@ namespace Mordor.Core;
 /// S/config/settings.ini        this machine's settings
 /// S/config/mods/&lt;mod id&gt;/     each mod's LocalDirectory, this machine's
 /// S/logs/                      saves-journal.log, mods.log, crash.log
-/// S/backups/                   the import's copies, Options' Backup's starting place
+/// S/backups/                   the world's backups (Storage.WorldBackups: daily and event zips); Options' Backup starts here
 /// S/recovery/damaged/          world files that would not read, character logs' torn last lines
 /// S/exports/GUILDLOG.TXT       the guild log clean's print
 /// S/gamedata/&lt;name&gt;/          an editable copy of the game data and its set.json (GameDataCopy)
@@ -119,7 +119,7 @@ public sealed class SaveFolder
     public const string JournalName = "saves-journal.log";
     public const string ModsLogName = "mods.log";
     public const string DamagedName = "damaged";
-    /// <summary>The import's copies of the world before it writes (SaveImport.Backup), in <c>backups/</c>.</summary>
+    /// <summary>0.1's import copies (<c>BACKUP/before-import-&lt;stamp&gt;/</c>), which the conversion moves into <c>0.1-files/</c>; the 0.2 import's backup is an event zip, <c>backups/before-import-&lt;stamp&gt;.zip</c>.</summary>
     public const string BeforeImportPrefix = "before-import-";
     /// <summary>In <c>logs/</c> once the folder is a 0.2 world; before that, the per-user folder (<see cref="PortFiles"/>).</summary>
     public const string CrashLogName = "crash.log";
@@ -390,9 +390,6 @@ public sealed class SaveFolder
 
     /// <summary>A copy's record of what it was made from, <c>gamedata/&lt;name&gt;/set.json</c>.</summary>
     public string GameDataSetFile(string name) => Path.Combine(GameDataCopyDir(name), GameDataSetName);
-
-    /// <summary>The import's copy of the world taken at <paramref name="now"/> (SaveImport.Backup), before any second one's "-2".</summary>
-    public string BeforeImportDir(DateTime now) => Path.Combine(BackupsDir, BeforeImportPrefix + Stamp(now));
 
     /// <summary>Present while a game has the world open (<see cref="WorldLock"/>).</summary>
     public string LockFile => Path.Combine(Dir, LockName);

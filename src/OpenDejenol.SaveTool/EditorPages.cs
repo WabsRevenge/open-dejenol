@@ -150,9 +150,9 @@ public sealed class ModsPage : DockPanel
 
 /// <summary>
 /// Backups (10.2): the zips in <c>backups/</c>, newest first, and what the chosen one holds (its
-/// characters, each log replayed from the zip). Restore is not offered here yet: it waits for the
-/// world's backups (step 8), whose restore takes its own backup first and removes the files the
-/// backup lacks (TODO(integrator): wire step 8's WorldBackups.Restore to a Restore button here).
+/// characters, each log replayed from the zip), and Restore: step 8's WorldBackups.Restore through
+/// ToolWorld.RestoreBackup, which takes a before-restore backup first and removes the files the
+/// backup lacks; asked twice.
 /// </summary>
 public sealed class BackupsPage : DockPanel
 {
