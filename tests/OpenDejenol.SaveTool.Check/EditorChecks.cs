@@ -1,0 +1,500 @@
+using System.IO.Compression;
+using System.Text.Json;
+using Mordor.Core;
+using Mordor.Core.Storage;
+using Mordor.Core.Storage.Binary;
+using Mordor.Core.Storage.Log;
+using Mordor.Core.Storage.Tool;
+using static SaveToolCheck.Checks;
+
+namespace SaveToolCheck;
+
+/// <summary>
+/// The editor's library (docs/SAVE_TOOL.md, "The editor") on a 0.2 world made by the game's writers
+/// (<see cref="EditorWorld"/>), with the FixtureGame's tables: each edit saved, then read back through
+/// the game's own loaders (the character by <see cref="Character.FromSaveText"/> on its replayed log,
+/// the world's files by SharedMap, DungeonState, StoreStock, Confinement, Librarian, HallRecords,
+/// Guildmasters and GuildLog's loads): the value changed and nothing else, one record with cause
+/// "edited in Save Tool" and the parts edited as its detail, the event backup taken first and holding the
+/// world as it was; the game's rules refusing what it would not have, with nothing written; held-back
+/// characters, a read-only world and a lock honoured; delete, bring in, mods and backups.
+/// </summary>
+internal static class EditorChecks
+{
+    private static readonly DateTime Now = new(2026, 11, 28, 13, 0, 0, DateTimeKind.Utc);
+    private static int _clock;
+
+    /// <summary>The options, each world's backups a second apart so their names never meet.</summary>
+    public static ToolOptions Options(bool readOnly = false) => new()
+    {
+        By = "Save Tool test",
+        Clock = () => Now,
+        ReadOnly = readOnly,
+        Backups = new InterimEventBackups { Clock = () => Now.ToLocalTime().AddSeconds(Interlocked.Increment(ref _clock)) },
+    };
+
+    private static ToolWorld Open(EditorWorld ew, ToolGameData data, bool readOnly = false)
+    {
+        var w = ToolWorld.Open(ew.Dir, Options(readOnly));
+        w.GameData = data;
+        return w;
+    }
+
+    private static int Backups(string dir) => Directory.Exists(new SaveFolder(dir).BackupsDir) ? Directory.GetFiles(new SaveFolder(dir).BackupsDir, "*.zip").Length : 0;
+
+    /// <summary>The character as the game loads it from its log now: the replayed state, through the game's loader.</summary>
+    private static (Character Ch, JObject State, LogReadResult Log) Reread(EditorWorld ew, string name)
+    {
+        var read = LogReader.Read(File.ReadAllBytes(ew.LogPath(name)), ew.Id(name));
+        return (Character.FromSaveText(read.State!.ToText(false), ew.LogPath(name)), read.State!, read);
+    }
+
+    /// <summary>The stored members that differ between two states.</summary>
+    private static string Diff(JObject a, JObject b) =>
+        string.Join(" ", a.Members.Keys.Concat(b.Members.Keys).Distinct().Where(k => a[k] is JNode x ? b[k] is not JNode y || !x.DeepEquals(y) : b[k] != null).Order(StringComparer.Ordinal));
+
+    private static (string Cause, string Detail) LastRecord(EditorWorld ew, string name)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllLines(ew.LogPath(name))[^1]);
+        var r = doc.RootElement;
+        return (r.GetProperty("cause").GetString()!, r.TryGetProperty("detail", out var d) ? d.GetString()! : "");
+    }
+
+    /// <summary>Every world file's bytes, by path, to show what an edit left alone.</summary>
+    private static Dictionary<string, string> WorldBytes(string dir)
+    {
+        var f = new SaveFolder(dir);
+        return Directory.GetFiles(f.WorldDir, "*", SearchOption.AllDirectories).Where(p => !p.EndsWith(SaveFolder.PreviousSuffix, StringComparison.Ordinal))
+            .ToDictionary(p => Path.GetRelativePath(dir, p).Replace('\\', '/'), p => Convert.ToHexString(File.ReadAllBytes(p)));
+    }
+
+    private static string Changed(Dictionary<string, string> before, Dictionary<string, string> after) =>
+        string.Join(" ", before.Keys.Concat(after.Keys).Distinct().Where(k => !before.TryGetValue(k, out var b) || !after.TryGetValue(k, out var a) || a != b).Order(StringComparer.Ordinal));
+
+    /// <summary>A character edit: saved, its backup checked to be the world before it, and the record's cause and detail checked.</summary>
+    private static bool Saved(string what, EditorWorld ew, string name, Func<ToolWorld, EditResult> edit, string detail, ToolGameData data)
+    {
+        byte[] logBefore = File.ReadAllBytes(ew.LogPath(name));
+        int lines = File.ReadAllLines(ew.LogPath(name)).Length;
+        int backups = Backups(ew.Dir);
+        EditResult r;
+        using (var w = Open(ew, data)) r = edit(w);
+        if (!True($"{what}: saved", r.Ok, r.Text)) return false;
+        Check($"...one record appended", File.ReadAllLines(ew.LogPath(name)).Length, lines + 1);
+        Check($"...cause \"edited in Save Tool\", detail \"{detail}\"", LastRecord(ew, name), ("edited in Save Tool", detail));
+        Check($"...after one event backup", Backups(ew.Dir), backups + 1);
+        if (r.Backup != null)
+            using (var zip = ZipFile.OpenRead(r.Backup))
+            using (var s = zip.GetEntry($"characters/{ew.Id(name)}.jsonl")!.Open())
+            {
+                var m = new MemoryStream();
+                s.CopyTo(m);
+                Check("...which holds the log as it was before the edit", Convert.ToHexString(m.ToArray()), Convert.ToHexString(logBefore));
+            }
+        return true;
+    }
+
+    private static void Refused(string what, EditorWorld ew, Func<ToolWorld, EditResult> edit, string contains, ToolGameData? data)
+    {
+        var logs = Directory.GetFiles(Path.Combine(ew.Dir, SaveFolder.CharactersName)).ToDictionary(p => p, p => new FileInfo(p).Length);
+        var world = WorldBytes(ew.Dir);
+        int backups = Backups(ew.Dir);
+        EditResult r;
+        using (var w = ToolWorld.Open(ew.Dir, Options()))
+        {
+            w.GameData = data;
+            r = edit(w);
+        }
+        True($"{what}: refused", !r.Ok && r.Text.Contains(contains, StringComparison.Ordinal), r.Ok ? "it was saved" : r.Text);
+        bool same = Directory.GetFiles(Path.Combine(ew.Dir, SaveFolder.CharactersName)).ToDictionary(p => p, p => new FileInfo(p).Length).SequenceEqual(logs)
+                    && Changed(world, WorldBytes(ew.Dir)) == "" && Backups(ew.Dir) == backups;
+        True("...nothing written, no backup taken", same);
+    }
+
+    public static void Run(string scratch)
+    {
+        Section("the editor's library: characters and the world edited, read back by the game's loaders (Mordor.Core Storage/Tool)");
+        string game = Game(scratch);
+        var data = ToolGameData.Load(game);
+        Check("the game data read from the game folder: items, monsters, spells, levels", (data.Items.Count > 10, data.Monsters.Count > 10, data.Spells.Count > 0, data.Floors.Count), (true, true, true, 3));
+        var ew = EditorWorld.Make(Path.Combine(scratch, "editor-world"), game);
+        var floor = data.Level(1)!;
+        string mira = ew.Id("Mira");
+
+        // ---- the draft
+        using (var w = Open(ew, data))
+        {
+            var d = w.Draft(mira, out string? why);
+            True("Mira's draft, read by the game's loader", d != null, why);
+            if (d == null) return;
+            Check("...her stats, gold, level and place as saved", (string.Join(",", d.Stats), d.GoldOnHand, d.Guilds[0].Level, d.DungeonLevel, d.X, d.Y), ("12,13,11,14,10,15", 1500m, 3, 1, 2, 2));
+            Check("...her worn dagger, poison, paralysis and companion", (d.Pack[1]?.Equipped, d.Poisoned, d.ParalysisLevel, d.Companions[0]?.MonsterId), ((bool?)true, true, 3, (short?)1));
+            w.GameData = null;
+            True("no game data: no draft, and the box says to choose the game folder", w.Draft(mira, out why) == null && why!.Contains("game folder"), why);
+        }
+
+        // ---- gold, stats, both
+        var (before, beforeState, _) = Reread(ew, "Mira");
+        if (Saved("gold on hand 2,500.5", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.GoldOnHand = 2500.5m; return w.SaveCharacter(d); }, "gold", data))
+        {
+            var (after, afterState, log) = Reread(ew, "Mira");
+            Check("...read back through the game's loader: 2,500.5 on hand, the bank as it was", (after.GoldOnHand.ToDecimal(), after.GoldInBank.ToDecimal()), (2500.5m, before.GoldInBank.ToDecimal()));
+            Check("...and nothing else in the character changed", Diff(beforeState, afterState), "GoldOnHand GoldOnHandExact");
+            Check("...the log replays, every hash checked", log.Ok, true);
+            beforeState = afterState;
+        }
+        if (Saved("Intelligence 15 and Dexterity 20", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Stats[1] = 15; d.Stats[5] = 20; return w.SaveCharacter(d); }, "stats", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            Check("...read back: the stats", string.Join(",", after.Stats), "12,15,11,14,10,20");
+            Check("...and nothing else changed", Diff(beforeState, afterState), "Stats");
+            beforeState = afterState;
+        }
+        if (Saved("stats and gold together", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Stats[0] = 13; d.GoldInBank = 99; return w.SaveCharacter(d); }, "stats, gold", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            Check("...read back: Strength 13, 99 in the bank", (after.Stats[0], after.GoldInBank.ToDecimal()), (13, 99m));
+            Check("...and nothing else changed", Diff(beforeState, afterState), "GoldInBank Stats");
+        }
+        Refused("Strength 24 for a Plainfolk (18 and 5 at most)", ew, w => { var d = w.Draft(mira, out _)!; d.Stats[0] = 24; return w.SaveCharacter(d); }, "Strength 24 is outside what a Plainfolk can have: 5 to 23", data);
+        Refused("Wisdom 4, below the race's least", ew, w => { var d = w.Draft(mira, out _)!; d.Stats[2] = 4; return w.SaveCharacter(d); }, "Wisdom 4", data);
+        Refused("gold past Currency", ew, w => { var d = w.Draft(mira, out _)!; d.GoldOnHand = 1e18m; return w.SaveCharacter(d); }, "Currency", data);
+        Refused("nothing changed", ew, w => w.SaveCharacter(w.Draft(mira, out _)!), "Nothing was changed", data);
+
+        // ---- guilds
+        (_, beforeState, _) = Reread(ew, "Mira");
+        if (Saved("Nomad level 5 and the Brawlers joined", ew, "Mira", w =>
+            {
+                var d = w.Draft(mira, out _)!;
+                d.Guilds[0].Level = 5;
+                d.Guilds.Add(new GuildMembership { Guild = "Brawler", Level = 1 });
+                return w.SaveCharacter(d);
+            }, "guilds", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            Check("...read back: Nomad 5 (active), Brawler 1", string.Join(" ", after.Guilds.Select(g => $"{g.Guild}{g.Level}")), "Nomad5 Brawler1");
+            Check("...and nothing else changed", Diff(beforeState, afterState), "Guilds");
+        }
+        Refused("guild level 0", ew, w => { var d = w.Draft(mira, out _)!; d.Guilds[0].Level = 0; return w.SaveCharacter(d); }, "Nomad level 0 is outside the guild's levels", data);
+        Refused("a guild that is not in MDATA1", ew, w => { var d = w.Draft(mira, out _)!; d.Guilds.Add(new GuildMembership { Guild = "Astronaut", Level = 1 }); return w.SaveCharacter(d); }, "Astronaut", data);
+        Refused("a Tallkin joining the Chanters (MDATA1's race mask)", ew, w => { var d = w.Draft(ew.Id("Tobin"), out _)!; d.Guilds.Add(new GuildMembership { Guild = "Chanter", Level = 1 }); return w.SaveCharacter(d); }, "does not take a Tallkin", data);
+        Refused("no guild at all", ew, w => { var d = w.Draft(mira, out _)!; d.Guilds.Clear(); return w.SaveCharacter(d); }, "at least one guild", data);
+
+        // ---- pack and bank
+        var sword = data.Items.First(i => i.Name == "Test Sword");
+        (_, beforeState, _) = Reread(ew, "Mira");
+        if (Saved("a Good Test Sword put in pack slot 5", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Pack[5] = CharacterDraft.NewSlot(sword, ItemAlignment.Good); return w.SaveCharacter(d); }, "pack", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            var s = after.Pack[5];
+            Check("...read back: the sword, Good, unworn, fully known", (s?.ItemId, s?.Alignment, s?.Equipped, s?.Known), ((short?)sword.Id, (ItemAlignment?)ItemAlignment.Good, (bool?)false, (IdLevel?)IdLevel.All));
+            Check("...the worn dagger and the tonic where they were", (after.Pack[1]?.ItemId, after.Pack[1]?.Equipped, after.Pack[2]?.ItemId), ((short?)1, (bool?)true, (short?)11));
+            Check("...and nothing else changed", Diff(beforeState, afterState), "Pack");
+        }
+        Refused("an unaligned Test Sword (MDATA3 allows Good, Neutral, Evil)", ew, w => { var d = w.Draft(mira, out _)!; d.Pack[6] = CharacterDraft.NewSlot(sword, ItemAlignment.Unaligned); return w.SaveCharacter(d); }, "cannot be Unaligned", data);
+        Refused("an item that is not in MDATA3", ew, w => { var d = w.Draft(mira, out _)!; d.Pack[6] = new InventorySlot { ItemId = 999 }; return w.SaveCharacter(d); }, "no item 999 in MDATA3", data);
+        Refused("the worn dagger taken out", ew, w => { var d = w.Draft(mira, out _)!; d.Pack[1] = null; return w.SaveCharacter(d); }, "which is worn", data);
+        Refused("the hands changed", ew, w => { var d = w.Draft(mira, out _)!; d.Pack[0] = CharacterDraft.NewSlot(sword, ItemAlignment.Good); return w.SaveCharacter(d); }, "hands", data);
+        Refused("an item put in worn", ew, w => { var d = w.Draft(mira, out _)!; var s = CharacterDraft.NewSlot(sword, ItemAlignment.Good); s.Equipped = true; d.Pack[7] = s; return w.SaveCharacter(d); }, "unworn", data);
+        (_, beforeState, _) = Reread(ew, "Mira");
+        if (Saved("the bank's cap withdrawn and a sword deposited", ew, "Mira", w =>
+            {
+                var d = w.Draft(mira, out _)!;
+                d.Bank[0] = new InventorySlot();
+                int hole = d.BankHole();
+                d.Bank[hole] = CharacterDraft.NewSlot(sword, ItemAlignment.Evil);
+                return w.SaveCharacter(d);
+            }, "bank", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            Check("...read back: the sword in the first hole, where the cap was", (after.Bank.Count, after.Bank[0].ItemId, after.Bank[0].Alignment), (1, sword.Id, ItemAlignment.Evil));
+            Check("...and nothing else changed", Diff(beforeState, afterState), "Bank");
+        }
+        Refused("a bank of 41", ew, w => { var d = w.Draft(mira, out _)!; while (d.Bank.Count < 41) d.Bank.Add(CharacterDraft.NewSlot(sword, ItemAlignment.Good)); return w.SaveCharacter(d); }, "holds 40 items at most", data);
+
+        // ---- location
+        var open = Enumerable.Range(0, floor.Width * floor.Height).Select(i => (X: i % floor.Width, Y: i / floor.Width))
+            .First(p => !floor.Has(p.X, p.Y, Floor.ROCK) && p.X != 2 && p.Y != 2 && floor.AreaIdAt(p.X, p.Y) != floor.AreaIdAt(2, 2));
+        var rock = Enumerable.Range(0, floor.Width * floor.Height).Select(i => (X: i % floor.Width, Y: i / floor.Width)).First(p => floor.Has(p.X, p.Y, Floor.ROCK));
+        (_, beforeState, _) = Reread(ew, "Mira");
+        if (Saved($"moved to ({open.X}, {open.Y}) on level 1, facing East", ew, "Mira", w => { var d = w.Draft(mira, out _)!; (d.X, d.Y, d.Facing) = (open.X, open.Y, 2); return w.SaveCharacter(d); }, "location", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            Check("...read back: the square, the facing, and the area the square is in (MDATA11)", (after.DungeonLevel, after.X, after.Y, after.Facing, after.Area), (1, open.X, open.Y, 2, (int?)floor.AreaIdAt(open.X, open.Y)));
+            Check("...and nothing else changed", Diff(beforeState, afterState), "Area Facing X Y");
+        }
+        Refused("level 9 (MDATA11 has 3)", ew, w => { var d = w.Draft(mira, out _)!; d.DungeonLevel = 9; return w.SaveCharacter(d); }, "MDATA11 has levels 1 to 3", data);
+        Refused("a square outside the level", ew, w => { var d = w.Draft(mira, out _)!; d.X = floor.Width; return w.SaveCharacter(d); }, "is outside level 1", data);
+        Refused("a square of solid rock", ew, w => { var d = w.Draft(mira, out _)!; (d.X, d.Y) = rock; return w.SaveCharacter(d); }, "solid rock", data);
+        if (Saved("Tobin's facing turned in town", ew, "Tobin", w => { var d = w.Draft(ew.Id("Tobin"), out _)!; d.Facing = 3; return w.SaveCharacter(d); }, "location", data))
+            Check("...read back: in town, the area -1, as the game keeps it there", (Reread(ew, "Tobin").Ch.DungeonLevel, Reread(ew, "Tobin").Ch.Area, Reread(ew, "Tobin").Ch.Facing), (0, (int?)-1, 3));
+
+        // ---- ailments
+        (_, beforeState, _) = Reread(ew, "Mira");
+        if (Saved("poison cured and the paralysis lifted", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Poisoned = false; d.PoisonLevel = 0; d.ParalysisLevel = 0; return w.SaveCharacter(d); }, "ailments", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            Check("...read back: not poisoned, level 0, not paralysed", (after.Poisoned, after.PoisonLevel, after.ParalysisLevel), (false, 0, 0));
+            Check("...and nothing else changed (ADShift kept, as the city gate keeps it)", Diff(beforeState, afterState), "ParalysisLevel PoisonLevel Poisoned");
+        }
+        Refused("not poisoned with a poison level left", ew, w => { var d = w.Draft(mira, out _)!; d.PoisonLevel = 3; return w.SaveCharacter(d); }, "poison level of 0", data);
+        Refused("paralysis put on", ew, w => { var d = w.Draft(mira, out _)!; d.ParalysisLevel = 4; return w.SaveCharacter(d); }, "only be lifted", data);
+
+        // ---- companions
+        var bat = data.Monsters.First(m => m.Name == "Fixture Bat");
+        (_, beforeState, _) = Reread(ew, "Mira");
+        if (Saved("a Fixture Bat added, the goblin's hits set to 6", ew, "Mira", w =>
+            {
+                var d = w.Draft(mira, out _)!;
+                d.Companions[0]!.Hits = 6;
+                d.Companions[1] = CharacterDraft.NewCompanion(bat, bat.Ref, ItemAlignment.Evil);
+                return w.SaveCharacter(d);
+            }, "companions", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            var b = after.Companions[1];
+            Check("...read back: the bat as the Confinement sells one", (b?.Ref, b?.MonsterId, b?.Hits, b?.MaxHits, b?.BindingLevel, b?.Alignment),
+                  ((int?)bat.Ref, (short?)bat.Id, (int?)bat.Hits, (int?)bat.Hits, (int?)Confinement.BoughtBinding(bat), (ItemAlignment?)ItemAlignment.Evil));
+            Check("...the goblin at 6 hits", after.Companions[0]?.Hits, 6);
+            Check("...and nothing else changed", Diff(beforeState, afterState), "Companions");
+        }
+        Refused("a companion past its most hits", ew, w => { var d = w.Draft(mira, out _)!; d.Companions[0]!.Hits = 99; return w.SaveCharacter(d); }, "outside 0 to", data);
+        Refused("a binding the game never gives", ew, w => { var d = w.Draft(mira, out _)!; d.Companions[0]!.BindingLevel = 50; return w.SaveCharacter(d); }, "binding 50", data);
+        if (Saved("the goblin let go", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Companions[0] = null; return w.SaveCharacter(d); }, "companions", data))
+            Check("...read back: slot 1 empty, the bat still in slot 2", (Reread(ew, "Mira").Ch.Companions[0] == null, Reread(ew, "Mira").Ch.Companions[1]?.MonsterId), (true, (short?)bat.Id));
+
+        // ---- the raw JSON
+        (_, beforeState, _) = Reread(ew, "Mira");
+        if (Saved("the raw JSON: Kills 5", ew, "Mira", w =>
+            {
+                string text = w.RawText(mira)!;
+                return w.SaveRaw(mira, text.Replace("\"Kills\": 0", "\"Kills\": 5"));
+            }, "raw JSON: Kills", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Mira");
+            Check("...read back: 5 kills", after.Kills, 5);
+            Check("...and nothing else changed", Diff(beforeState, afterState), "Kills");
+        }
+        Refused("the raw JSON: not JSON", ew, w => w.SaveRaw(mira, "{\"Kills\": "), "not a character", data);
+        Refused("the raw JSON: an array", ew, w => w.SaveRaw(mira, "[1,2]"), "not one JSON object", data);
+        Refused("the raw JSON: the name changed", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Mira\"", "\"Myra\"")), "Rename", data);
+        Refused("the raw JSON: a race not in MDATA1 (the game's loader)", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Plainfolk\"", "\"Elf\"")), "game would not load", data);
+        Refused("the raw JSON: a field of the wrong kind", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Kills\": 5", "\"Kills\": \"many\"")), "game would not load", data);
+        Refused("the raw JSON: the editor's rules too (Strength 40)", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Stats\": [13,", "\"Stats\": [40,")), "Strength 40", data);
+        Refused("the raw JSON unchanged", ew, w => w.SaveRaw(mira, w.RawText(mira)!), "Nothing was changed", data);
+
+        // ---- held back, read-only, the lock, no game data, a log changed meanwhile
+        Refused("Pell, held back for review", ew, w => { var d = w.Draft(ew.Id("Pell"), out _)!; d.GoldOnHand = 1; return w.SaveCharacter(d); }, "held back (review)", data);
+        Refused("no game data chosen", ew, w => { var d = new Func<CharacterDraft>(() => { w.GameData = data; var x = w.Draft(mira, out _)!; w.GameData = null; return x; })(); d.GoldOnHand = 7; return w.SaveCharacter(d); }, "choose the game folder", data);
+        using (var w = Open(ew, data, readOnly: true))
+        {
+            var d = w.Draft(mira, out _)!;
+            d.GoldOnHand = 7;
+            Check("a world opened read-only: refused", w.SaveCharacter(d).Title, "Read-only");
+        }
+        var was = WorldLock.IsRunning;
+        try
+        {
+            File.WriteAllText(new SaveFolder(ew.Dir).LockFile, JsonSerializer.Serialize(new WorldLock.Holder(434343, Environment.MachineName, DateTime.UtcNow, DateTime.UtcNow)));
+            WorldLock.IsRunning = (pid, _) => pid == 434343;
+            Refused("a world a game has open (world.lock): every edit", ew, w => { var d = w.Draft(mira, out _)!; d.GoldOnHand = 7; return w.SaveCharacter(d); }, "read-only", data);
+            Refused("...a world file's edit too", ew, w => w.ClearRoom(1, 5), "read-only", data);
+            Check("...the game's lock left as it was", WorldLock.Read(ew.Dir)?.Pid, 434343);
+        }
+        finally
+        {
+            WorldLock.IsRunning = was;
+            File.Delete(new SaveFolder(ew.Dir).LockFile);
+        }
+        using (var w = Open(ew, data))
+        {
+            var d = w.Draft(mira, out _)!;
+            var log = CharacterLog.Open(ew.LogPath("Mira")).Log!;
+            log.Append((JObject)JNode.Parse(log.State.ToText(false).Replace("\"Kills\":5", "\"Kills\":6")), "fight won");
+            d.GoldOnHand = 8;
+            var r = w.SaveCharacter(d);
+            True("a log the game wrote to since the world was opened: refused", !r.Ok && r.Text.Contains("changed since"), r.Text);
+        }
+
+        WorldEdits(ew, data);
+        DeleteAndImport(scratch, ew, data, game);
+    }
+
+    private static void WorldEdits(EditorWorld ew, ToolGameData data)
+    {
+        var f = new SaveFolder(ew.Dir);
+        void Edited(string what, Func<ToolWorld, EditResult> edit, string file)
+        {
+            var before = WorldBytes(ew.Dir);
+            int backups = Backups(ew.Dir);
+            EditResult r;
+            using (var w = Open(ew, data)) r = edit(w);
+            if (!True(what + ": saved", r.Ok, r.Text)) return;
+            Check("...after one event backup", Backups(ew.Dir), backups + 1);
+            Check("...only its own file written", Changed(before, WorldBytes(ew.Dir)), file);
+            True("...the file before kept as .prev, as the game writes", File.Exists(Path.Combine(ew.Dir, file) + SaveFolder.PreviousSuffix));
+        }
+
+        // parties
+        Edited("Tobin's party: Pell", w => w.SetParty(ew.Id("Tobin"), new[] { ew.Id("Pell") }), "world/parties.bin");
+        var parties = WorldFiles.Read(f.PartiesFile, PartiesCodec.Decode, () => new(), "parties", out _);
+        Check("...read back: Mira's party as it was, and Tobin's with Pell", string.Join(" ", parties.Select(p => p.Key + ":" + string.Join(",", p.Value))), $"{ew.Id("Mira")}:{ew.Id("Tobin")} {ew.Id("Tobin")}:{ew.Id("Pell")}".Split(' ').Order(StringComparer.Ordinal).Aggregate((a, b) => a + " " + b));
+        Refused("a party of four besides its leader", ew, w => w.SetParty(ew.Id("Mira"), new[] { ew.Id("Tobin"), ew.Id("Pell"), ew.Id("Tobin"), ew.Id("Pell") }), "at most 3", data);
+        Refused("a member who is no character", ew, w => w.SetParty(ew.Id("Mira"), new[] { "zzzzzzzzzzzz" }), "no character zzzzzzzzzzzz", data);
+        Refused("the leader as a member", ew, w => w.SetParty(ew.Id("Mira"), new[] { ew.Id("Mira") }), "not also a member", data);
+        Edited("Tobin's party forgotten", w => w.ForgetParty(ew.Id("Tobin")), "world/parties.bin");
+        Check("...read back: only Mira's left", WorldFiles.Read(f.PartiesFile, PartiesCodec.Decode, () => new(), "parties", out _).Keys.Single(), ew.Id("Mira"));
+
+        // the automap
+        var floor = data.Level(1)!;
+        int width = floor.Width;
+        Edited("the automap's square (2, 2) on level 1 cleared", w => w.ClearAutomapSquare(1, 2, 2), "world/automap/01.bin");
+        var map = SharedMap.Load(ew.Dir);
+        Check("...read back by the game: (2, 2) forgotten, (3, 2) and (2, 3) still explored, (3, 2)'s wall and stairs kept",
+              (map.Explored[1].Contains(2 * width + 2), map.Explored[1].Contains(2 * width + 3), map.Explored[1].Contains(3 * width + 2), map.Recorded(1, 2, 2, width, Floor.WALL_NORTH), map.Recorded(1, 3, 2, width, Floor.WALL_EAST), map.Knows(1, 3, 2, width, Floor.STAIRS_UP)),
+              (false, true, true, false, true, true));
+        Refused("a square outside the level", ew, w => w.ClearAutomapSquare(1, width, 0), "outside level 1", data);
+        Refused("a square with nothing recorded", ew, w => w.ClearAutomapSquare(1, 9, 9), "holds nothing", data);
+        Edited("the automap of level 1 cleared", w => w.ClearAutomapLevel(1), "world/automap/01.bin");
+        map = SharedMap.Load(ew.Dir);
+        Check("...read back by the game: nothing of level 1, its file still there", (map.HasRecordFor(1), map.Explored.ContainsKey(1), map.Noticed.Count, File.Exists(f.AutomapLevelFile(1))), (false, false, 0, true));
+        Refused("clearing an empty level again", ew, w => w.ClearAutomapLevel(1), "empty already", data);
+
+        // rooms
+        Edited("room 3 of level 1 cleared", w => w.ClearRoom(1, 3), "world/dungeon/01.bin");
+        var dungeon = DungeonState.Load(ew.Dir);
+        Check("...read back by the game: room 3 as never visited, room 5's gold kept, the tally kept", (dungeon.Rooms.ContainsKey("1:3"), dungeon.LoadRoom(1, 5).Gold, dungeon.Tally[1]), (false, 50m, 4));
+        Refused("a room with no record", ew, w => w.ClearRoom(1, 9), "no record of room 9", data);
+
+        // the store
+        var sword = data.Items.First(i => i.Name == "Test Sword");
+        Edited("five Neutral Test Swords on the shelf", w => w.SetStoreCount(sword.Id, ItemAlignment.Neutral, 5), "world/store.bin");
+        var store = StoreStock.Load(ew.Dir);
+        Check("...read back by the game: five Neutral, the two Good and the dagger as they were", (store.Count(sword.Id, ItemAlignment.Neutral), store.Count(sword.Id, ItemAlignment.Good), store.Count(1, ItemAlignment.Unaligned)), (5, 2, 1));
+        Refused("ten on a shelf (9 at most)", ew, w => w.SetStoreCount(sword.Id, ItemAlignment.Good, 10), "0 to 9", data);
+        Refused("an unaligned sword in the store", ew, w => w.SetStoreCount(sword.Id, ItemAlignment.Unaligned, 1), "cannot be Unaligned", data);
+        Refused("an item that is not in MDATA3", ew, w => w.SetStoreCount(999, ItemAlignment.Unaligned, 1), "no item 999", data);
+        Refused("the store with no game data", ew, w => w.SetStoreCount(sword.Id, ItemAlignment.Good, 1), "choose the game folder", null);
+
+        // the pens
+        var goblin = data.Monsters.First(m => m.Name == "Fixture Goblin");
+        var bat = data.Monsters.First(m => m.Name == "Fixture Bat");
+        Edited("four Evil Fixture Bats penned", w => w.SetPenCount(bat.Ref, ItemAlignment.Evil, 4), "world/confinement.bin");
+        var pens = Confinement.Load(ew.Dir, data.Monsters);
+        Check("...read back by the game: four bats, the two goblins as they were", (pens.Count(bat, ItemAlignment.Evil), pens.Count(goblin, ItemAlignment.Neutral)), (4, 2));
+        Refused("an unaligned pen", ew, w => w.SetPenCount(bat.Ref, ItemAlignment.Unaligned, 1), "never unaligned", data);
+        Refused("ten in a pen", ew, w => w.SetPenCount(bat.Ref, ItemAlignment.Evil, 10), "0 to 9", data);
+
+        // the Library, the Hall, the guildmasters, the guild log
+        Edited("the Library's record of the Test Sword forgotten", w => w.RemoveLibraryEntry("i:3"), "world/library.bin");
+        var lib = Librarian.Store.Load(ew.Dir);
+        Check("...read back by the game: the creature's record kept", (lib.Entries.ContainsKey("i:3"), lib.Entries.ContainsKey("mr:6")), (false, true));
+        Refused("a Library record that is not there", ew, w => w.RemoveLibraryEntry("i:3"), "no record i:3", data);
+        Edited("the Hall's Strength record put back", w => w.ResetHallRecord(HallRecords.Kind.Strength), "world/records.bin");
+        var hall = HallRecords.Load(ew.Dir);
+        Check("...read back by the game: Crashland's 14, as a new game has it", (hall.For(HallRecords.Kind.Strength).Holder, hall.For(HallRecords.Kind.Strength).Value.ToDecimal()), ("Crashland", 14m));
+        int logLines = GuildLog.All(ew.Dir).Count;
+        var before = WorldBytes(ew.Dir);
+        using (var w = Open(ew, data))
+        {
+            var r = w.ResetGuildmaster(1);
+            True("the Warriors' master put back to the seeded one", r.Ok, r.Text);
+        }
+        var gm = Guildmasters.Load(ew.Dir);
+        Check("...read back by the game: Garth SliceMonger, level 56, no id", (gm.For(1).Name, gm.For(1).Level, gm.For(1).Id), (Guildmasters.Seeded[1].Name, Guildmasters.Seeded[1].Level, (string?)null));
+        Check("...the Nomads still Mira's", gm.For(0).Id, ew.Id("Mira"));
+        Check("...and the appointment noted in the guild log, as the game seeds a master", GuildLog.All(ew.Dir).Count, logLines + 1);
+        Check("...the guildmasters and the guild log written, nothing else", Changed(before, WorldBytes(ew.Dir)), "world/guildlog.bin world/guildmasters.bin");
+        Refused("a seeded master put back again", ew, w => w.ResetGuildmaster(2), "seeded master already", data);
+        Edited("the guild log's first line removed", w => w.RemoveGuildLogEntry(0), "world/guildlog.bin");
+        var log = GuildLog.All(ew.Dir);
+        Check("...read back by the game: one fewer, the first now Old Bran's", (log.Count, log[0].Text), (logLines, "Old Bran was appointed GuildMaster."));
+
+        // a world file changed on disk since the world was opened
+        using (var w = Open(ew, data))
+        {
+            File.WriteAllBytes(f.StoreFile, StoreCodec.Encode(new StoreStock()));
+            var r = w.SetStoreCount(sword.Id, ItemAlignment.Good, 3);
+            True("a world file changed since the world was opened: refused", !r.Ok && r.Text.Contains("changed since"), r.Text);
+        }
+        // a damaged world file is not edited (nor set aside: the tool never moves it)
+        byte[] lib0 = File.ReadAllBytes(f.LibraryFile);
+        byte[] bad = (byte[])lib0.Clone();
+        bad[^1] ^= 0x5A;
+        File.WriteAllBytes(f.LibraryFile, bad);
+        Refused("a world file that does not read", ew, w => w.RemoveLibraryEntry("mr:6"), "does not read", data);
+        True("...and it is left where it is", File.Exists(f.LibraryFile));
+        File.WriteAllBytes(f.LibraryFile, lib0);
+
+        // mods and backups, read only
+        using (var w = Open(ew, data))
+        {
+            var mods = w.ModFiles();
+            Check("Mods: the Kaizen folder's file", string.Join(" ", mods.Select(m => $"{m.Mod}:{m.Path}")), "Kaizen:mods/Kaizen/kaizen.json");
+            Check("...its text, as the mod wrote it", w.ModFileText("mods/Kaizen/kaizen.json"), "{\"Version\":2,\"Buffs\":{}}");
+            var backups = w.BackupFiles();
+            True("Backups: every backup taken, the newest first", backups.Count == Backups(ew.Dir) && backups.All(b => b.Kind == "edit") && backups[0].Taken >= backups[^1].Taken, $"{backups.Count}");
+            var p = ToolWorld.PreviewBackup(backups[^1].Path);
+            True("...a backup previewed: its characters, read from the zip", p.Error == null && p.Characters.Any(c => c.Name == "Mira" && c.StatusText == "OK"), p.Error);
+        }
+    }
+
+    private static void DeleteAndImport(string scratch, EditorWorld ew, ToolGameData data, string game)
+    {
+        var f = new SaveFolder(ew.Dir);
+        string mira = ew.Id("Mira");
+        int logLines = GuildLog.All(ew.Dir).Count;
+        EditResult r;
+        using (var w = Open(ew, data)) r = w.Delete(mira);
+        True("Mira deleted", r.Ok, r.Text);
+        True("...after a backup before-delete holding her log", r.Backup != null && Path.GetFileName(r.Backup).StartsWith("before-delete-", StringComparison.Ordinal)
+             && ZipFile.OpenRead(r.Backup).GetEntry($"characters/{mira}.jsonl") != null);
+        Check("...her log gone", File.Exists(ew.LogPath("Mira")), false);
+        Check("...her roster slot blank, not removed (the game's record order)", string.Join(",", RosterCodec.Decode(File.ReadAllBytes(f.RosterFile)).Select(s => s == null ? "-" : s == ew.Id("Tobin") ? "Tobin" : s == ew.Id("Pell") ? "Pell" : s)), "-,Tobin,Pell,-");
+        Check("...her party forgotten", PartiesCodec.Decode(File.ReadAllBytes(f.PartiesFile)).ContainsKey(mira), false);
+        var gm = Guildmasters.Load(ew.Dir);
+        Check("...the Nomads' seat seeded again, as the game's Delete does: Crashland", (gm.For(0).Name, gm.For(0).Id), (Guildmasters.Seeded[0].Name, (string?)null));
+        Check("...with the guild log's line", GuildLog.All(ew.Dir).Count, logLines + 1);
+
+        // bring characters in: from the 10a world (0.2), and from the 0.1.8 fixture
+        var tw = TestWorld.Make(Path.Combine(scratch, "editor-import-source"));
+        using (var w = Open(ew, data))
+        {
+            var found = w.ImportCandidates(tw.Dir);
+            True("another 0.2 world's characters offered, the corrupted log with why", found.Any(c => c.Key == tw.Id("Brenna") && c.Ok) && found.Any(c => c.Key == tw.Id("Gone") && !c.Ok), string.Join("; ", found.Select(c => $"{c.Name} {c.Problem}")));
+            r = w.Import(tw.Dir, tw.Id("Brenna"));
+            True("Brenna brought in", r.Ok, r.Text);
+            Check("...her id kept (this world has none like it)", r.NewId, tw.Id("Brenna"));
+            Check("...listed, OK", w.Find(tw.Id("Brenna"))?.StatusText, "OK");
+            var again = w.Import(tw.Dir, tw.Id("Brenna"));
+            True("bringing her in again under her own name: refused, the name is taken", !again.Ok && again.Text.Contains("taken"), again.Text);
+            var twice = w.Import(tw.Dir, tw.Id("Brenna"), "Brenna Two");
+            True("...under another name: a new id, her id being taken", twice.Ok && twice.NewId != tw.Id("Brenna") && CharacterId.IsValid(twice.NewId), twice.Text);
+            var gone = w.Import(tw.Dir, tw.Id("Gone"));
+            True("a corrupted log is not brought in", !gone.Ok, gone.Text);
+            var bad = w.Import(tw.Dir, tw.Id("Aldric"), "Al|dric");
+            Check("a name the rules refuse: the game's own box", bad.Text, NameRules.Box(NameProblem.Bar).Text);
+        }
+        var first = File.ReadAllLines(Path.Combine(f.CharactersDir, tw.Id("Brenna") + CharacterLog.Extension));
+        using (var doc = JsonDocument.Parse(first[0]))
+            Check("Brenna's log starts afresh: one line, cause \"imported from another world\"", (first.Length, doc.RootElement.GetProperty("cause").GetString(), doc.RootElement.GetProperty("seq").GetInt64()), (1, "imported from another world", 0L));
+        var read = LogReader.Read(File.ReadAllBytes(Path.Combine(f.CharactersDir, tw.Id("Brenna") + CharacterLog.Extension)), tw.Id("Brenna"));
+        var brenna = Character.FromSaveText(read.State!.ToText(false), "Brenna");
+        Check("...the game loads her, her gold as in her own world", (brenna.Name, brenna.GoldOnHand.ToDecimal()), ("Brenna", 1200m));
+        Check("...she takes the first blank roster slot (Mira's), the second the next", string.Join(",", RosterCodec.Decode(File.ReadAllBytes(f.RosterFile)).Take(4).Select(s => s == tw.Id("Brenna") ? "Brenna" : s == null ? "-" : "x")), "Brenna,x,x,x");
+        Check("...the source world untouched: its own Brenna's log as it was", File.Exists(tw.LogPath("Brenna")), true);
+        using (var w = Open(ew, data))
+        {
+            var found = w.ImportCandidates(At("tests", "fixtures", "saves-0.1.8.zip"));
+            var c = found.FirstOrDefault(x => x.Ok && w.CheckName("", x.Name).Ok);
+            True("0.1 saves' characters offered, by file name", c != null, string.Join("; ", found.Select(x => $"{x.Key} {x.Problem}")));
+            if (c != null)
+            {
+                var r1 = w.Import(c.From, c.Key);
+                True($"{c.Name} brought in from the 0.1.8 fixture", r1.Ok, r1.Text);
+                Check("...given a new id, listed OK", w.Find(r1.NewId ?? "")?.StatusText, "OK");
+            }
+        }
+        Refused("bringing in with no game data", ew, w => w.Import(tw.Dir, tw.Id("Aldric"), "Aldo"), "choose the game folder", null);
+    }
+}

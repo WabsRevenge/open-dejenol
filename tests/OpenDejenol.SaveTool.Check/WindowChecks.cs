@@ -25,21 +25,37 @@ internal static class WindowChecks
 {
     private static string? _shots;
 
-    private static void Pump()
+    private static bool _setUp;
+
+    /// <summary>The tool's application on Avalonia's headless platform, once per run.</summary>
+    internal static void Setup()
+    {
+        if (_setUp) return;
+        _setUp = true;
+        AppBuilder.Configure<ToolApp>()
+            .UseSkia()
+            .UseHarfBuzz()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .WithInterFont()
+            .SetupWithoutStarting();
+    }
+
+    internal static void Pump()
     {
         for (int i = 0; i < 6; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
     }
 
     /// <summary>The window drawn: its picture saved (when asked) and the colour at a point of its own ground.</summary>
-    private static Color? Shot(Window w, string name, Point? groundAt = null)
+    internal static Color? Shot(Window w, string name, Point? groundAt = null, string? into = null)
     {
+        string? shots = into ?? _shots;
         Pump();
         using var frame = w.CaptureRenderedFrame();
         if (frame == null) { Fail($"{name}: drawn", "no frame was captured"); return null; }
-        if (_shots != null)
+        if (shots != null)
         {
-            Directory.CreateDirectory(_shots);
-            frame.Save(Path.Combine(_shots, name + ".png"), PngBitmapEncoderOptions.Default);
+            Directory.CreateDirectory(shots);
+            frame.Save(Path.Combine(shots, name + ".png"), PngBitmapEncoderOptions.Default);
         }
         var at = groundAt ?? new Point(3, frame.PixelSize.Height - 3);
         return Pixel(frame, (int)at.X, (int)at.Y);
@@ -55,13 +71,13 @@ internal static class WindowChecks
             : Color.FromArgb(bytes[3], bytes[2], bytes[1], bytes[0]);
     }
 
-    private static void Theme(string theme)
+    internal static void Theme(string theme)
     {
         ToolPalette.Apply(theme);
         Pump();
     }
 
-    private static void Ground(string what, Color? got, string theme)
+    internal static void Ground(string what, Color? got, string theme)
     {
         var want = ToolPalette.Values["Window"];
         Check($"{what}: drawn on the game's window ground in {theme}", got?.ToString(), (theme == "Light" ? want.Light : want.Dark).ToString());
@@ -71,12 +87,7 @@ internal static class WindowChecks
     {
         Section("the Save Tool's windows, headless, in Light and Dark (OpenDejenol.SaveTool)");
         _shots = shots;
-        AppBuilder.Configure<ToolApp>()
-            .UseSkia()
-            .UseHarfBuzz()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-            .WithInterFont()
-            .SetupWithoutStarting();
+        Setup();
 
         var tw = TestWorld.Make(Path.Combine(scratch, "window-world"));
         var main = new ToolMainWindow();

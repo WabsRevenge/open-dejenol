@@ -7,7 +7,7 @@ using SaveToolCheck;
 //
 //   OpenDejenol.SaveTool.Check [--shots <dir>]     exit code 1 if anything failed
 //     --shots: the windows' pictures (Light and Dark) saved there as PNGs
-//     --only api|cli|windows|packaging: one part alone
+//     --only api|cli|windows|packaging|editor|editor-windows: one part alone
 
 string? shots = null, only = null;
 for (int i = 0; i < args.Length; i++)
@@ -20,12 +20,17 @@ for (int i = 0; i < args.Length; i++)
 
 string scratch = Path.Combine(Path.GetTempPath(), "odj-savetool-check-" + Guid.NewGuid().ToString("N")[..8]);
 Directory.CreateDirectory(scratch);
+// never the machine's own settings or game folder: the tool's game-folder setting is a scratch file, and no game folder is found by itself
+Mordor.Core.Storage.Tool.ToolGameData.SettingsFile = Path.Combine(scratch, "savetool.ini");
+OpenDejenol.SaveTool.ToolMainWindow.DefaultGameDir = () => null;
 try
 {
     if (only is null or "packaging") PackagingChecks.Run(scratch);
     if (only is null or "api") ApiChecks.Run(scratch);
     if (only is null or "cli") CliChecks.Run(scratch);
     if (only is null or "windows") WindowChecks.Run(scratch, shots);
+    if (only is null or "editor") EditorChecks.Run(scratch);
+    if (only is null or "editor-windows") EditorWindowChecks.Run(scratch, shots);
 }
 catch (Exception e)
 {

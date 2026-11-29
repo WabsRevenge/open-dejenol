@@ -1,0 +1,197 @@
+using System.Text.Json;
+using Avalonia.Controls;
+using Mordor.Core;
+using Mordor.Core.Storage.Tool;
+using OpenDejenol.SaveTool;
+using static SaveToolCheck.Checks;
+
+namespace SaveToolCheck;
+
+/// <summary>
+/// The editor's windows in Avalonia's headless platform (docs/SAVE_TOOL.md, "The editor"): the main
+/// window with the game data chosen and the new pages (Parties, World, Mods, Backups); the character
+/// editor's every page, a save made through it and a refusal shown in it; the World page's every part;
+/// the bring-in box bringing a character in. Each drawn in Light and in Dark on the game's window ground,
+/// and saved as a PNG when asked (--shots).
+/// </summary>
+internal static class EditorWindowChecks
+{
+    private static void Pump() => WindowChecks.Pump();
+    private static string? _shots;
+
+    private static TabItem? PageOf(ToolMainWindow main, string header) =>
+        main.Pages.Items.OfType<TabItem>().FirstOrDefault(t => t.Header as string == header);
+
+    private static T? Inner<T>(TabItem? tab) where T : class => (tab?.Content as Border)?.Child as T;
+
+    private static void Both(Window w, string name, Action? between = null)
+    {
+        WindowChecks.Theme("Light");
+        between?.Invoke();
+        WindowChecks.Ground(name, WindowChecks.Shot(w, name + "-light", into: _shots), "Light");
+        WindowChecks.Theme("Dark");
+        between?.Invoke();
+        WindowChecks.Ground(name, WindowChecks.Shot(w, name + "-dark", into: _shots), "Dark");
+    }
+
+    public static void Run(string scratch, string? shots)
+    {
+        Section("the editor's windows, headless, in Light and Dark (OpenDejenol.SaveTool)");
+        WindowChecks.Setup();
+        _shots = shots;
+        string game = Game(scratch);
+        var ew = EditorWorld.Make(Path.Combine(scratch, "editor-window-world"), game);
+        var options = new ToolOptions { By = "Save Tool test", GameDir = game, Backups = new InterimEventBackups(), Clock = () => new DateTime(2026, 11, 28, 14, 0, 0, DateTimeKind.Utc) };
+
+        var main = new ToolMainWindow();
+        main.OpenWorld(ew.Dir, options);
+        main.Show();
+        Pump();
+        Check("the main window reads the game data from the game folder given", main.GameData?.Folder, game);
+        True("...and says so on its header", main.GameDataText.Text?.Contains(game) == true, main.GameDataText.Text);
+        Check("the editor's pages beside Characters", string.Join(", ", main.Pages.Items.OfType<TabItem>().Select(t => t.Header)), "Characters, Parties, World, Mods, Backups");
+        var rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Mira"));
+        Pump();
+        Check("Mira chosen: Edit, Delete and Bring in on", (main.EditButton.IsEnabled, main.DeleteButton.IsEnabled, main.ImportButton.IsEnabled), (true, true, true));
+        Both(main, "editor-main");
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Pell"));
+        Pump();
+        Check("Pell, held back for review: Edit off, Delete on", (main.EditButton.IsEnabled, main.DeleteButton.IsEnabled), (false, true));
+
+        // ---- the character editor, every page
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Mira"));
+        Pump();
+        var e = main.OpenEditor();
+        if (e == null) { Fail("the character editor", "it did not open"); return; }
+        e.Show(main);
+        Pump();
+        Check("the editor's pages", string.Join(", ", e.Tabs.Items.OfType<TabItem>().Select(t => t.Header)), "Stats and gold, Guilds, Pack, Bank, Location, Ailments, Companions, Raw JSON");
+        Check("...Mira's stats and gold in its boxes", (e.StatBoxes[1].Text, e.GoldBox.Text), ("13", "1,500"));
+        Check("...her pack's forty slots, the worn dagger marked", e.PackList.ItemsSource!.Cast<CharacterEditWindow.SlotRow>().Count(), 40);
+        True("...the worn dagger marked", e.PackList.ItemsSource!.Cast<CharacterEditWindow.SlotRow>().Any(r => r.Slot == 1 && r.Item == "Test Dagger" && r.Note.Contains("worn")));
+        string[] names = { "stats", "guilds", "pack", "bank", "location", "ailments", "companions", "raw" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            e.Tabs.SelectedIndex = i;
+            Pump();
+            Both(e, "edit-" + names[i]);
+        }
+        // a refusal stays in the window
+        e.Tabs.SelectedIndex = 0;
+        e.StatBoxes[0].Text = "40";
+        Pump();
+        var refused = e.Commit();
+        True("Strength 40 saved from the editor: refused, said in the window", refused is { Ok: false } && e.Verdict.Text?.Contains("Strength 40") == true && e.IsVisible, e.Verdict.Text);
+        Both(e, "edit-refused");
+        // then a save through it: gold, and a sword put in the pack
+        e.StatBoxes[0].Text = "12";
+        e.GoldBox.Text = "2,750";
+        e.Tabs.SelectedIndex = 2;
+        e.PackList.SelectedIndex = 5;
+        e.PackItem.Search.Text = "Test Sword";
+        Pump();
+        e.PackItem.Matches.SelectedIndex = 0;
+        Pump();
+        var put = FindButton(e, "Put here");
+        if (put != null) put.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        True("...the sword put in slot 5 from the item picker", e.Draft.Pack[5]?.ItemId == 3, $"{e.Draft.Pack[5]?.ItemId}");
+        var saved = e.Commit();
+        True("...Save: written, the window closed", saved is { Ok: true } && !e.IsVisible, saved?.Text);
+        using (var doc = JsonDocument.Parse(File.ReadAllLines(ew.LogPath("Mira"))[^1]))
+            Check("...one record, detail \"gold, pack\"", (doc.RootElement.GetProperty("cause").GetString(), doc.RootElement.GetProperty("detail").GetString()), ("edited in Save Tool", "gold, pack"));
+        main.Fill();
+        Pump();
+
+        // ---- Parties
+        main.Pages.SelectedItem = PageOf(main, "Parties");
+        Pump();
+        var parties = Inner<PartiesPage>(PageOf(main, "Parties"));
+        Check("Parties: Mira's party listed, with Tobin", parties?.List.ItemsSource?.Cast<PartyView>().Select(p => $"{p.LeaderName}: {string.Join(",", p.Members.Select(m => m.Name))}").FirstOrDefault(), "Mira: Tobin");
+        Both(main, "page-parties");
+        if (parties != null)
+        {
+            parties.Members[1].SelectedIndex = parties.Members[1].ItemsSource!.Cast<object>().ToList().FindIndex(x => x.ToString()!.Contains("Pell"));
+            var r = parties.Save();
+            True("...Pell added to it from the page", r is { Ok: true }, r?.Text);
+        }
+
+        // ---- World, every part
+        main.Fill();
+        main.Pages.SelectedItem = PageOf(main, "World");
+        Pump();
+        var world = Inner<WorldPage>(PageOf(main, "World"));
+        if (world == null) { Fail("the World page", "it is not there"); return; }
+        Check("World: the automap's level 1 drawn, 3 squares explored", world.Grid.View?.Explored.Count, 3);
+        Check("...the rooms of level 1", world.RoomList.ItemsSource?.Cast<WorldPage.RoomRow>().Select(r => r.Standing).FirstOrDefault(), "2 Fixture Rat");
+        Check("...the store's shelves by item", world.StoreList.ItemsSource?.Cast<WorldPage.ShelfRow>().Count(), 2);
+        Check("...the Library's records", world.LibraryList.ItemsSource?.Cast<WorldPage.LibraryRow>().Select(r => r.What).Order().FirstOrDefault(), "Fixture Rat");
+        Check("...the Hall's twelve records", world.HallList.ItemsSource?.Cast<WorldPage.HallRow>().Count(), 12);
+        Check("...the guildmasters: the Nomads Mira's", world.MasterList.ItemsSource?.Cast<WorldPage.MasterRow>().First().Holder, "Mira");
+        Check("...the pens", world.PenList.ItemsSource?.Cast<WorldPage.PenRow>().Single().Name, "Fixture Goblin");
+        Check("...the guild log's lines", world.LogList.ItemsSource?.Cast<WorldPage.LogRow>().Count(), 3);
+        world.Grid.Chosen = (2, 2);
+        string[] parts = { "automap", "rooms", "store", "library", "hall", "guildmasters", "pens", "guildlog" };
+        for (int i = 0; i < parts.Length; i++)
+        {
+            world.Tabs.SelectedIndex = i;
+            Pump();
+            Both(main, "page-world-" + parts[i]);
+        }
+
+        // ---- Mods, Backups
+        main.Pages.SelectedItem = PageOf(main, "Mods");
+        Pump();
+        var mods = Inner<ModsPage>(PageOf(main, "Mods"));
+        True("Mods: kaizen.json listed and shown", mods?.Raw.Text?.Contains("\"Version\":2") == true, mods?.Raw.Text);
+        Both(main, "page-mods");
+        main.Pages.SelectedItem = PageOf(main, "Backups");
+        Pump();
+        var backups = Inner<BackupsPage>(PageOf(main, "Backups"));
+        True("Backups: the backups the edits took, the newest previewed with its characters", backups?.List.ItemsSource?.Cast<BackupFile>().Count() >= 2 && backups.Preview.Text?.Contains("Mira") == true, backups?.Preview.Text);
+        Both(main, "page-backups");
+
+        // ---- bring a character in
+        var tw = TestWorld.Make(Path.Combine(scratch, "editor-window-import"));
+        main.Pages.SelectedIndex = 0;
+        var imp = new ImportDialog(main.World!);
+        imp.Show(main);
+        imp.SourceBox.Text = tw.Dir;
+        imp.Load();
+        Pump();
+        imp.List.SelectedItem = imp.List.ItemsSource!.Cast<ImportCandidate>().First(c => c.Key == tw.Id("Brenna"));
+        Pump();
+        True("the bring-in box: Brenna offered, her name free here", imp.ImportButton.IsEnabled && imp.Verdict.Text?.Contains("free") == true, imp.Verdict.Text);
+        Both(imp, "import");
+        imp.NameBox.Text = "Tobin";
+        Pump();
+        True("...a name this world has: refused as typed", !imp.ImportButton.IsEnabled && imp.Verdict.Text?.Contains("taken") == true, imp.Verdict.Text);
+        imp.NameBox.Text = "Brenna";
+        Pump();
+        var ri = imp.Commit();
+        True("...Bring in: written", ri is { Ok: true }, ri?.Text);
+        main.Fill();
+        Check("...and listed", main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().Any(r => r.Name == "Brenna" && r.Status == "OK"), true);
+        main.Close();
+        Pump();
+    }
+
+    private static Button? FindButton(Control root, string text)
+    {
+        if (root is Button b && b.Content as string == text) return b;
+        IEnumerable<Control> kids = root switch
+        {
+            Panel p => p.Children,
+            ContentControl cc when cc.Content is Control c => new[] { c },
+            Decorator d when d.Child is Control c => new[] { c },
+            ItemsControl ic => ic.Items.OfType<Control>(),
+            _ => Array.Empty<Control>(),
+        };
+        if (root is TabControl tc) kids = tc.Items.OfType<TabItem>().Select(t => t.Content).OfType<Control>();
+        if (root is ScrollViewer sv && sv.Content is Control svc) kids = new[] { svc };
+        foreach (var k in kids)
+            if (FindButton(k, text) is Button found) return found;
+        return null;
+    }
+}
