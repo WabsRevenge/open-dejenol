@@ -147,6 +147,16 @@ public static class Rules
         return (att, def);
     }
 
+    /// <summary>
+    /// <c>M59A1</c>, the A/D interval a character's record caches: <c>adInterval(guild, level)</c> as
+    /// FRMCTYG.BAS:932 sets it after every level, 0 for a guild MDATA1 has not (Storage.OriginalWriter).
+    /// </summary>
+    public static int AdIntervalOf(string guild, int level)
+    {
+        var g = GuildData.All.FirstOrDefault(x => x.Name == guild);
+        return g == null ? 0 : AdInterval(g, level, GuildData.All.Count > 0 && GuildData.All[0].Name == guild);
+    }
+
     /// <summary>Highest guild attack and highest guild defense across memberships (they can come from different guilds).</summary>
     public static (int att, int def) BestGuildAD(Character c)
     {
