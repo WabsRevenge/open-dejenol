@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    What the Save Tool (src/OpenDejenol.SaveTool) and odj-save (src/OpenDejenol.SaveTool.Cli) share
+    with the game: the program's version, read from src/Mordor.App/Mordor.App.csproj, where it is set
+    and nowhere else (docs/RELEASING.md), so the three programs in one folder always say one version;
+    and the target framework. Their Avalonia packages are held to the game's by the tool's checks
+    (tests/OpenDejenol.SaveTool.Check, "packaging") and their published files by
+    tools/publish-savetool.sh (docs/SAVE_TOOL.md, "Packaging").
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OdjGameProject>$(MSBuildThisFileDirectory)Mordor.App/Mordor.App.csproj</OdjGameProject>
+    <Version>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(OdjGameProject)')), '(?s)^.*?&lt;Version&gt;([^&lt;]+)&lt;/Version&gt;.*$', '$1'))</Version>
+    <Product>OpenDejenol</Product>
+  </PropertyGroup>
+</Project>

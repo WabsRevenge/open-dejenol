@@ -75,6 +75,8 @@ TESTS_EXE=./tests/Mordor.Tests/bin/Release/net10.0/Mordor.Tests.exe
 TOOLS_EXE=./tools/Mordor.Tools/bin/Release/net10.0/Mordor.Tools.exe
 UI_EXE=./tests/Mordor.UiCheck/bin/Release/net10.0/Mordor.UiCheck.exe
 APP_OUT=./src/Mordor.App/bin/Release/net10.0
+SAVETOOL_PROJ=tests/OpenDejenol.SaveTool.Check/OpenDejenol.SaveTool.Check.csproj
+SAVETOOL_EXE=./tests/OpenDejenol.SaveTool.Check/bin/Release/net10.0/OpenDejenol.SaveTool.Check.exe
 
 echo "building the test suites and the tools"
 # the build's own exit status, not the grep's: a failed build would otherwise leave the last
@@ -111,6 +113,22 @@ if "$TESTS_EXE" "$GAME" selfcheck; then CHECKED=0; else CHECKED=1; fi
 echo
 echo "== the mod system: loader, default answers, the Quality of Life mod (docs/MODDING.md) =="
 if "$TESTS_EXE" "$GAME" mods; then MODS=0; else MODS=1; fi
+
+echo
+echo "== the Save Tool and odj-save: library, command line, windows headless, packaging (docs/SAVE_TOOL.md) =="
+# OpenDejenol.SaveTool and OpenDejenol.SaveTool.Cli, built with their checks (tests/OpenDejenol.SaveTool.Check),
+# which need no game folder: their worlds are made in scratch folders by the game's own writers, the
+# 0.1 saves are the permanent fixtures, the races and guilds the invented FixtureGame's
+ST_BUILD=$("$DOTNET" build -c Release "$SAVETOOL_PROJ" 2>&1)
+ST_RC=$?
+echo "$ST_BUILD" | grep -E " error |Build succeeded" | head -5
+if [ "$ST_RC" -ne 0 ]; then
+    echo "  FAIL  the Save Tool and its checks did not build (exit $ST_RC)"
+    SAVETOOL=1
+elif timeout 300 "$SAVETOOL_EXE" "$GAME"; then SAVETOOL=0; else
+    [ $? -eq 124 ] && echo "  FAIL  the Save Tool's checks ran past 300 s and were stopped"
+    SAVETOOL=1
+fi
 
 echo
 echo "== the windows, headless: the Automap resized, paged and enlarged (Mordor.UiCheck) =="
@@ -357,6 +375,6 @@ else
     smoke_run || SMOKE=1
 fi
 
-if [ -n "$BROKE" ] || [ "$CHECKED" -ne 0 ] || [ "$MODS" -ne 0 ] || [ "$UI" -ne 0 ] || [ "$SMOKE" -ne 0 ]; then echo; echo "SOMETHING IS WRONG"; exit 1; fi
+if [ -n "$BROKE" ] || [ "$CHECKED" -ne 0 ] || [ "$MODS" -ne 0 ] || [ "$SAVETOOL" -ne 0 ] || [ "$UI" -ne 0 ] || [ "$SMOKE" -ne 0 ]; then echo; echo "SOMETHING IS WRONG"; exit 1; fi
 echo
 echo "all good"

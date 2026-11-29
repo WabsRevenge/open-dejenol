@@ -32,16 +32,19 @@ public sealed class SuiteTests(ITestOutputHelper output)
     [Fact(DisplayName = "windows: the headless window checks (Mordor.UiCheck)")]
     public void Windows() => Run("Mordor.UiCheck", null);
 
+    [Fact(DisplayName = "savetool: the Save Tool, odj-save and their packaging (OpenDejenol.SaveTool.Check); needs no game folder")]
+    public void SaveTool() => Run("OpenDejenol.SaveTool.Check", null, needsGame: false);
+
     /// <summary>The longest a suite may take before it is stopped and failed.</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(20);
 
-    private void Run(string project, string? suite)
+    private void Run(string project, string? suite, bool needsGame = true)
     {
         string? game = Environment.GetEnvironmentVariable("MORDOR_GAMEDIR");
-        Assert.SkipWhen(string.IsNullOrWhiteSpace(game),
+        Assert.SkipWhen(needsGame && string.IsNullOrWhiteSpace(game),
             "MORDOR_GAMEDIR is not set: set it to your Mordor folder (the full game or the shareware) to run the suites, "
             + "e.g. MORDOR_GAMEDIR=/path/to/Mordor dotnet test");
-        Assert.True(Directory.Exists(game), $"MORDOR_GAMEDIR names no folder: {game}");
+        if (needsGame) Assert.True(Directory.Exists(game), $"MORDOR_GAMEDIR names no folder: {game}");
 
         string dir = BuildDir(project);
         string exe = Path.Combine(dir, OperatingSystem.IsWindows() ? project + ".exe" : project);
@@ -54,7 +57,7 @@ public sealed class SuiteTests(ITestOutputHelper output)
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        start.ArgumentList.Add(Path.GetFullPath(game!));
+        if (needsGame) start.ArgumentList.Add(Path.GetFullPath(game!));
         if (suite != null) start.ArgumentList.Add(suite);
         start.Environment["MORDOR_MUTE"] = "1";
         // the suite's apphost finds the runtime through DOTNET_ROOT when the SDK is a private one

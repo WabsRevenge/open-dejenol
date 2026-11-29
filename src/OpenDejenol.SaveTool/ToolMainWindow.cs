@@ -1,0 +1,343 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Mordor.Core.Storage.Tool;
+
+namespace OpenDejenol.SaveTool;
+
+/// <summary>
+/// A page of the main window beside Characters, for the editor's later parts (docs/design/SAVES-0.2.md
+/// 10.2): TODO(step 13) Parties, World, Mods, Backups; TODO(step 12) Game data. A page is made for
+/// the world open, or not shown (null) for one it has nothing for.
+/// </summary>
+public static class ToolPages
+{
+    public static List<Func<ToolWorld, TabItem?>> Extra { get; } = new();
+}
+
+/// <summary>
+/// The Save Tool's window (docs/SAVE_TOOL.md): the world open and what it is, a banner when it is
+/// read-only and why, and its characters - id, name, status, records, last saved - with Rename,
+/// Clear Review and History; Check and Convert for the whole world.
+/// </summary>
+public sealed class ToolMainWindow : Window
+{
+    private static readonly GridLength[] Columns =
+    {
+        new(120), new(1, GridUnitType.Star), new(120), new(70), new(160),
+    };
+
+    internal string By => "Save Tool " + ToolInfo.Version;
+
+    public ToolWorld? World { get; private set; }
+
+    internal TextBlock FirstHeading { get; }
+    internal TextBlock WorldText { get; }
+    internal TextBlock KindText { get; }
+    internal Border Banner { get; }
+    internal TextBlock BannerText { get; }
+    internal ListBox CharacterList { get; }
+    internal TextBlock DetailText { get; }
+    internal TextBlock StatusText { get; }
+    internal TabControl Pages { get; }
+    internal Button RenameButton { get; }
+    internal Button ReviewButton { get; }
+    internal Button HistoryButton { get; }
+    internal Button CheckButton { get; }
+    internal Button ConvertButton { get; }
+
+    /// <summary>A row of the list: a 0.2 character, or a 0.1 one as the conversion would meet it.</summary>
+    internal sealed record Row(string Id, string Name, string Status, string Records, string Saved, IBrush Ink, ToolCharacter? Character, string Details);
+
+    public ToolMainWindow()
+    {
+        Title = "OpenDejenol Save Tool";
+        Width = 940;
+        Height = 600;
+        MinWidth = 640;
+        MinHeight = 400;
+        ToolApp.Dress(this);
+
+        WorldText = ToolUi.Text("", ToolPalette.Navy, bold: true, size: 14);
+        KindText = ToolUi.Text("", ToolPalette.Muted);
+        var open = ToolUi.Button("Open folder...", async () => await PickFolder());
+        var openZip = ToolUi.Button("Open zip...", async () => await PickZip());
+        CheckButton = ToolUi.Button("Check", async () => await RunCheck());
+        ConvertButton = ToolUi.Button("Convert...", async () => await RunConvert());
+        var head = new DockPanel { LastChildFill = true };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, openZip, CheckButton, ConvertButton } };
+        DockPanel.SetDock(buttons, Dock.Right);
+        head.Children.Add(buttons);
+        head.Children.Add(new StackPanel { Spacing = 2, Children = { WorldText, KindText } });
+        var header = new Border { Background = ToolPalette.Banner, Padding = new Thickness(12, 8), Child = head };
+
+        BannerText = ToolUi.Text("", ToolPalette.Warning, bold: true, wrap: true);
+        Banner = new Border { Padding = new Thickness(12, 6), Background = ToolPalette.Well, BorderBrush = ToolPalette.Warning, BorderThickness = new Thickness(0, 0, 0, 1), Child = BannerText, IsVisible = false };
+
+        CharacterList = new ListBox
+        {
+            Background = ToolPalette.List,
+            Foreground = ToolPalette.Text,
+            ItemTemplate = new FuncDataTemplate<Row>((r, _) => r == null ? new TextBlock() : ToolUi.Row(Columns,
+                Mono(ToolUi.Text(r.Id, ToolPalette.Muted)), ToolUi.Text(r.Name), ToolUi.Text(r.Status, r.Ink, bold: r.Ink != ToolPalette.Text),
+                ToolUi.Text(r.Records, ToolPalette.Muted), ToolUi.Text(r.Saved, ToolPalette.Muted))),
+        };
+        CharacterList.SelectionChanged += (_, _) => ShowSelected();
+        FirstHeading = ToolUi.Text("Id", ToolPalette.Caption, bold: true);
+        var heading = ToolUi.Row(Columns,
+            FirstHeading, ToolUi.Text("Name", ToolPalette.Caption, bold: true),
+            ToolUi.Text("Status", ToolPalette.Caption, bold: true), ToolUi.Text("Records", ToolPalette.Caption, bold: true),
+            ToolUi.Text("Last saved (UTC)", ToolPalette.Caption, bold: true));
+        // over the rows: the list's border and its items' padding
+        heading.Margin = new Thickness(13, 0, 13, 4);
+
+        RenameButton = ToolUi.Button("Rename...", async () => await RenameSelected());
+        ReviewButton = ToolUi.Button("Clear Review", async () => await ClearReviewSelected());
+        HistoryButton = ToolUi.Button("History...", () => HistorySelected());
+        DetailText = ToolUi.Text("", ToolPalette.Text, wrap: true);
+        var side = new StackPanel
+        {
+            Width = 260,
+            Margin = new Thickness(10, 0, 0, 0),
+            Spacing = 8,
+            Children =
+            {
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { RenameButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { ReviewButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { HistoryButton } },
+                new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0), Child = DetailText },
+            },
+        };
+        var left = new DockPanel();
+        DockPanel.SetDock(heading, Dock.Top);
+        left.Children.Add(heading);
+        left.Children.Add(new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(1), Child = CharacterList });
+        var listPanel = new DockPanel();
+        DockPanel.SetDock(side, Dock.Right);
+        side.Margin = new Thickness(10, 22, 0, 0);
+        listPanel.Children.Add(side);
+        listPanel.Children.Add(left);
+
+        Pages = new TabControl { Margin = new Thickness(8, 4, 8, 0) };
+        Pages.Items.Add(new TabItem { Header = "Characters", Content = new Border { Padding = new Thickness(4, 8, 4, 4), Child = listPanel } });
+
+        StatusText = ToolUi.Text("", ToolPalette.Muted);
+        var status = new Border { Padding = new Thickness(12, 4), BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(0, 1, 0, 0), Child = StatusText };
+
+        var root = new DockPanel();
+        DockPanel.SetDock(header, Dock.Top);
+        DockPanel.SetDock(Banner, Dock.Top);
+        DockPanel.SetDock(status, Dock.Bottom);
+        root.Children.Add(header);
+        root.Children.Add(Banner);
+        root.Children.Add(status);
+        root.Children.Add(Pages);
+        Content = root;
+        Closed += (_, _) => World?.Dispose();
+        ShowSelected();
+    }
+
+    // ------------------------------------------------------------------ the world
+
+    /// <summary>Nothing open yet: says how to open one.</summary>
+    public void ShowNoWorld()
+    {
+        ToolPalette.Apply("Dark");
+        WorldText.Text = "No world open";
+        KindText.Text = "Open a saves folder, or a zip of one, to see its characters.";
+        Fill();
+    }
+
+    /// <summary>A folder or zip opened (the one open before is let go of, its lock with it). Says why when it cannot be.</summary>
+    public void OpenWorld(string path, ToolOptions? options = null)
+    {
+        World?.Dispose();
+        World = null;
+        try
+        {
+            World = ToolWorld.Open(path, options ?? new ToolOptions { By = By, FindGameDir = GameDirForV01 });
+        }
+        catch (Exception e)
+        {
+            WorldText.Text = path;
+            KindText.Text = $"It could not be opened: {e.Message}";
+            Fill();
+            return;
+        }
+        ToolPalette.Apply(World.Theme);
+        Fill();
+    }
+
+    private static string? GameDirForV01()
+    {
+        try { return Mordor.Core.GameFolder.Resolve().Found?.Dir; }
+        catch { return null; }
+    }
+
+    /// <summary>The window filled from the world as it is now.</summary>
+    internal void Fill()
+    {
+        var w = World;
+        Banner.IsVisible = w?.ReadOnly == true;
+        BannerText.Text = w?.ReadOnly == true ? "Read-only. " + w.ReadOnlyReason : "";
+        if (w != null)
+        {
+            WorldText.Text = w.Source;
+            KindText.Text = w.Kind switch
+            {
+                WorldKind.V02 => $"A 0.2 world, last written by {(w.WrittenBy == "" ? "an unknown version" : "OpenDejenol " + w.WrittenBy)}"
+                                 + (w.GameDataCopy is { Length: > 0 } g ? $", played on the game data copy \"{g}\"" : ""),
+                WorldKind.V01 => "0.1 saves: read only here. Convert them to 0.2 to play them in this version.",
+                WorldKind.TooNew => $"Saves of a newer OpenDejenol ({w.WrittenBy})",
+                _ => "No world in this folder",
+            };
+        }
+        var rows = new List<Row>();
+        FirstHeading.Text = w?.Kind == WorldKind.V01 ? "0.1 file" : "Id";
+        StatusText.Text = "";
+        if (w?.Kind == WorldKind.V01)
+        {
+            if (w.V01 != null)
+            {
+                var plan = V01Preflight.Build(w.V01, null);
+                foreach (var c in plan.Characters)
+                    rows.Add(new Row(c.FileName, c.Name, ToolCharacter.Words(c.Status), "", "", InkOf(c.Status), null,
+                        c.Reasons.Count == 0 ? "Converts as it is." : string.Join("\n", c.Reasons)));
+                int renames = plan.NeedingRename.Count();
+                StatusText.Text = $"{plan.Characters.Count} character files in these 0.1 saves"
+                                  + (renames > 0 ? $"; {renames} need a new name for the converted copy" : "");
+            }
+            else StatusText.Text = "The 0.1 characters could not be read: " + w.V01Error;
+        }
+        else if (w != null)
+            foreach (var c in w.Characters)
+                rows.Add(new Row(c.Id, c.Name, c.StatusText, c.Records.ToString(CultureInfo.InvariantCulture),
+                    c.LastSaved?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "", InkOf(c.Status), c,
+                    c.Reasons.Count == 0 ? "Nothing to put right." : string.Join("\n", c.Reasons)));
+        string? keep = (CharacterList.SelectedItem as Row)?.Id;
+        CharacterList.ItemsSource = rows;
+        CharacterList.SelectedItem = rows.FirstOrDefault(r => r.Id == keep) ?? rows.FirstOrDefault();
+        if (w != null && w.Kind != WorldKind.V01)
+        {
+            int bad = w.Characters.Count(c => c.Status != ToolCharacterStatus.Ok);
+            StatusText.Text = $"{w.Characters.Count} character{(w.Characters.Count == 1 ? "" : "s")}"
+                              + (bad > 0 ? $", {bad} to put right before the game plays {(bad == 1 ? "it" : "them")}" : ", all OK");
+        }
+        CheckButton.IsEnabled = w != null && w.Kind != WorldKind.Empty;
+        ConvertButton.IsEnabled = w != null && w.Kind is WorldKind.V01 or WorldKind.V02;
+
+        // the later pages, made afresh for this world
+        while (Pages.Items.Count > 1) Pages.Items.RemoveAt(1);
+        if (w != null)
+            foreach (var make in ToolPages.Extra)
+                if (make(w) is TabItem page) Pages.Items.Add(page);
+        ShowSelected();
+    }
+
+    private static TextBlock Mono(TextBlock t)
+    {
+        t.FontFamily = ToolUi.Mono;
+        return t;
+    }
+
+    private static IBrush InkOf(ToolCharacterStatus s) => s switch
+    {
+        ToolCharacterStatus.Ok => ToolPalette.Text,
+        ToolCharacterStatus.Review or ToolCharacterStatus.NeedsRename => ToolPalette.Warning,
+        _ => ToolPalette.Maroon,
+    };
+
+    internal ToolCharacter? Selected => (CharacterList.SelectedItem as Row)?.Character;
+
+    private void ShowSelected()
+    {
+        var row = CharacterList.SelectedItem as Row;
+        var c = row?.Character;
+        bool canWrite = World is { ReadOnly: false };
+        DetailText.Text = row == null ? "" : $"{row.Name}{(row.Name.Length > 0 ? "\n" : "")}{row.Details}";
+        RenameButton.IsEnabled = canWrite && c != null && c.Status is not (ToolCharacterStatus.CorruptLog or ToolCharacterStatus.Unreadable);
+        ReviewButton.IsEnabled = canWrite && c?.Review != null && c.Status != ToolCharacterStatus.CorruptLog;
+        HistoryButton.IsEnabled = c?.Log != null;
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    private async Task PickFolder()
+    {
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Open a saves folder", AllowMultiple = false });
+        if (picked.Count > 0 && picked[0].TryGetLocalPath() is string path) OpenWorld(path);
+    }
+
+    private async Task PickZip()
+    {
+        var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Open a zip of saves",
+            AllowMultiple = false,
+            FileTypeFilter = new[] { new FilePickerFileType("Zip") { Patterns = new[] { "*.zip" } } },
+        });
+        if (picked.Count > 0 && picked[0].TryGetLocalPath() is string path) OpenWorld(path);
+    }
+
+    /// <summary>The rename box for the character chosen; the list read again after a rename.</summary>
+    internal async Task RenameSelected()
+    {
+        if (World is not ToolWorld w || Selected is not ToolCharacter c) return;
+        var dialog = new RenameDialog(w, c);
+        var result = await dialog.ShowDialog<EditResult?>(this);
+        if (result is { Ok: true })
+        {
+            Fill();
+            StatusText.Text = $"Renamed: record {result.Seq} written" + (result.Rewritten is { Total: > 0 } r ? $", and {r}" : "")
+                              + (result.Backup != null ? $". A backup from before it: {Path.GetFileName(result.Backup)}" : "");
+        }
+    }
+
+    internal async Task ClearReviewSelected()
+    {
+        if (World is not ToolWorld w || Selected is not ToolCharacter c) return;
+        if (!await ToolUi.Ask(this, "Clear Review", $"{c.Name} was set aside to be looked at:\n\n{c.Review}\n\nClear it, so the game plays {c.Name} again?", "Clear", "Cancel")) return;
+        var r = w.ClearReview(c.Id);
+        Fill();
+        if (!r.Ok) await ToolUi.Tell(this, r.Title, r.Text);
+        else StatusText.Text = $"Review cleared: record {r.Seq} written";
+    }
+
+    internal HistoryWindow? HistorySelected()
+    {
+        if (World is not ToolWorld w || Selected is not ToolCharacter c || w.History(c.Id) is not CharacterHistory h) return null;
+        var win = new HistoryWindow(w, c, h, By);
+        win.Show(this);
+        return win;
+    }
+
+    internal async Task RunCheck()
+    {
+        if (World is not ToolWorld w) return;
+        w.Reload();
+        Fill();
+        var report = w.Check();
+        new CheckWindow(w, report).Show(this);
+        StatusText.Text = report.Unreadable != null ? "The check could not read it: " + report.Unreadable
+            : report.HasProblems ? $"Check: {report.Problems} problem{(report.Problems == 1 ? "" : "s")} found" : "Check: no problems found";
+        await Task.CompletedTask;
+    }
+
+    internal async Task RunConvert()
+    {
+        if (World is not ToolWorld w) return;
+        await new ConvertDialog(w, By).ShowDialog(this);
+    }
+}
+
+/// <summary>The tool's version: the game's (OpenDejenol.SaveTool.Shared.props).</summary>
+public static class ToolInfo
+{
+    public static string Version =>
+        typeof(ToolInfo).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "";
+}
