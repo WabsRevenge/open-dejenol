@@ -419,6 +419,28 @@ public partial class TitleWindow : Window
         return _dungeon[k.DungeonLevel - 1].AreaIdAt(k.X, k.Y);
     });
 
+    /// <summary>
+    /// Options chose other game data (a copy, or the game folder's own files; GameDataCopy): MDATA1's
+    /// tables are read again as at the start, and the items and dungeon above are dropped to be read
+    /// afresh. The game started next reads every table through GameFiles.DataFile, so it is on the
+    /// new choice throughout. A table that will not read is said as the start says it.
+    /// </summary>
+    private async System.Threading.Tasks.Task ReloadGameData()
+    {
+        _items = null;
+        _dungeon = null;
+        try
+        {
+            Mdata1.LoadFrom(GameDir); RaceData.LoadFrom(GameDir);
+            GuildData.LoadFrom(GameDir);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("loading MDATA1", ex);
+            await OriginalBox.Tell(this, "ERROR!", "Error reading " + GameFiles.DataFile(GameDir, "MDATA1.MDR") + "!");
+        }
+    }
+
     // ---- cmdCommand_Click, button by button ----
 
     /// <summary>
@@ -574,6 +596,8 @@ public partial class TitleWindow : Window
         await OriginalBox.ShowOver(win, this);
         // the fonts too: the Hall of Records and the next game's windows are drawn in them (UiFonts)
         if (win.Accepted) { Audio.Apply(GameOptions.Load(GameDir)); UiFonts.Use(GameOptions.Load(GameDir)); }
+        // another game data chosen (GameDataCopy): the tables read again from it, as at the start
+        if (win.Accepted && win.GameDataChanged) await ReloadGameData();
         ShowMenuState();
     }
 
