@@ -189,8 +189,9 @@ echo "== start-up smoke: the Release app in town and in the dungeon, for a crash
 # It may run while the game is being played, so it keeps to what it made itself:
 #   - it runs a copy of the Release build from a scratch folder (the game is played from Debug,
 #     and the copy never holds the build folder's files open);
-#   - saves go to a new scratch folder (MORDOR_SAVES), never the real saves, with a settings.ini
-#     there that switches the Quality of Life mod on, and MORDOR_MODS names the copy's own mods;
+#   - saves go to a new scratch folder (MORDOR_SAVES), never the real saves, with a config/settings.ini
+#     there (the 0.2 layout) that switches the Quality of Life mod on, and MORDOR_MODS names the
+#     copy's own mods;
 #   - the crash log is a scratch file of its own (MORDOR_CRASHLOG), so the real crash.log is
 #     neither written nor read;
 #   - it stops only the processes it started, by their own process ids - and only while that id
@@ -305,7 +306,9 @@ $(cygpath -m "$MORDOR_REAL_SAVES")"
         done <<EOF
 $REAL_SAVES
 EOF
-        printf "[Mod:QoL]\nEnabled=True\n" > "$saves/settings.ini"
+        # in config/, as 0.2 keeps it: a settings.ini at the top is a 0.1 file, which the game refuses
+        mkdir -p "$saves/config"
+        printf "[Mod:QoL]\nEnabled=True\n" > "$saves/config/settings.ini"
         SMOKE_PIDFILES="$pidfile"
         # MORDOR_GAMEDIR: the copy runs from a scratch folder, where looking beside the port
         # (GameFolder, docs/GAME_FILES.md) would find no game_files
@@ -321,7 +324,7 @@ EOF
         alive=0
         case "$said" in *alive*) alive=1 ;; esac
         case "$said" in *left*) echo "  FAIL  $mode: the app would not stop ($said)"; failed=1 ;; esac
-        if ! grep -q "Enabled=True" "$saves/settings.ini" 2>/dev/null; then
+        if ! grep -q "Enabled=True" "$saves/config/settings.ini" 2>/dev/null; then
             echo "  note  $mode: settings.ini no longer switches QoL on"
         fi
         if [ "$alive" -ne 1 ]; then

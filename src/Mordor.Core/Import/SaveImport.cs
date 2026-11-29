@@ -5,7 +5,7 @@ namespace Mordor.Core.Import;
 /// <summary>
 /// Writes what <see cref="OriginalSaves"/> read into the port's saves folder. The safe way round:
 /// <list type="bullet">
-/// <item>everything the folder holds is copied first into <c>BACKUP\before-import-&lt;time&gt;</c>
+/// <item>the world the folder holds is copied first into <c>backups/before-import-&lt;time&gt;</c>
 /// inside it - a folder the Options window's Restore can bring back;</item>
 /// <item>a character is written only if asked for by name, and the caller asks only after the
 /// player has said so for each character whose name the port already has (<see cref="Plan"/>
@@ -21,7 +21,7 @@ public static class SaveImport
     /// <summary>One character the import can write, and whether the port already has one of that name.</summary>
     public sealed record CharacterChoice(ImportedCharacter Imported, bool Exists, string File);
 
-    /// <summary>One port file the world import would write, and whether the saves folder has it already.</summary>
+    /// <summary>One part of the world the import would write (its file, or its folder for the per-level ones, relative to the saves folder), and whether the saves folder has it already.</summary>
     public sealed record WorldChoice(string File, string Holds, bool Exists);
 
     public sealed record ImportPlan(List<CharacterChoice> Characters, List<WorldChoice> World);
@@ -44,18 +44,20 @@ public static class SaveImport
         }
         var folder = new SaveFolder(savesDir);
         var world = new List<WorldChoice>();
-        void W(bool have, string file, string holds)
+        void W(bool have, string path, string holds)
         {
-            if (have) world.Add(new WorldChoice(file, holds, File.Exists(folder.Named(file))));
+            if (!have) return;
+            string rel = System.IO.Path.GetRelativePath(savesDir, path).Replace('\\', '/');
+            world.Add(new WorldChoice(rel, holds, File.Exists(path) || (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())));
         }
-        W(src.Automap != null, SaveFolder.AutomapName, "the automap (MDATA8)");
-        W(src.Dungeon != null || src.DeepestReached != null, SaveFolder.DungeonName, "the rooms, respawn tallies and deepest level (MDATA10, MDATA8)");
-        W(src.Store != null, SaveFolder.StoreName, "the General Store's shelves (MDATA6)");
-        W(src.Library != null, SaveFolder.LibraryName, "the Library (MDATA13)");
-        W(src.Hall != null, SaveFolder.RecordsName, "the Hall of Records (MDATA14)");
-        W(src.Guildmasters != null, SaveFolder.GuildmastersName, "the guildmasters (MDATA7)");
-        W(src.Pens != null, SaveFolder.ConfinementName, "the Confinement's pens (MDATA15)");
-        W(src.GuildLog != null, SaveFolder.GuildLogName, "the guild log (MDATA9)");
+        W(src.Automap != null, folder.AutomapDir, "the automap (MDATA8)");
+        W(src.Dungeon != null || src.DeepestReached != null, folder.DungeonDir, "the rooms, respawn tallies and deepest level (MDATA10, MDATA8)");
+        W(src.Store != null, folder.StoreFile, "the General Store's shelves (MDATA6)");
+        W(src.Library != null, folder.LibraryFile, "the Library (MDATA13)");
+        W(src.Hall != null, folder.RecordsFile, "the Hall of Records (MDATA14)");
+        W(src.Guildmasters != null, folder.GuildmastersFile, "the guildmasters (MDATA7)");
+        W(src.Pens != null, folder.ConfinementFile, "the Confinement's pens (MDATA15)");
+        W(src.GuildLog != null, folder.GuildLogFile, "the guild log (MDATA9)");
         return new ImportPlan(chars, world);
     }
 
@@ -77,21 +79,28 @@ public static class SaveImport
     }
 
     /// <summary>
-    /// Copy every file at the top of the saves folder into a new <c>BACKUP\before-import-yyyyMMdd-HHmmss</c>
-    /// inside it. Null when there was nothing to keep. Throws when a copy fails, so nothing is written
-    /// over a folder that could not be kept.
+    /// Copy the world the saves folder holds (<see cref="SaveFolder.WorldFilesToCopy"/>: the marker, the
+    /// characters, the world files, the mods' files) into a new <c>backups/before-import-yyyyMMdd-HHmmss</c>
+    /// inside it, each at its path. Null when there was nothing to keep. Throws when a copy fails, so
+    /// nothing is written over a folder that could not be kept.
     /// </summary>
     public static string? Backup(string savesDir, DateTime now)
     {
         if (!Directory.Exists(savesDir)) return null;
         var folder = new SaveFolder(savesDir);
-        var files = folder.TopFiles();
-        if (files.Length == 0) return null;
+        var files = folder.WorldFilesToCopy();
+        if (files.Count == 0) return null;
         string first = folder.BeforeImportDir(now);
         string dir = first;
         for (int n = 2; Directory.Exists(dir); n++) dir = first + "-" + n;
+        var into = new SaveFolder(dir);
         Directory.CreateDirectory(dir);
-        foreach (string f in files) File.Copy(f, Path.Combine(dir, Path.GetFileName(f)), overwrite: false);
+        foreach (string f in files)
+        {
+            string to = into.Relative(f);
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
+            File.Copy(folder.Relative(f), to, overwrite: false);
+        }
         return dir;
     }
 
@@ -115,40 +124,71 @@ public static class SaveImport
         {
             string name = choice.Imported.Name;
             if (!chosen.Contains(name)) { skipped.Add(name); continue; }
-            choice.Imported.Character!.Save(new SaveFolder(savesDir).Named(choice.File));
+            var ch = choice.Imported.Character!;
+            // a character new to this world is given its own id (Storage.WorldIds); one replacing a
+            // character of the name keeps that one's, so the roster, parties and guilds still find it
+            ch.Id = Storage.WorldIds.Index(savesDir).FirstOrDefault(e => string.Equals(e.Name.TrimEnd(), name.TrimEnd(), StringComparison.OrdinalIgnoreCase)).Id
+                    ?? Storage.WorldIds.New(savesDir);
+            ch.Save(new SaveFolder(savesDir).CharacterFile(name));
             Roster.Added(savesDir, name, existing);
             if (!existing.Contains(name)) existing.Add(name);
             writtenNames.Add(name);
-            written.Add(choice.File);
+            written.Add(SaveFolder.CharactersName + "/" + choice.File);
         }
         foreach (var ic in src.Characters.Where(c => c.Character == null)) skipped.Add(ic.Name);
 
-        // a remembered party comes with its leader: party-<leader>.json, as Party.SaveParty writes it
+        // a remembered party comes with its leader: world/parties.bin, by id, as Party.SaveParty writes it
+        var index = Storage.WorldIds.Index(savesDir);
+        var imported = new List<(string Leader, List<string> Members)>();
         foreach (var p in src.Parties)
         {
             if (!writtenNames.Contains(p.Leader)) continue;
-            string file = SaveFolder.PartyFileName(p.Leader);
-            SafeFile.WriteAllText(new SaveFolder(savesDir).Named(file),
-                JsonSerializer.Serialize(new { Leader = p.Leader, Members = p.Members }, new JsonSerializerOptions { WriteIndented = true }));
-            written.Add(file);
+            string? leader = Storage.WorldIds.IdOf(index, p.Leader);
+            if (leader == null) continue;
+            var members = p.Members.Where(m => m != p.Leader).Select(m => Storage.WorldIds.IdOf(index, m)).OfType<string>()
+                .Distinct().Where(m => m != leader).Take(Storage.Binary.PartiesCodec.MaxMembers).ToList();
+            imported.Add((leader, members));
+        }
+        if (imported.Count > 0)
+        {
+            string file = new SaveFolder(savesDir).PartiesFile;
+            var parties = Storage.WorldFiles.Read(file, Storage.Binary.PartiesCodec.Decode,
+                () => new SortedDictionary<string, List<string>>(StringComparer.Ordinal), "the remembered parties", out bool readOnly);
+            if (!readOnly)
+            {
+                foreach (var (leader, members) in imported) parties[leader] = members;
+                Storage.WorldFiles.Write(file, Storage.Binary.PartiesCodec.Encode(parties));
+                written.Add(System.IO.Path.GetRelativePath(savesDir, file).Replace('\\', '/'));
+            }
         }
 
         if (world)
         {
-            if (src.Automap != null) { src.Automap.Save(savesDir); written.Add(SaveFolder.AutomapName); }
+            string Rel(string path) => System.IO.Path.GetRelativePath(savesDir, path).Replace('\\', '/');
+            var f = new SaveFolder(savesDir);
+            if (src.Automap != null) { src.Automap.Save(savesDir); written.Add(Rel(f.AutomapDir)); }
             if (src.Dungeon != null || src.DeepestReached != null)
             {
                 var d = src.Dungeon ?? DungeonState.Load(savesDir);
                 if (src.DeepestReached is int deepest) d.DeepestReached = deepest;
                 d.Save(savesDir);
-                written.Add(SaveFolder.DungeonName);
+                written.Add(Rel(f.DungeonDir));
             }
-            if (src.Store != null) { src.Store.Save(savesDir); written.Add(SaveFolder.StoreName); }
-            if (src.Library != null) { src.Library.Save(savesDir); written.Add(SaveFolder.LibraryName); }
-            if (src.Hall != null) { src.Hall.Save(savesDir); written.Add(SaveFolder.RecordsName); }
-            if (src.Guildmasters != null) { src.Guildmasters.Save(savesDir); written.Add(SaveFolder.GuildmastersName); }
-            if (src.Pens != null) { src.Pens.Save(savesDir); written.Add(SaveFolder.ConfinementName); }
-            if (src.GuildLog != null) { GuildLog.Rewrite(savesDir, src.GuildLog); written.Add(SaveFolder.GuildLogName); }
+            if (src.Store != null) { src.Store.Save(savesDir); written.Add(Rel(f.StoreFile)); }
+            if (src.Library != null) { src.Library.Save(savesDir); written.Add(Rel(f.LibraryFile)); }
+            if (src.Hall != null) { src.Hall.Save(savesDir); written.Add(Rel(f.RecordsFile)); }
+            if (src.Guildmasters != null)
+            {
+                // a holder who is a character of this world holds the guild by its id (docs/design/SAVES-0.2.md
+                // 3.2); a seeded master, or a name no character has, stays a name, nobody's (SaveWorld.AssignIds)
+                var held = Storage.WorldIds.Index(savesDir);
+                foreach (var (g, h) in src.Guildmasters.Held)
+                    if (h != null) h.Id = h.Name == "" || Guildmasters.IsSeeded(g, h) ? null : Storage.WorldIds.IdOf(held, h.Name);
+                src.Guildmasters.Save(savesDir);
+                written.Add(Rel(f.GuildmastersFile));
+            }
+            if (src.Pens != null) { src.Pens.Save(savesDir); written.Add(Rel(f.ConfinementFile)); }
+            if (src.GuildLog != null) { GuildLog.Rewrite(savesDir, src.GuildLog); written.Add(Rel(f.GuildLogFile)); }
         }
         return new ImportResult(backup, written, skipped);
     }

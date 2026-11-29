@@ -71,7 +71,7 @@ static class StoreExitCheck
                 int slot = 1;
                 foreach (var it in items.Where(i => i.Id > 0 && i.Cursed == 0 && !ItemUse.IsGuildIssued(i)).Take(6))
                     hero.Pack[slot++] = new InventorySlot { ItemId = it.Id, Known = IdLevel.All };
-                hero.Save(Path.Combine(scratch, Character.SafeFileName(hero.Name) + ".json"));
+                hero.Save(new SaveFolder(scratch).CharacterFile(hero.Name));
                 // a full Store: every item the shop sells, several of each alignment, so the list scrolls
                 var stock = StoreStock.CreateInitial(items);
                 foreach (var it in items.Where(i => i.Id > 0).Take(120))

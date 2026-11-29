@@ -1,3 +1,5 @@
+using Mordor.Core.Storage;
+using Mordor.Core.Storage.Binary;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,9 +14,9 @@ namespace Mordor.Core;
 /// monsters that are in a room and go back, it's empty. That's because they're dead! However, after a
 /// period of time, the dungeon will repopulate with new monsters."
 ///
-/// Shared by every character, like the automap, and stored beside the saves: each level's rooms in
-/// a file of its own, dungeon-01.json, dungeon-02.json, ..., as the original keeps them in the level's
-/// part of MDATA10, and the dungeon-wide facts in dungeon.json (<see cref="Save"/>).
+/// Shared by every character, like the automap, and kept with the world: each level's rooms in a
+/// file of its own, world/dungeon/01.bin, 02.bin, ..., as the original keeps them in the level's part
+/// of MDATA10, and the deepest level reached in world/world.bin (<see cref="Save"/>).
 /// </summary>
 public sealed class DungeonState
 {
@@ -177,20 +179,6 @@ public sealed class DungeonState
 
     // ------------------------------------------------------------------ the files
 
-    /// <summary>
-    /// The layout written: 2 is a file per level beside a small dungeon.json. The single dungeon.json
-    /// of 0.1.8 and before has no number (read as 0) and holds the rooms itself.
-    /// </summary>
-    private const int Layout = 2;
-
-    /// <summary>A level's own file: dungeon-01.json for level 1, and so on (<see cref="SaveFolder.DungeonLevelFile"/>).</summary>
-    public static string LevelPath(string savesDir, int level) => new SaveFolder(savesDir).DungeonLevelFile(level);
-
-    /// <summary>Whether a file is one of the levels' own files (dungeon-NN.json), not a character (<see cref="SaveFolder.IsDungeonLevelFile"/>).</summary>
-    public static bool IsLevelFile(string path) => SaveFolder.IsDungeonLevelFile(path);
-
-    private static int? LevelOfFile(string name) => SaveFolder.LevelOfFile(name);
-
     private static bool Split(string key, out int level, out int area)
     {
         level = area = 0;
@@ -207,22 +195,84 @@ public sealed class DungeonState
     /// <summary>Each level's tally as its file holds it.</summary>
     private readonly Dictionary<int, int> _writtenTally = new();
     private int _writtenDeepest;
-    /// <summary>dungeon.json is missing, unreadable or in the old layout, and is to be written.</summary>
+    /// <summary>world.bin is missing, and is to be written.</summary>
     private bool _topDirty = true;
     /// <summary>
     /// Not read from the files - a new state, or one given a whole new set of rooms: the next save
-    /// writes every level, and empties the file of a level it has nothing for, as the single file
-    /// was once written whole.
+    /// writes every level, and empties the file of a level it has nothing for.
     /// </summary>
     private bool _whole = true;
-    /// <summary>The dungeon.json on disk is the old single file, not yet kept as dungeon.json.old.</summary>
+    /// <summary>The 0.1 single dungeon.json was read (<see cref="FromFiles"/>), not split.</summary>
     private bool _legacyPending;
+    /// <summary>Level files there that could not be read, and world.bin likewise: never written by this state (Storage.WorldFiles).</summary>
+    private readonly HashSet<int> _readOnly = new();
+    private bool _topReadOnly;
 
     private static readonly RoomRecord Zero = new();
     private static readonly FoeSlot ZeroFoe = new();
 
     /// <summary>For the tests: called with each dungeon file's path just before it is written; a throw stands for the game dying there.</summary>
     public static Action<string>? BeforeWrite { get; set; }
+
+    /// <summary>Whether two Foes() records hold the same, field for field.</summary>
+    public static bool Same(FoeSlot a, FoeSlot b) =>
+        a.Ref == b.Ref && a.KnownAs == b.KnownAs && a.GroupCount == b.GroupCount && a.Att == b.Att && a.Def == b.Def
+        && a.Hits == b.Hits && a.MaxHits == b.MaxHits && a.Alignment == b.Alignment && a.IdLevel == b.IdLevel
+        && a.Engaged == b.Engaged && a.JoinOffer == b.JoinOffer && a.Stamp.Equals(b.Stamp);
+
+    /// <summary>Whether two rooms' records hold the same, field for field; a Foes() record not there is a zeroed one.</summary>
+    public static bool Same(RoomRecord a, RoomRecord b)
+    {
+        if (a.TreasureClass != b.TreasureClass || a.Lead != b.Lead || a.Gold != b.Gold || a.ChestTrap != b.ChestTrap || a.ChestLock != b.ChestLock)
+            return false;
+        for (int i = 0; i < Math.Max(a.Foes.Length, b.Foes.Length); i++)
+            if (!Same(i < a.Foes.Length ? a.Foes[i] : ZeroFoe, i < b.Foes.Length ? b.Foes[i] : ZeroFoe)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The dungeon as the world holds it: <c>world/world.bin</c> (the deepest level reached) and every
+    /// level's file, <c>world/dungeon/NN.bin</c> (DungeonLevelCodec). A missing file, room or field reads
+    /// as zero, as the level's zeroed records do; a file that will not read is set aside, and its
+    /// level (or the deepest level) is read as empty and never written this run (Storage.WorldFiles).
+    /// </summary>
+    public static DungeonState Load(string savesDir)
+    {
+        var folder = new SaveFolder(savesDir);
+        var state = new DungeonState();
+        int? deepest = WorldFiles.Read<int?>(folder.WorldStateFile, b => WorldCodec.Decode(b), () => null,
+            "the deepest level reached", out state._topReadOnly);
+        if (deepest is int d)
+        {
+            state.DeepestReached = state._writtenDeepest = d;
+            state._topDirty = false;
+        }
+        foreach (var (level, file) in folder.DungeonLevelFiles())
+        {
+            bool read = WorldFiles.Read(file, b => { DungeonLevelCodec.Decode(b, state, level); return true; }, () => false,
+                $"the rooms of level {level}", out bool readOnly);
+            if (readOnly) state._readOnly.Add(level);
+            if (read && state.Tally.TryGetValue(level, out int t)) state._writtenTally[level] = t;
+        }
+        state._whole = false;
+        state._dirty.Clear();
+        return state;
+    }
+
+    /// <summary>
+    /// Whether the rooms were read from the old single dungeon.json (0.1.8 and before) by
+    /// <see cref="FromFiles"/>, which reads it in memory as the levels it holds.
+    /// </summary>
+    [JsonIgnore]
+    public bool FromSingleFile => _legacyPending;
+
+    // ---- 0.1's files: dungeon.json and dungeon-NN.json (Storage.V01Reader; the size report)
+
+    /// <summary>
+    /// The layout 0.1 wrote: 2 is a file per level beside a small dungeon.json. The single dungeon.json
+    /// of 0.1.8 and before has no number (read as 0) and holds the rooms itself.
+    /// </summary>
+    private const int Layout = 2;
 
     /// <summary>No indentation, and a field at its default (zero, or no value) left out.</summary>
     private static readonly JsonSerializerOptions Compact = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
@@ -281,66 +331,14 @@ public sealed class DungeonState
         }
     }
 
-    /// <summary>Whether two Foes() records hold the same, field for field.</summary>
-    public static bool Same(FoeSlot a, FoeSlot b) =>
-        a.Ref == b.Ref && a.KnownAs == b.KnownAs && a.GroupCount == b.GroupCount && a.Att == b.Att && a.Def == b.Def
-        && a.Hits == b.Hits && a.MaxHits == b.MaxHits && a.Alignment == b.Alignment && a.IdLevel == b.IdLevel
-        && a.Engaged == b.Engaged && a.JoinOffer == b.JoinOffer && a.Stamp.Equals(b.Stamp);
-
-    /// <summary>Whether two rooms' records hold the same, field for field; a Foes() record not there is a zeroed one.</summary>
-    public static bool Same(RoomRecord a, RoomRecord b)
-    {
-        if (a.TreasureClass != b.TreasureClass || a.Lead != b.Lead || a.Gold != b.Gold || a.ChestTrap != b.ChestTrap || a.ChestLock != b.ChestLock)
-            return false;
-        for (int i = 0; i < Math.Max(a.Foes.Length, b.Foes.Length); i++)
-            if (!Same(i < a.Foes.Length ? a.Foes[i] : ZeroFoe, i < b.Foes.Length ? b.Foes[i] : ZeroFoe)) return false;
-        return true;
-    }
-
     /// <summary>
-    /// The dungeon as the files hold it: dungeon.json and every level's file. A missing file, room or
-    /// field reads as zero, as the level's zeroed records do; a file that will not read is said in
-    /// crash.log and read as empty, as the single file was.
-    ///
-    /// An old single dungeon.json holding rooms (0.1.8 and before) is split here, once: its levels are
-    /// written to their own files, it is kept as dungeon.json.old, and only then is dungeon.json
-    /// written anew (<see cref="Save"/> does it in that order). A start that finds both - a split cut
-    /// short - takes the old file's rooms only for the levels that have no file of their own yet,
-    /// keeps the level files that are there (written from it), and finishes the split.
-    /// </summary>
-    public static DungeonState Load(string savesDir)
-    {
-        var folder = new SaveFolder(savesDir);
-        string p = folder.DungeonFile;
-        IEnumerable<(string Path, Func<string> Text)> Levels()
-        {
-            string[] found;
-            try { found = Directory.Exists(savesDir) ? folder.DungeonLevelCandidates() : Array.Empty<string>(); }
-            catch { yield break; }
-            foreach (string f in found) yield return (f, () => File.ReadAllText(f));
-        }
-        var state = FromFiles(File.Exists(p) ? (p, () => File.ReadAllText(p)) : null, Levels(), SafeFile.Log);
-        if (state._legacyPending)
-            using (SaveJournal.Because("dungeon.json split into a file per level"))
-                state.Save(savesDir);
-        return state;
-    }
-
-    /// <summary>
-    /// Whether the rooms were read from the old single dungeon.json (0.1.8 and before), which
-    /// <see cref="Load"/> splits into a file per level; <see cref="FromFiles"/> leaves it unsplit.
-    /// </summary>
-    [JsonIgnore]
-    public bool FromSingleFile => _legacyPending;
-
-    /// <summary>
-    /// The dungeon as <see cref="Load"/> reads it, from files already found: dungeon.json
-    /// (<paramref name="dungeonFile"/>, null when there is none) and each file that may be a level's
-    /// (<paramref name="levels"/>, told by its name as <see cref="SaveFolder.LevelOfFile"/> tells
-    /// it), each text fetched as it is read, and a file that will not read said to
-    /// <paramref name="log"/>. Nothing is written: an old single dungeon.json is read in memory into
-    /// the levels it holds, marked to be split (<see cref="FromSingleFile"/>), and the split is
-    /// Load's, at its first save.
+    /// The dungeon as 0.1 read it, from files already found: dungeon.json (<paramref name="dungeonFile"/>,
+    /// null when there is none) and each file that may be a level's (<paramref name="levels"/>, told by
+    /// its name as <see cref="SaveFolder.V01.LevelOfFile"/> tells it), each text fetched as it is read,
+    /// and a file that will not read said to <paramref name="log"/>. Nothing is written: an old single
+    /// dungeon.json is read in memory into the levels it holds (<see cref="FromSingleFile"/>). A folder
+    /// holding both - a split cut short - takes the old file's rooms only for the levels that have no
+    /// file of their own yet, as 0.1 did. The 0.1 reader's (Storage.V01Reader).
     /// </summary>
     public static DungeonState FromFiles((string Path, Func<string> Text)? dungeonFile, IEnumerable<(string Path, Func<string> Text)> levels,
                                          Action<string>? log)
@@ -361,7 +359,7 @@ public sealed class DungeonState
         {
             foreach (var (f, levelText) in levels)
             {
-                if (LevelOfFile(Path.GetFileName(f)) is not int level) continue;
+                if (SaveFolder.V01.LevelOfFile(Path.GetFileName(f)) is not int level) continue;
                 try
                 {
                     var file = JsonSerializer.Deserialize<LevelFile>(levelText());
@@ -401,6 +399,33 @@ public sealed class DungeonState
     }
 
     /// <summary>
+    /// The dungeon as 0.1 (after 0.1.8) wrote it: <c>dungeon.json</c> with the deepest level, and a
+    /// <c>dungeon-NN.json</c> for every level with a tally or a room, each compact with its zero fields
+    /// left out - by file name, the bytes 0.1's save wrote. Writes nothing (the size report's yardstick,
+    /// the checks' split folder, and a 0.1 writer's).
+    /// </summary>
+    public SortedDictionary<string, byte[]> ToV01Files()
+    {
+        var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        var levels = new SortedSet<int>(Tally.Keys);
+        foreach (string key in _rooms.Keys) if (Split(key, out int l, out _)) levels.Add(l);
+        var rooms = levels.ToDictionary(l => l, _ => new SortedDictionary<int, RoomFile>());
+        foreach (var (key, room) in _rooms)
+            if (Split(key, out int level, out int area) && rooms.TryGetValue(level, out var into)) into[area] = RoomFile.From(room);
+        foreach (int level in levels)
+        {
+            var file = new LevelFile
+            {
+                Tally = Tally.TryGetValue(level, out int t) ? t : null,
+                Rooms = rooms[level].Count > 0 ? rooms[level] : null,
+            };
+            files[SaveFolder.V01.DungeonLevelName(level)] = JsonSerializer.SerializeToUtf8Bytes(file, Compact);
+        }
+        files[SaveFolder.V01.DungeonName] = JsonSerializer.SerializeToUtf8Bytes(new TopFile { Format = Layout, DeepestReached = DeepestReached }, Compact);
+        return files;
+    }
+
+    /// <summary>
     /// Saves from before the rooms were stored. An emptied room becomes a record that says so, with
     /// its stamp; a stamp that cannot be a time of day (older saves held UTC ticks) is dropped and
     /// the room simply repopulates once. The standing groups those saves never held, so their
@@ -424,15 +449,18 @@ public sealed class DungeonState
     /// <summary>
     /// Every fn0F88 is a Put to the level's file, so this is called at each of them. What changed since
     /// the last save is written, and nothing else - as the original Puts only the record it changed:
-    /// each level whose rooms or tally changed, to its own file, and dungeon.json when the deepest
-    /// level did. A save with nothing new writes nothing. Each file is written beside itself and moved
-    /// over (SafeFile), so a game killed half way through keeps the last good file; a level that could
-    /// not be written stays marked, and is written at the next save.
+    /// each level whose rooms or tally changed, to its own file (<c>world/dungeon/NN.bin</c>), and
+    /// <c>world/world.bin</c> when the deepest level did. A save with nothing new writes nothing. Each
+    /// file is written beside itself and moved over, keeping the one before as <c>.prev</c>
+    /// (SafeFile.WriteKeepingPrevious), so a game killed half way through keeps the last good file; a
+    /// level that could not be written stays marked, and is written at the next save. A level whose
+    /// file would not read is never written this run (Storage.WorldFiles).
     /// </summary>
     public void Save(string savesDir)
     {
         try
         {
+            var folder = new SaveFolder(savesDir);
             var levels = new SortedSet<int>(_dirty);
             foreach (var (level, t) in Tally)
                 if (!_writtenTally.TryGetValue(level, out int w) || w != t) levels.Add(level);
@@ -442,37 +470,20 @@ public sealed class DungeonState
             {
                 foreach (string key in _rooms.Keys) if (Split(key, out int level, out _)) levels.Add(level);
                 foreach (int level in Tally.Keys) levels.Add(level);
-                if (Directory.Exists(savesDir))
-                    foreach (string f in new SaveFolder(savesDir).DungeonLevelCandidates())
-                        if (LevelOfFile(Path.GetFileName(f)) is int level) levels.Add(level);
+                foreach (int level in folder.DungeonLevelFiles().Keys) levels.Add(level);
             }
             bool topDue = _topDirty || _whole || _legacyPending || DeepestReached != _writtenDeepest;
             if (levels.Count == 0 && !topDue) return;
-            Directory.CreateDirectory(savesDir);
 
-            if (levels.Count > 0)
+            foreach (int level in levels)
             {
-                var rooms = levels.ToDictionary(l => l, _ => new SortedDictionary<int, RoomFile>());
-                foreach (var (key, room) in _rooms)
-                    if (Split(key, out int level, out int area) && rooms.TryGetValue(level, out var into)) into[area] = RoomFile.From(room);
-                foreach (int level in levels)
-                {
-                    var file = new LevelFile
-                    {
-                        Tally = Tally.TryGetValue(level, out int t) ? t : null,
-                        Rooms = rooms[level].Count > 0 ? rooms[level] : null,
-                    };
-                    Write(LevelPath(savesDir, level), JsonSerializer.SerializeToUtf8Bytes(file, Compact));
-                    _dirty.Remove(level);
-                    if (file.Tally is int written) _writtenTally[level] = written; else _writtenTally.Remove(level);
-                }
+                Write(folder.DungeonLevelFile(level), DungeonLevelCodec.Encode(this, level), _readOnly.Contains(level));
+                _dirty.Remove(level);
+                if (Tally.TryGetValue(level, out int written)) _writtenTally[level] = written; else _writtenTally.Remove(level);
             }
-
-            // the old single file is kept only once every level is in a file of its own, and replaced last
-            if (_legacyPending) KeepLegacy(savesDir);
             if (topDue)
             {
-                Write(new SaveFolder(savesDir).DungeonFile, JsonSerializer.SerializeToUtf8Bytes(new TopFile { Format = Layout, DeepestReached = DeepestReached }, Compact));
+                Write(folder.WorldStateFile, WorldCodec.Encode(DeepestReached), _topReadOnly);
                 _writtenDeepest = DeepestReached;
                 _topDirty = false;
             }
@@ -482,29 +493,10 @@ public sealed class DungeonState
         catch { }
     }
 
-    private static void Write(string path, byte[] bytes)
+    private static void Write(string path, byte[] bytes, bool readOnly)
     {
+        if (readOnly || WorldFiles.IsHeld(path)) return;
         BeforeWrite?.Invoke(path);
-        SafeFile.WriteAllBytes(path, bytes);
-    }
-
-    /// <summary>
-    /// The old single dungeon.json kept, whole, as dungeon.json.old before a new one takes its name -
-    /// never deleted. A dungeon.json.old already there with other contents (from an earlier split) is
-    /// left as it is, and this one becomes dungeon.json.old2, and so on.
-    /// </summary>
-    private static void KeepLegacy(string savesDir)
-    {
-        var folder = new SaveFolder(savesDir);
-        string top = folder.DungeonFile;
-        if (!File.Exists(top)) return;
-        byte[] old = File.ReadAllBytes(top);
-        string keep = folder.DungeonKept(1);
-        for (int n = 2; File.Exists(keep); n++)
-        {
-            if (File.ReadAllBytes(keep).AsSpan().SequenceEqual(old)) return;   // kept already, by a split cut short
-            keep = folder.DungeonKept(n);
-        }
-        Write(keep, old);
+        WorldFiles.Write(path, bytes);
     }
 }

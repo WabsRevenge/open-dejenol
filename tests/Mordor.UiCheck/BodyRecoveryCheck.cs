@@ -65,7 +65,7 @@ static class BodyRecoveryCheck
                 window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, "");
                 window.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, ""); Pump();
                 Check(scenario + ": the fall killed and unloaded the character", fallen.IsDead && party.Size == 1 && party.Leader == rescuer);
-                var saved = Character.Load(Path.Combine(scratch, Character.SafeFileName(fallen.Name) + ".json"));
+                var saved = Character.Load(new SaveFolder(scratch).CharacterFile(fallen.Name));
                 Check(scenario + ": body saved on the fatal square and room",
                     saved.IsDead && saved.DungeonLevel == 1 && saved.X == 1 && saved.Y == 2 && saved.Area == (differentRoom ? 2 : 1));
                 window.KeyPress(Key.P, RawInputModifiers.None, PhysicalKey.None, "p");

@@ -5235,6 +5235,7 @@ public static partial class SelfCheckProbe
         Section(() => ImportChecks(dir));
         Section(() => SafeSaveChecks(dir));
         Section(() => DungeonFilesChecks(dir));
+        Section(() => WorldFilesChecks(dir));
         Section(() => SaveJournalChecks(dir));
         Section(() => SaveCodecsChecks());
         Section(() => CharacterLogChecks());
@@ -5448,9 +5449,9 @@ public static partial class SelfCheckProbe
                     string tmpArrive = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor-selfcheck-arrive-" + System.Environment.ProcessId);
                     sc.Save(tmpArrive);
                     var onDisk = DungeonState.Load(tmpArrive).LoadRoom(2, area);
-                    bool leftTemp = System.IO.File.Exists(System.IO.Path.Combine(tmpArrive, "dungeon.json.tmp"));
+                    bool leftTemp = System.IO.Directory.GetFiles(tmpArrive, "*" + SafeFile.TempSuffix, System.IO.SearchOption.AllDirectories).Length > 0;
                     System.IO.Directory.Delete(tmpArrive, true);
-                    Check("dungeon.json holds the room made on arrival, chest and all",
+                    Check("the level's file holds the room made on arrival, chest and all",
                           onDisk.TreasureClass == withChest.TreasureClass && onDisk.Gold == withChest.Gold
                           && onDisk.Foes[0].Ref == withChest.Foes[0].Ref && onDisk.Foes[0].GroupCount == withChest.Foes[0].GroupCount, true);
                     Check("saved beside and moved over: no temporary file left", leftTemp, false);
@@ -5497,7 +5498,7 @@ public static partial class SelfCheckProbe
                 st.Save(tmp);
                 var read = DungeonState.Load(tmp).LoadRoom(2, area);
                 System.IO.Directory.Delete(tmp, true);
-                Check("dungeon.json keeps a room's records", read.Foes[0].Hits == wounded && read.Foes[0].Stamp == first.Foes[0].Stamp
+                Check("the level's file keeps a room's records", read.Foes[0].Hits == wounded && read.Foes[0].Stamp == first.Foes[0].Stamp
                                                             && read.Gold == first.Gold && read.TreasureClass == first.TreasureClass, true);
             }
 

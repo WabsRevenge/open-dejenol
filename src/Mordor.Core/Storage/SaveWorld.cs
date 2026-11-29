@@ -138,7 +138,7 @@ public enum SaveNoteKind
     CharacterInWorldFile,
     /// <summary>A mod's file (kaizen.json, ...) holds a character: the mod and the character have shared it.</summary>
     CharacterInModFile,
-    /// <summary>A character's file is not the name 0.1 saves it under (<see cref="SaveFolder.CharacterFileName"/>), which 0.1 would rename where it can.</summary>
+    /// <summary>A character's file is not the name 0.1 saves it under (<see cref="SaveFolder.V01.CharacterFileName"/>), which 0.1 would rename where it can.</summary>
     FileNameNotTheRule,
     /// <summary>The old single dungeon.json (0.1.8 and before), read in memory and not split.</summary>
     UnsplitDungeon,

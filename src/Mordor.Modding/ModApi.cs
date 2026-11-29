@@ -81,9 +81,10 @@ public interface IModContext
     /// </summary>
     ModGame Game { get; }
     /// <summary>
-    /// A folder for the mod's own files: the saves folder, where settings.ini is (so
-    /// <c>MORDOR_SAVES</c> moves it). A mod names its files after itself (the Kaizen mod's
-    /// <c>kaizen.json</c>).
+    /// A folder for the mod's own files: <c>mods/&lt;mod id&gt;/</c> in the saves folder (so
+    /// <c>MORDOR_SAVES</c> moves it), part of the world, where no character's file can ever be
+    /// (docs/design/SAVES-0.2.md 9.1). Only named: the mod makes it when it first writes there. A mod
+    /// names its files after itself (the Kaizen mod's <c>kaizen.json</c>).
     /// </summary>
     string DataDirectory { get; }
     /// <summary>

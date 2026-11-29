@@ -767,18 +767,20 @@ public sealed class Party
         return all;
     }
 
-    // ---- the party file: MDATA12 (gc1C38, MAIN.TXT:590) in the original, party-<leader>.json here ----
+    // ---- the party file: MDATA12 (gc1C38, MAIN.TXT:590) in the original, world/parties.bin here ----
     //
-    // A record is the leader's name and three more, keyed by the leader (MULTIMOD.BAS:400-433). It
-    // is written in one place only, sub16CC's unload of the party on the way to the main menu
+    // A record is the leader and three more, keyed by the leader (MULTIMOD.BAS:400-433); here by the
+    // leader's id, the members by id (PartiesCodec; docs/design/SAVES-0.2.md 3.2, "Parties by id").
+    // It is written in one place only, sub16CC's unload of the party on the way to the main menu
     // (MAINMOD2.BAS:5926-5938): joining, leaving and dying never touch it. So what comes back
     // with the leader is the party as it stood when they last left, and only if the answer then was Yes.
 
     private sealed class Roster { public string Leader { get; set; } = ""; public List<string> Members { get; set; } = new(); }
 
     /// <summary>
-    /// A party file's text as <see cref="LoadFor"/> reads it: the leader and the names remembered, or
-    /// null for a file that holds none. Throws on text that is no party file. No file touched.
+    /// A 0.1 party file's text (party-&lt;leader&gt;.json, by name) as 0.1 read it: the leader and the names
+    /// remembered, or null for a file that holds none. Throws on text that is no party file. No file
+    /// touched (Storage.V01Reader).
     /// </summary>
     public static (string Leader, List<string> Members)? ReadRemembered(string json) =>
         JsonSerializer.Deserialize<Roster>(json) is Roster r ? (r.Leader, r.Members) : null;
@@ -805,15 +807,24 @@ public sealed class Party
     {
         try
         {
-            string p = new SaveFolder(savesDir).PartyFile(Leader.Name);
+            string p = new SaveFolder(savesDir).PartiesFile;
+            var parties = Storage.WorldFiles.Read(p, Storage.Binary.PartiesCodec.Decode,
+                () => new SortedDictionary<string, List<string>>(StringComparer.Ordinal), "the remembered parties", out bool readOnly);
+            if (readOnly) throw new IOException($"{p} could not be read, and is not written over");
+            string leader = Storage.WorldIds.Ensure(Leader);
             if (!remember)
             {
-                if (File.Exists(p)) { File.Delete(p); SaveJournal.Deleted(p); }
+                if (parties.Remove(leader)) Storage.WorldFiles.Write(p, Storage.Binary.PartiesCodec.Encode(parties));
                 return true;
             }
-            Directory.CreateDirectory(savesDir);
-            var r = new Roster { Leader = Leader.Name, Members = Members.Select(m => m.Name).ToList() };
-            SafeFile.WriteAllText(p, JsonSerializer.Serialize(r, new JsonSerializerOptions { WriteIndented = true }));
+            var members = new List<string>();
+            foreach (var m in Members)
+            {
+                string id = Storage.WorldIds.Ensure(m);
+                if (id != leader && !members.Contains(id) && members.Count < Storage.Binary.PartiesCodec.MaxMembers) members.Add(id);
+            }
+            parties[leader] = members;
+            Storage.WorldFiles.Write(p, Storage.Binary.PartiesCodec.Encode(parties));
             return true;
         }
         catch (Exception ex)
@@ -821,6 +832,23 @@ public sealed class Party
             errorLog?.Invoke("Error '" + ex.Message + "' in MULTIMOD:mdrmulSaveParty");
             return false;
         }
+    }
+
+    /// <summary>
+    /// A deleted leader's remembered party goes with it (docs/design/SAVES-0.2.md 3.2): by id, it could
+    /// never come back to anyone else, and is not kept. Never throws.
+    /// </summary>
+    public static void Forget(string savesDir, Character leader)
+    {
+        try
+        {
+            if (!CharacterId.IsValid(leader.Id)) return;
+            string p = new SaveFolder(savesDir).PartiesFile;
+            var parties = Storage.WorldFiles.Read(p, Storage.Binary.PartiesCodec.Decode,
+                () => new SortedDictionary<string, List<string>>(StringComparer.Ordinal), "the remembered parties", out bool readOnly);
+            if (!readOnly && parties.Remove(leader.Id!)) Storage.WorldFiles.Write(p, Storage.Binary.PartiesCodec.Encode(parties));
+        }
+        catch { }
     }
 
     /// <summary>
@@ -865,19 +893,21 @@ public sealed class Party
         if (leader.IsDead) return party;
         try
         {
-            string p = new SaveFolder(savesDir).PartyFile(leader.Name);
-            if (!File.Exists(p)) return party;
-            var r = ReadRemembered(SafeFile.ReadAllText(p));
-            if (r == null) return party;
-            foreach (var name in r.Value.Members)
+            string p = new SaveFolder(savesDir).PartiesFile;
+            var parties = Storage.WorldFiles.Read(p, Storage.Binary.PartiesCodec.Decode,
+                () => new SortedDictionary<string, List<string>>(StringComparer.Ordinal), "the remembered parties", out _);
+            if (!parties.TryGetValue(Storage.WorldIds.Ensure(leader), out var remembered)) return party;
+            var index = Storage.WorldIds.Index(savesDir);
+            foreach (string id in remembered)
             {
-                if (name == leader.Name) continue;
-                string f = new SaveFolder(savesDir).CharacterFile(name);
+                if (id == leader.Id) continue;
+                // the record names a character by id: one whose file is gone is named by that id
+                string f = Storage.WorldIds.Of(index, id)?.File ?? "";
                 Character them;
                 try { them = Character.Load(f); }
                 catch
                 {
-                    say?.Invoke($"An error occurred auto-loading \"{name.TrimEnd()}\".  Has the character been deleted?");
+                    say?.Invoke($"An error occurred auto-loading \"{Storage.WorldIds.Of(index, id)?.Name.TrimEnd() ?? id}\".  Has the character been deleted?");
                     continue;
                 }
 

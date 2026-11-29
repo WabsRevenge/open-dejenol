@@ -137,9 +137,9 @@ public static partial class ModProbe
                                 new Character { Name = "Ben", Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } });
             string good = Path.Combine(dir, "saved-ok"), blocked = Path.Combine(dir, "saved-file"), partly = Path.Combine(dir, "saved-partly");
             File.WriteAllText(blocked, "a file where the folder would be");
-            Directory.CreateDirectory(Path.Combine(partly, "Ben.json"));   // a folder in the way of Ben's save
+            Directory.CreateDirectory(new SaveFolder(partly).CharacterFile("Ben"));   // a folder in the way of Ben's save
             Check("Party.TrySaveAll: true when all are written; false when the folder cannot be made; false when one member's save fails, the other still written",
-                  $"{two.TrySaveAll(good)} {two.TrySaveAll(blocked)} {two.TrySaveAll(partly)} {File.Exists(Path.Combine(partly, "Ann.json"))}",
+                  $"{two.TrySaveAll(good)} {two.TrySaveAll(blocked)} {two.TrySaveAll(partly)} {File.Exists(new SaveFolder(partly).CharacterFile("Ann"))}",
                   "True False False True");
         }
         {
@@ -185,22 +185,24 @@ public static partial class ModProbe
         }
         Check("on macOS: the main-menu moment hooked, one window titled iCloud Saves",
               $"{on.MainMenuHooked} {string.Join(",", on.Windows.Select(w => w.Window.Title))}", "True iCloud Saves");
-        // a world beside settings.ini (the mod's DataDirectory), then the game's save point
-        File.WriteAllText(Path.Combine(dir, "dungeon.json"), "{\"rooms\":1}");
-        File.WriteAllText(Path.Combine(dir, "Anna.json"), "{\"name\":\"Anna\"}");
-        File.WriteAllText(Path.Combine(dir, "mods.log"), "this run's log");
+        // a world in the mod's DataDirectory, mods/ICloudSaves, which it syncs until it learns the 0.2 tree (the
+        // saves redesign's step 9), then the game's save point
+        string synced = Directory.CreateDirectory(SaveFolder.OfSettingsFile(ini).ModDataDirectory("ICloudSaves")).FullName;
+        File.WriteAllText(Path.Combine(synced, "dungeon.json"), "{\"rooms\":1}");
+        File.WriteAllText(Path.Combine(synced, "Anna.json"), "{\"name\":\"Anna\"}");
+        File.WriteAllText(Path.Combine(synced, "mods.log"), "this run's log");
         on.SavePointReached(SavePointKind.GameEnded);
         var up = SnapshotsIn(cloud);
         Check("the game ending: one snapshot in iCloud Drive's OpenDejenol/Snapshots, the mod still running",
               $"{up.Length} {up.FirstOrDefault()?.EndsWith(".odsave")} {lm!.Running}", "1 True True");
         on.SavePointReached(SavePointKind.ArrivedInTown);
         Check("back in town with nothing changed: no second snapshot", SnapshotsIn(cloud).Length, 1);
-        File.WriteAllText(Path.Combine(dir, "dungeon.json"), "{\"rooms\":2}");
+        File.WriteAllText(Path.Combine(synced, "dungeon.json"), "{\"rooms\":2}");
         on.SavePointReached(SavePointKind.ArrivedInTown);
         Check("back in town with the world changed: a second one", SnapshotsIn(cloud).Length, 2);
         // the start: in sync, so nothing is asked and nothing quits
         var menu = new FakeMenu();
-        on.MainMenuOpened(() => menu.Context(dir)).GetAwaiter().GetResult();
+        on.MainMenuOpened(() => menu.Context(synced)).GetAwaiter().GetResult();
         Check("the main menu at start, in sync: nothing asked, no quit", $"{menu.Asked.Count} {menu.Quits} {lm.Running}", "0 0 True");
         // tidy: these snapshots are the host test's own
         Directory.Delete(cloud, recursive: true);

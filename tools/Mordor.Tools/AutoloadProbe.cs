@@ -11,7 +11,7 @@ public static class AutoloadProbe
 {
     public static void Run(string savesDir, string leaderName)
     {
-        string f = System.IO.Path.Combine(savesDir, Character.SafeFileName(leaderName) + ".json");
+        string f = new SaveFolder(savesDir).CharacterFile(leaderName);
         if (!System.IO.File.Exists(f)) { Console.WriteLine($"no such character: {f}"); return; }
         var leader = Character.Load(f);
         Console.WriteLine($"leader {leader.Name} at {leader.X},{leader.Y},{leader.DungeonLevel}\n");

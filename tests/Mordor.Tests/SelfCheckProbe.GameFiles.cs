@@ -429,15 +429,21 @@ public static partial class SelfCheckProbe
             Check("the per-user folder for them is %APPDATA%\\OpenDejenol, beside the per-user saves",
                   PortFiles.PerUserRoot, UserFolders.Roaming);
             string Places(List<string> l) => string.Join(" | ", l);
-            // the developer's layout: saves\ with saves in it beside game_files - nothing moves
+            // the developer's layout: saves\ with a 0.2 world in it beside game_files
             string rootU = Directory.CreateDirectory(Path.Combine(scratch, "userlayout")).FullName;
             string gameU = Directory.CreateDirectory(Path.Combine(rootU, "game_files")).FullName;
             Directory.CreateDirectory(Path.Combine(rootU, "saves"));
-            File.WriteAllText(Path.Combine(rootU, "saves", "Someone.json"), "{}");
+            File.WriteAllText(new SaveFolder(Path.Combine(rootU, "saves")).FormatFile, "{\"Format\":2,\"WrittenBy\":\"test\"}");
             string savesU = Saves.Resolve(gameU, null, perUser);
             string besideGame = Directory.GetParent(gameU)!.FullName;   // where both always went
-            Check("saves beside the game folder: crash.log first where it always was, beside the game folder",
-                  PortFiles.CrashLogPlaces(savesU, perRoot)[0], Path.Combine(besideGame, "crash.log"));
+            Check("saves beside the game folder, a 0.2 world: crash.log first in its logs/",
+                  PortFiles.CrashLogPlaces(savesU, perRoot)[0], new SaveFolder(savesU).CrashLogFile);
+            {
+                string v01 = Directory.CreateDirectory(Path.Combine(scratch, "v01layout", "saves")).FullName;
+                File.WriteAllText(Path.Combine(v01, "Someone.json"), "{\"Name\":\"Someone\"}");
+                Check("a 0.1 saves folder, which this game does not write into: crash.log starts at the per-user folder",
+                      PortFiles.CrashLogPlaces(v01, perRoot)[0], Path.Combine(perRoot, "crash.log"));
+            }
             Check("and CHARSTAT.TXT first where the port always put it, beside the game folder too",
                   PortFiles.CharStatPlaces(gameU, savesU, perUser, perRoot)[0], Path.Combine(besideGame, "CHARSTAT.TXT"));
             Check("CHARSTAT.TXT then the game folder, then the per-user folder",
@@ -445,7 +451,7 @@ public static partial class SelfCheckProbe
                   Places(new() { Path.Combine(besideGame, "CHARSTAT.TXT"), Path.Combine(gameU, "CHARSTAT.TXT"), Path.Combine(perRoot, "CHARSTAT.TXT") }));
             Check("crash.log then the per-user folder, then the temporary folder",
                   Places(PortFiles.CrashLogPlaces(savesU, perRoot)),
-                  Places(new() { Path.Combine(besideGame, "crash.log"), Path.Combine(perRoot, "crash.log"), Path.Combine(Path.GetTempPath(), "mordor-crash.log") }));
+                  Places(new() { new SaveFolder(savesU).CrashLogFile, Path.Combine(perRoot, "crash.log"), Path.Combine(Path.GetTempPath(), "mordor-crash.log") }));
             Check("before the game folder is known, crash.log starts at the per-user folder", PortFiles.CrashLogPlaces(null, perRoot)[0], Path.Combine(perRoot, "crash.log"));
             Check("a CHARSTAT.TXT written there lands beside the game folder",
                   CharStatFile.Write(someone, PortFiles.CharStatPlaces(gameU, savesU, perUser, perRoot), _ => null), Path.Combine(besideGame, "CHARSTAT.TXT"));

@@ -260,28 +260,30 @@ public sealed class HallRecords
     }
 
 
+    /// <summary>
+    /// The Hall as <c>world/records.bin</c> holds it (RecordsCodec). No file yet means a new game, and a
+    /// new game's Hall is not empty (<see cref="Fresh"/>); a file that will not read is set aside, and
+    /// the Hall read is a fresh one that is never saved this run (Storage.WorldFiles).
+    /// </summary>
     public static HallRecords Load(string savesDir)
     {
-        try
-        {
-            string p = new SaveFolder(savesDir).RecordsFile;
-            if (File.Exists(p)) return FromJson(File.ReadAllText(p));
-        }
-        catch { }
-        // no file yet means a new game, and a new game's Hall is not empty
-        return Fresh();
+        var h = Storage.WorldFiles.Read(new SaveFolder(savesDir).RecordsFile, Storage.Binary.RecordsCodec.Decode, Fresh, "the Hall of Records", out bool readOnly);
+        h._readOnly = readOnly;
+        return h;
     }
 
-    /// <summary>records.json's text as <see cref="Load"/> reads it; throws on text that is no Hall.</summary>
+    /// <summary>Set on a Hall whose file could not be read: it is never saved, so the file is not written over.</summary>
+    private bool _readOnly;
+
+    /// <summary>records.json's text, the 0.1 file, as 0.1 read it; throws on text that is no Hall (Storage.V01Reader).</summary>
     public static HallRecords FromJson(string json) => JsonSerializer.Deserialize<HallRecords>(json) ?? new HallRecords();
+
+    /// <summary>The Hall as 0.1 wrote records.json, indented (the size report's yardstick, and a 0.1 writer's).</summary>
+    public string ToV01Json() => JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
 
     public void Save(string savesDir)
     {
-        try
-        {
-            Directory.CreateDirectory(savesDir);
-            SafeFile.WriteAllText(new SaveFolder(savesDir).RecordsFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        }
+        try { Storage.WorldFiles.Write(new SaveFolder(savesDir).RecordsFile, Storage.Binary.RecordsCodec.Encode(this), _readOnly); }
         catch { }
     }
 }

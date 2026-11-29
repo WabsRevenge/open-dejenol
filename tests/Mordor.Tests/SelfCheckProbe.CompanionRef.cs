@@ -124,13 +124,15 @@ public static partial class SelfCheckProbe
         EncounterGenerator.AcceptJoin(who, new List<CombatMonster> { new() { Def = ninja, Hits = 9, MaxHits = 9, JoinOffer = 1, Group = 0, Alignment = 2 } }, _ => null);
         Check("a Shadow Ninja that joins carries its Ref (fn1163, MAINMOD2.BAS:388)", (who.Companions[0]?.Ref, who.Companions[0]?.MonsterId).ToString(), "(389, 307)");
 
-        // ---- an old confinement.json ----
+        // ---- an old confinement.json, keyed by Id, brought into the world as it read (a conversion keeps it so) ----
         string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor-selfcheck-penref-" + Environment.ProcessId);
         try
         {
             System.IO.Directory.CreateDirectory(tmp);
-            string file = System.IO.Path.Combine(tmp, "confinement.json");
-            System.IO.File.WriteAllText(file, "{\"Pens\":{\"307:2\":3,\"307:3\":1,\"307:1\":2,\"307:0\":1,\"" + morloch.Id + ":2\":4,\"" + morloch.Id + ":0\":2,\"32000:2\":5}}");
+            string file = new SaveFolder(tmp).ConfinementFile;
+            var old = Confinement.FromJson("{\"Pens\":{\"307:2\":3,\"307:3\":1,\"307:1\":2,\"307:0\":1,\"" + morloch.Id + ":2\":4,\"" + morloch.Id + ":0\":2,\"32000:2\":5}}")!;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+            System.IO.File.WriteAllBytes(file, Mordor.Core.Storage.Binary.ConfinementCodec.Encode(old));
             var loaded = Confinement.Load(tmp, monsters);
             string Has(Confinement p, Monster m) => string.Join(" ", Enumerable.Range(1, 3).Select(a => p.Count(m, (ItemAlignment)a)));
             Check("an Id-keyed file: Neutral 307 to the Morgul, Evil to the Shadow Ninja, Good and Unaligned to the first index with the Id, the Morgul (MAINMOD2.BAS:4722-4727), the Unaligned one then at its own",
@@ -140,7 +142,7 @@ public static partial class SelfCheckProbe
             Check("... a creature of its own Id moves exactly, its Unaligned two to its own pen; an Id no creature has is dropped",
                   (Has(loaded, morloch), loaded.Pens.Count, loaded.KeyedBy).ToString(), "(0 6 0, 4, Ref)");
             loaded.Save(tmp);
-            Check("written back keyed by table index", System.IO.File.ReadAllText(file).Contains("\"KeyedBy\": \"Ref\""), true);
+            Check("written back keyed by table index", Mordor.Core.Storage.Binary.ConfinementCodec.Decode(System.IO.File.ReadAllBytes(file)).KeyedBy, "Ref");
             var again = Confinement.Load(tmp, monsters);
             Check("... and read back as it was, not moved twice",
                   string.Join(",", again.Pens.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value)),

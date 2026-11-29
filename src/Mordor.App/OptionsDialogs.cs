@@ -19,7 +19,8 @@ namespace Mordor.App;
 ///
 /// Not the original in one respect, deliberately: the original's drive list and directory list
 /// reach the whole machine. The port's list is kept inside the saves directory, so the BACKUP
-/// folder is <c>saves\BACKUP</c> and neither Backup nor Restore can write anywhere else. The
+/// folder is <c>saves\backups</c> (0.1's <c>saves\BACKUP</c>) and neither Backup nor Restore can write
+/// anywhere else. The
 /// saves directory itself is in the list, and choosing it gets fn0662's refusal, as choosing the
 /// DATA directory did. The two buttons' captions are not in the decompiled source (the form's
 /// layout is not); OK and Cancel are what cmdCommand(0) and (1) do.
@@ -30,7 +31,7 @@ public static class DirectoryDialog
     {
         string root = Path.GetFullPath(savesDir);
         string start = new SaveFolder(root).BackupDir;
-        // the installer made BASE\BACKUP; the port makes saves\BACKUP when it is first wanted
+        // the installer made BASE\BACKUP; the port makes saves\backups when it is first wanted
         try { Directory.CreateDirectory(start); } catch { start = root; }
         string current = start;
         string? answer = null;

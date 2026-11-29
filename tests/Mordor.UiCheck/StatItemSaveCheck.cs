@@ -73,22 +73,22 @@ static class StatItemSaveCheck
                 if (inParty)
                 {
                     reader = Character.Create("Tomereader", RaceData.All[0], Alignment.Neutral, Sex.Male, new[] { 12, 12, 12, 12, 12, 12 });
-                    reader.Save(Path.Combine(scratch, "Tomereader.json"));
+                    reader.Save(new SaveFolder(scratch).CharacterNamed("Tomereader.json"));
                     var remembered = new Party(leader);
                     remembered.Members.Add(reader);
                     remembered.SaveParty(scratch, remember: true);
                 }
                 reader.Pack[1] = new InventorySlot { ItemId = tome.Id, Charges = (short)tome.Charges, Known = IdLevel.All };
-                reader.Save(Path.Combine(scratch, Character.SafeFileName(reader.Name) + ".json"));
-                if (inParty) leader.Save(Path.Combine(scratch, "Tomeleader.json"));
-                string readerFile = Path.Combine(scratch, Character.SafeFileName(reader.Name) + ".json");
+                reader.Save(new SaveFolder(scratch).CharacterFile(reader.Name));
+                if (inParty) leader.Save(new SaveFolder(scratch).CharacterNamed("Tomeleader.json"));
+                string readerFile = new SaveFolder(scratch).CharacterFile(reader.Name);
                 int before = reader.Stats[(int)Stat.Int];
 
                 title = new TitleWindow();
                 title.Show(); Pump(20);
                 foreach (var w in opened.ToList()) if (w != title && w.IsVisible) w.Close();   // the Welcome box
                 Pump(10);
-                var loaded = Character.Load(Path.Combine(scratch, "Tomeleader.json"));
+                var loaded = Character.Load(new SaveFolder(scratch).CharacterNamed("Tomeleader.json"));
                 typeof(TitleWindow).GetField("_loaded", Any)!.SetValue(title, loaded);
                 Call(title, "Play", loaded); Pump(20);
                 var town = opened.OfType<CityWindow>().Last();
@@ -107,7 +107,7 @@ static class StatItemSaveCheck
                 Check($"{scenario}: unloaded, the saved record has it", Character.Load(readerFile).Stats[(int)Stat.Int], before + 1);
 
                 // loaded again and run: the town opens on the record, the party with it
-                var again = Character.Load(Path.Combine(scratch, "Tomeleader.json"));
+                var again = Character.Load(new SaveFolder(scratch).CharacterNamed("Tomeleader.json"));
                 typeof(TitleWindow).GetField("_loaded", Any)!.SetValue(title, again);
                 Call(title, "Play", again); Pump(20);
                 var town2 = opened.OfType<CityWindow>().Last();

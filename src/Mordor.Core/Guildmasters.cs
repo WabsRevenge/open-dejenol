@@ -38,8 +38,9 @@ public sealed class Guildmasters
     /// Whether <paramref name="h"/> is this character. By id when the character has one (the 0.2
     /// saves): a seeded master, or a deleted one kept as a name, is then nobody, whatever the
     /// character is called - a deliberate deviation (docs/FIDELITY.md, "Guildmasters by id").
-    /// Without one (the 0.1 layout until step 6 of the saves work, where no character has an id)
-    /// by name, as the original compares them: <paramref name="name"/> is the character's name as the
+    /// From step 6a of the saves work every character the game loads or saves has an id
+    /// (Storage.WorldIds), so the game compares by id; by name only a character with none (one read
+    /// from a 0.1 file, which the game no longer plays), as the original compares them: <paramref name="name"/> is the character's name as the
     /// calling routine compares it: sub294F (FRMCTYG.BAS:832), cmdMake_Click (FRMCTYG.BAS:436) and
     /// sub2D18 (FRMMENU.BAS:176).
     /// </summary>
@@ -81,6 +82,7 @@ public sealed class Guildmasters
     /// </summary>
     public int Seed(string savesDir)
     {
+        if (_readOnly) return 0;
         int added = 0;
         for (int g = 0; g < GuildData.All.Count && g < Seeded.Length; g++)
         {
@@ -216,27 +218,31 @@ public sealed class Guildmasters
 
     // ---- storage ----
 
+    /// <summary>
+    /// The guildmasters as <c>world/guildmasters.bin</c> holds them (GuildmastersCodec): each holder by
+    /// character id, or none for a seeded master, the name for display. A file that will not read is
+    /// set aside, and the table read is empty and never saved this run - nor seeded, so the guild log
+    /// gets no second set of appointments (Storage.WorldFiles).
+    /// </summary>
     public static Guildmasters Load(string savesDir)
     {
-        try
-        {
-            string p = new SaveFolder(savesDir).GuildmastersFile;
-            if (File.Exists(p)) return FromJson(File.ReadAllText(p));
-        }
-        catch { }
-        return new Guildmasters();
+        var t = Storage.WorldFiles.Read(new SaveFolder(savesDir).GuildmastersFile, Storage.Binary.GuildmastersCodec.Decode, () => new Guildmasters(), "the guildmasters", out bool readOnly);
+        t._readOnly = readOnly;
+        return t;
     }
 
-    /// <summary>guildmasters.json's text as <see cref="Load"/> reads it, nobody seeded; throws on text that is no such file.</summary>
+    /// <summary>Set on a table whose file could not be read: never saved or seeded, so the file is not written over.</summary>
+    private bool _readOnly;
+
+    /// <summary>guildmasters.json's text, the 0.1 file, as 0.1 read it, nobody seeded; throws on text that is no such file (Storage.V01Reader).</summary>
     public static Guildmasters FromJson(string json) => JsonSerializer.Deserialize<Guildmasters>(json) ?? new Guildmasters();
+
+    /// <summary>The table as 0.1 wrote guildmasters.json, indented (the size report's yardstick, and a 0.1 writer's).</summary>
+    public string ToV01Json() => JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
 
     public void Save(string savesDir)
     {
-        try
-        {
-            Directory.CreateDirectory(savesDir);
-            SafeFile.WriteAllText(new SaveFolder(savesDir).GuildmastersFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        }
+        try { Storage.WorldFiles.Write(new SaveFolder(savesDir).GuildmastersFile, Storage.Binary.GuildmastersCodec.Encode(this), _readOnly); }
         catch { }
     }
 }

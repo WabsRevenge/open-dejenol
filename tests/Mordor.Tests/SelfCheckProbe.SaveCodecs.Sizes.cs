@@ -6,8 +6,8 @@ public static partial class SelfCheckProbe
     /// <summary>
     /// A world of the size of a played one, made up (docs/design/SAVES-0.2.md 5.2 counted a real
     /// folder: 8,546 explored squares, 7,712 Seen and 1,067 Noticed entries over 12 levels; 1,692
-    /// rooms and 2,787 Foes() records; 509 Library records), written as 0.1 writes it - each class's
-    /// own Save, into a scratch folder - and as the binary files, and the sizes printed side by
+    /// rooms and 2,787 Foes() records; 509 Library records), written as 0.1 wrote it - each class's
+    /// 0.1 serialisation (ToV01Json, ToV01Files), in memory - and as the binary files, and the sizes printed side by
     /// side. No saves are read.
     /// </summary>
     private static void CodecSizeReport()
@@ -126,25 +126,21 @@ public static partial class SelfCheckProbe
               $"{map.Explored.Values.Sum(v => v.Count)} {map.Seen.Count} {map.Noticed.Count} {dungeon.Rooms.Count} {dungeon.Rooms.Values.Sum(x => x.Foes.Count(f => f.Ref != 0))} {lib.Entries.Count}",
               "8546 7712 1067 1692 2787 509");
 
-        // ---- 0.1's files, by 0.1's own writers, in a scratch folder ----
-        string scratch = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "mordor-codecsizes-" + Guid.NewGuid().ToString("N")[..8])).FullName;
-        try
+        // ---- 0.1's files, as 0.1's own writers wrote them (each class's ToV01Json, the dungeon's ToV01Files) ----
         {
-            map.Save(scratch); dungeon.Save(scratch); lib.Save(scratch); hall.Save(scratch); store.Save(scratch); pens.Save(scratch);
-            GuildLog.Rewrite(scratch, log);
-            var folder = new SaveFolder(scratch);
-            long Len(string p) => File.Exists(p) ? new FileInfo(p).Length : -1;
+            var v01Dungeon = dungeon.ToV01Files();
+            long Text(string s) => System.Text.Encoding.UTF8.GetByteCount(s);
             var rows = new List<(string Kind, long Json, long Bin, string Note)>
             {
-                ("automap", Len(folder.AutomapFile), mapFiles.Values.Sum(f => (long)f.Length), $"{mapFiles.Count} files, largest {Thousands(mapFiles.Values.Max(f => f.Length))} B"),
-                ("dungeon", Enumerable.Range(1, Levels).Sum(l => Len(folder.DungeonLevelFile(l))), dungeonFiles.Values.Sum(f => (long)f.Length),
-                    $"{dungeonFiles.Count} files, largest {Thousands(dungeonFiles.Values.Max(f => f.Length))} B (0.1's largest {Thousands(Enumerable.Range(1, Levels).Max(l => Len(folder.DungeonLevelFile(l))))} B)"),
-                ("world", Len(folder.DungeonFile), world.Length, "0.1: dungeon.json"),
-                ("library", Len(folder.LibraryFile), library.Length, ""),
-                ("records", Len(folder.RecordsFile), records.Length, ""),
-                ("store", Len(folder.StoreFile), shelves.Length, ""),
-                ("confinement", Len(folder.ConfinementFile), confinement.Length, "0.1 with its junk Entries array"),
-                ("guild log", Len(folder.GuildLogFile), guildLog.Length, "0.1: MDATA9.MDR, Int32 counts"),
+                ("automap", Text(map.ToV01Json()), mapFiles.Values.Sum(f => (long)f.Length), $"{mapFiles.Count} files, largest {Thousands(mapFiles.Values.Max(f => f.Length))} B"),
+                ("dungeon", v01Dungeon.Where(kv => kv.Key != SaveFolder.V01.DungeonName).Sum(kv => (long)kv.Value.Length), dungeonFiles.Values.Sum(f => (long)f.Length),
+                    $"{dungeonFiles.Count} files, largest {Thousands(dungeonFiles.Values.Max(f => f.Length))} B (0.1's largest {Thousands(v01Dungeon.Where(kv => kv.Key != SaveFolder.V01.DungeonName).Max(kv => kv.Value.Length))} B)"),
+                ("world", v01Dungeon[SaveFolder.V01.DungeonName].Length, world.Length, "0.1: dungeon.json"),
+                ("library", Text(lib.ToV01Json()), library.Length, ""),
+                ("records", Text(hall.ToV01Json()), records.Length, ""),
+                ("store", Text(store.ToV01Json()), shelves.Length, ""),
+                ("confinement", Text(pens.ToV01Json()), confinement.Length, "0.1 with its junk Entries array"),
+                ("guild log", GuildLog.ToV01Bytes(log).Length, guildLog.Length, "0.1: MDATA9.MDR, Int32 counts"),
             };
             foreach (var (kind, json, bin, note) in rows)
                 Console.WriteLine($"  size  {kind,-12} 0.1 {Thousands(json),9} B   0.2 binary {Thousands(bin),7} B   {100.0 * bin / json,5:0.0}%   {note}");
@@ -152,10 +148,6 @@ public static partial class SelfCheckProbe
             Console.WriteLine($"  size  {"in all",-12} 0.1 {Thousands(jsonAll),9} B   0.2 binary {Thousands(binAll),7} B   {100.0 * binAll / jsonAll,5:0.0}%");
             Check("size report: every 0.1 file was written", rows.Count(x => x.Json > 0), rows.Count);
             Check("size report: each binary file smaller than the 0.1 file it replaces", string.Join(" ", rows.Where(x => x.Bin >= x.Json).Select(x => x.Kind)), "");
-        }
-        finally
-        {
-            try { Directory.Delete(scratch, true); } catch { }
         }
     }
 }

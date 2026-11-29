@@ -30,6 +30,8 @@ class Program
         // the save journal's last line (Mordor.Core.SaveJournal), when nothing more particular has said
         // how the program ended: a no-op once a CLOSE is written, and nothing before the journal is open
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Mordor.Core.SaveJournal.Closed("the process ended");
+        // and world.lock let go (WorldLock), if the way out has not already
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Mordor.Core.WorldLock.ReleaseForGame();
         // Since .NET 10 the runtime no longer ends a program gracefully on SIGTERM (a Linux or macOS
         // logout, a kill): it would stop dead, without ProcessExit. This puts back what .NET 8 did,
         // an exit through ProcessExit, so what waits there is still done (the DPS Meter's last

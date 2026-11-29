@@ -65,11 +65,17 @@ public static partial class SelfCheckProbe
                 Check("V01Reader: ...and the same world beside them", TextHash(WorldPartText(fromFolder)), TextHash(WorldPartText(w)));
             }
 
-            // the 0.1.7 single dungeon.json against the files the game splits it into
+            // the 0.1.7 single dungeon.json against the files 0.1 split it into (after 0.1.8, on main):
+            // made here as 0.1's split wrote them - the levels (DungeonState.ToV01Files), the new small
+            // dungeon.json, and the old file kept as dungeon.json.old - since this game never writes 0.1
             string split = Path.Combine(scratch, "split");
             Unpack(z17, split);
-            var loaded = DungeonState.Load(split);   // the game's own load, which splits the file
-            Check("V01Reader: the game's load splits the 0.1.7 dungeon.json into level files",
+            string top = Path.Combine(split, "dungeon.json");
+            string oldText = File.ReadAllText(top);
+            var loaded = DungeonState.FromFiles((top, () => oldText), Array.Empty<(string, Func<string>)>(), null);
+            File.Move(top, Path.Combine(split, "dungeon.json.old"));
+            foreach (var (name, bytes) in loaded.ToV01Files()) File.WriteAllBytes(Path.Combine(split, name), bytes);
+            Check("V01Reader: 0.1's split of the 0.1.7 dungeon.json, level files beside it",
                   string.Join(" ", Directory.GetFiles(split, "dungeon*").Select(Path.GetFileName).Order(StringComparer.Ordinal)),
                   "dungeon-01.json dungeon-02.json dungeon.json dungeon.json.old");
             var w17split = V01Reader.Read(split);
@@ -78,7 +84,7 @@ public static partial class SelfCheckProbe
                   $"{w17split.NotesOf(SaveNoteKind.UnsplitDungeon).Count()} {w17split.OtherFiles.Contains("dungeon.json.old")} {w17split.Notes.Any(n => n.Subject == "dungeon.json.old")}",
                   "0 True False");
             Check("V01Reader: the 0.1.7 single file reads to the same levels as the split one", TextHash(DungeonText(w17split.Dungeon)), TextHash(DungeonText(w17.Dungeon)));
-            Check("V01Reader: ...and as the game's own load has them", TextHash(DungeonText(loaded)), TextHash(DungeonText(w17.Dungeon)));
+            Check("V01Reader: ...and as 0.1 read the single file in memory", TextHash(DungeonText(loaded)), TextHash(DungeonText(w17.Dungeon)));
         }
         finally
         {

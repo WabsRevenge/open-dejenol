@@ -85,7 +85,7 @@ static class ContrastCheck
             int slot = 1;
             foreach (var it in items.Where(i => i.Id > 0 && i.Cursed == 0 && !ItemUse.IsGuildIssued(i)).Take(6))
                 hero.Pack[slot++] = new InventorySlot { ItemId = it.Id, Known = IdLevel.All };
-            hero.Save(Path.Combine(scratch, Character.SafeFileName(hero.Name) + ".json"));
+            hero.Save(new SaveFolder(scratch).CharacterFile(hero.Name));
             TitleWindow.GameDir = game;
             ModHost? qolHost = null;   // the Quality of Life mod switched on, for the Party window's pass
             ModHost? windowsHost = null;   // Kaizen and Auto-combat switched on, for their windows' pass
@@ -497,7 +497,8 @@ static class ContrastCheck
         string aimed = spells.First(s => SpellThrown.WhoToAsk(s) != SpellThrown.Ask.None).Name.Trim();
         string party = spells.First(s => SpellThrown.WhoToAsk(s) == SpellThrown.Ask.None).Name.Trim();
         string Row(string name, string target) => $"{{ \"Kind\": \"Spell\", \"Name\": {System.Text.Json.JsonSerializer.Serialize(name)}, \"Target\": {System.Text.Json.JsonSerializer.Serialize(target)} }}";
-        File.WriteAllText(Path.Combine(dir, "kaizen.json"),
+        Directory.CreateDirectory(new SaveFolder(dir).ModDataDirectory("Kaizen"));
+        File.WriteAllText(Path.Combine(new SaveFolder(dir).ModDataDirectory("Kaizen"), "kaizen.json"),
             $"{{ \"Version\": 1, \"Characters\": {{ {System.Text.Json.JsonSerializer.Serialize(who)}: [ {Row(aimed, who)}, {Row(aimed, "Elsewhere")}, {Row(party, "")} ] }} }}");
         var store = new ModSettingsStore(Path.Combine(dir, "settings.ini"));
         // Who, PartyBelow, PartyAtLeast, SelfBelow, SpAtLeast, GroupsAtLeast, GroupsAtMost, Shown, Do, What, Targets

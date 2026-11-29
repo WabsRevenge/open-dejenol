@@ -66,19 +66,16 @@ public static partial class SelfCheckProbe
         Check("read again at Mostly: listed (FRMLIBRA.BAS:75)", low.KnowsItem(it.Id), true);
         Check("a creature with no record is not listed (FRMLIBRA.BAS:66)", low.KnowsMonster(lead), false);
 
-        // a library.json holding a null record: dropped on load, and filing over it works
-        string dirN = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor-librarynull-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dirN);
-        try
+        // a 0.1 library.json holding a null record: dropped as it is read (the 0.1 reader's; the 0.2
+        // file cannot hold one), and filing over it works
         {
-            File.WriteAllText(Librarian.Store.PathFor(dirN), "{ \"Entries\": { \"i:" + it.Id + "\": null, \"m:" + all[lead].Id + "\": { \"Known\": 2 } } }");
-            var loaded = Librarian.Store.Load(dirN, all);
+            var loaded = Librarian.Store.Parse("{ \"Entries\": { \"i:" + it.Id + "\": null, \"m:" + all[lead].Id + "\": { \"Known\": 2 } } }")!;
+            loaded.SettleOnLoad(all);
             Check("a null record in the file: dropped on load", loaded.Entries.ContainsKey("i:" + it.Id), false);
             Check("the rest kept", loaded.KnowsMonster(lead), true);
             Librarian.FileFind(loaded, taker, it.Id, IdLevel.All, all[lead].Id, day, false, false, 1);
             Check("and a find filed over it", loaded.ForItem(it.Id).NSeen, 1);
         }
-        finally { try { Directory.Delete(dirN, true); } catch { } }
 
         // fn0F88 keeps Foes(g).KnownAs as the group last stood: recognised (FRMDUNM.BAS:490) and then
         // killed, the room's record still says what it was recognised as, which the chest compares

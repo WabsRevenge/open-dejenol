@@ -7,11 +7,16 @@ namespace Mordor.Core;
 /// Linux machine and a browser without an older game spoiling what a newer one wrote. A port
 /// necessity: the original's MDATA files never changed shape.
 ///
-/// The folder carries <c>saves-format.json</c>: the layout's number (<see cref="Current"/>) and the
-/// version that last wrote it. A game whose own number is lower refuses the folder at the menu, with
-/// nothing changed - an old game reading a new save would drop what it does not know of the next time
-/// it saved, and the save is the player's. A folder with no marker, or an older number, is this
-/// layout or an earlier one this game reads, and is stamped with <see cref="Current"/> when played.
+/// The folder carries <c>saves-format.json</c> at its top: the layout's number (<see cref="Current"/>)
+/// and the version that last wrote it, as compact JSON a player or a bug report can read without a
+/// tool (docs/design/SAVES-0.2.md 3.3). A game whose own number is lower refuses the folder at the
+/// menu, with nothing changed - an old game reading a new save would drop what it does not know of
+/// the next time it saved, and the save is the player's. 0.1.7 and 0.1.8 read this same file, so
+/// they refuse a 0.2 world ("Format":2) the same way.
+///
+/// Layout 2 is the 0.2 tree (<see cref="SaveFolder"/>). A folder holding 0.1's files and no Format 2
+/// marker is never stamped or written by this game (<see cref="SaveFolder.Detect"/>): the title says
+/// so and closes.
 ///
 /// <see cref="Current"/> goes up whenever a saved type gains, loses or renames a field. The self-check
 /// keeps a fingerprint of every saved type's fields and fails until it is raised (SelfCheckProbe,
@@ -19,8 +24,8 @@ namespace Mordor.Core;
 /// </summary>
 public static class SaveFormat
 {
-    /// <summary>The save layout this game writes. Raise it with any change to a saved type's fields.</summary>
-    public const int Current = 1;
+    /// <summary>The save layout this game writes: 2, the 0.2 tree. Raise it with any change to a saved type's fields.</summary>
+    public const int Current = 2;
 
     public const string FileName = SaveFolder.FormatName;
 
@@ -60,8 +65,9 @@ public static class SaveFormat
     }
 
     /// <summary>
-    /// The folder marked as this layout, written by <paramref name="version"/> - not when a newer game
-    /// wrote it, and not when the marker already says so. Never throws.
+    /// The folder marked as this layout, written by <paramref name="version"/>: <c>{"Format":2,"WrittenBy":"..."}</c> -
+    /// not when a newer game wrote it, not when it holds 0.1's files under no Format 2 marker
+    /// (<see cref="SaveFolder.Kind.V01"/>), and not when the marker already says so. Never throws.
     /// </summary>
     public static void Stamp(string savesDir, string version)
     {
@@ -70,8 +76,8 @@ public static class SaveFormat
             var (format, by) = Read(savesDir);
             if (format > Current || (format == Current && by == version)) return;
             if (!Directory.Exists(savesDir)) return;   // nothing saved yet: the first save makes the folder
-            SafeFile.WriteAllText(PathFor(savesDir),
-                JsonSerializer.Serialize(new Marker { Format = Current, WrittenBy = version }, new JsonSerializerOptions { WriteIndented = true }));
+            if (format < Current && new SaveFolder(savesDir).Detect() == SaveFolder.Kind.V01) return;
+            SafeFile.WriteAllText(PathFor(savesDir), JsonSerializer.Serialize(new Marker { Format = Current, WrittenBy = version }));
         }
         catch { }
     }

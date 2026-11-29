@@ -213,9 +213,9 @@ public static class Binding
 public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserialized
 {
     // ---- the fields of the 0.2 saves (docs/design/SAVES-0.2.md 3.1, 4.1), CarryingCharacterId
-    // among them below. Each is null in the 0.1 layout, which the game still writes until step 6 of
-    // that work, and a null is not written: a 0.1 save has none of them, and 0.1.8 (which skips
-    // what it does not know, then drops it on its next save) never sees one.
+    // among them below. Each is null in the 0.1 layout, and a null is not written: a 0.1 save has
+    // none of them. From step 6a of that work the game writes Id (Save gives a character that has
+    // none this run's, Storage.WorldIds); Format, Review and CarryingCharacterId wait for step 6b.
 
     /// <summary>The layout a character record from 0.2 is in (<see cref="RecordFormat"/>); null for a 0.1 file, which has none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -1685,10 +1685,18 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     [System.Text.Json.Serialization.JsonIgnore]
     public List<string>? ModsWhenLoaded { get; private set; }
 
+    /// <summary>
+    /// The character written whole to <paramref name="path"/> (SafeFile), with the running mods' tag. From
+    /// step 6a of the saves redesign it carries its id: one that has none is given this run's
+    /// (Storage.WorldIds, the bridge until step 6b makes the file a log named by the id).
+    /// </summary>
     public void Save(string path)
     {
+        Storage.WorldIds.Ensure(this);
         Mods = Saves.ModTag?.Invoke();
         // a per-user saves folder (Saves.DirFor) is only named until something is first written there
+        // not even its folder in a saves folder this game must not write into (SafeFile.RefuseWritesUnder)
+        if (SafeFile.IsRefused(path)) throw new UnauthorizedAccessException($"{path} is in a saves folder this version does not write into");
         if (Path.GetDirectoryName(path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
         // the save journal's WRITE line carries what was saved (SaveJournal.Snapshot)
         using (SaveJournal.Describing(this))
@@ -1722,8 +1730,16 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     public static Character ParseRaw(string json) =>
         JsonSerializer.Deserialize<Character>(json) ?? throw new InvalidDataException("Bad save file");
 
-    public static Character Load(string path) =>
-        FromSaveText(SafeFile.ReadAllText(path), path);   // a file held for a moment is tried again
+    /// <summary>
+    /// A saved character read for play (<see cref="FromSaveText"/>); one whose file has no id is given
+    /// this run's (Storage.WorldIds.Ensure), the one its next save writes.
+    /// </summary>
+    public static Character Load(string path)
+    {
+        var c = FromSaveText(SafeFile.ReadAllText(path), path);   // a file held for a moment is tried again
+        Storage.WorldIds.Ensure(c);
+        return c;
+    }
 
     /// <summary>
     /// <see cref="Load"/> on a save's text already read, <paramref name="path"/> naming it in what is

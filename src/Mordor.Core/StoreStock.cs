@@ -203,25 +203,24 @@ public sealed class StoreStock
 
     public static StoreStock Load(string savesDir)
     {
-        try
-        {
-            string p = new SaveFolder(savesDir).StoreFile;
-            if (File.Exists(p)) return FromJson(File.ReadAllText(p));
-        }
-        catch { }
-        return new StoreStock();
+        var s = Storage.WorldFiles.Read(new SaveFolder(savesDir).StoreFile, Storage.Binary.StoreCodec.Decode, () => new StoreStock(), "the General Store's shelves", out bool readOnly);
+        s._readOnly = readOnly;
+        return s;
     }
 
-    /// <summary>store.json's text as <see cref="Load(string)"/> reads it; throws on text that is no shelf.</summary>
+    /// <summary>Set on shelves whose file could not be read: never saved, so the file is not written over (Storage.WorldFiles).</summary>
+    private bool _readOnly;
+
+    /// <summary>store.json's text, the 0.1 file, as 0.1 read it; throws on text that is no shelf (Storage.V01Reader).</summary>
     public static StoreStock FromJson(string json) => JsonSerializer.Deserialize<StoreStock>(json) ?? new StoreStock();
 
+    /// <summary>The shelves as 0.1 wrote store.json, indented (the size report's yardstick, and a 0.1 writer's).</summary>
+    public string ToV01Json() => JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+
+    /// <summary><c>world/store.bin</c> (StoreCodec), the one before kept as <c>.prev</c>.</summary>
     public void Save(string savesDir)
     {
-        try
-        {
-            Directory.CreateDirectory(savesDir);
-            SafeFile.WriteAllText(new SaveFolder(savesDir).StoreFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        }
+        try { Storage.WorldFiles.Write(new SaveFolder(savesDir).StoreFile, Storage.Binary.StoreCodec.Encode(this), _readOnly); }
         catch { }
     }
 

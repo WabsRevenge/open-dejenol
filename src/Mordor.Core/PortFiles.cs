@@ -6,15 +6,15 @@ namespace Mordor.Core;
 /// already follows the saves folder (<see cref="Saves.DirFor"/>, which falls back to the per-user
 /// folder) or the per-user art cache.
 ///
-/// Each file has a list of places, best first, and is appended to the first that takes it. The
-/// first place is always where the file went before this list existed, for a setup that could
-/// write there, so nothing moves for an existing setup:
+/// Each file has a list of places, best first, and is appended to the first that takes it; a place
+/// in a saves folder this game must not write into (a 0.1 one, at the title) is passed over:
 /// <list type="bullet">
-/// <item><c>crash.log</c>: beside the saves folder in use (for <c>&lt;game&gt;\..\saves</c> that is
-///   <c>&lt;game&gt;\..\crash.log</c>, where it always was), then the per-user folder
-///   <c>%APPDATA%\OpenDejenol</c>, then the temporary folder.</item>
+/// <item><c>crash.log</c>: the saves folder's <c>logs/</c> once the folder is a 0.2 world (its marker
+///   says Format 2; docs/design/SAVES-0.2.md 3), then the per-user folder <c>%APPDATA%\OpenDejenol</c>,
+///   then the temporary folder - where a crash before the saves folder is known goes too. (0.1 kept
+///   it beside the saves folder.)</item>
 /// <item><c>CHARSTAT.TXT</c>: beside the saves folder when the saves are kept outside the per-user
-///   folder (again <c>&lt;game&gt;\..\CHARSTAT.TXT</c>, where the port has always put it), then the
+///   folder (<c>&lt;game&gt;\..\CHARSTAT.TXT</c>, where the port has always put it), then the
 ///   game folder - the original's "Root Mordor directory" - then the per-user folder. DEVIATION, a
 ///   port necessity: the original wrote only into its own directory, which under Program Files a
 ///   player cannot write to.</item>
@@ -34,7 +34,9 @@ public static class PortFiles
     public static List<string> CrashLogPlaces(string? savesDir, string perUserRoot)
     {
         var l = new List<string>();
-        if (savesDir != null && new SaveFolder(savesDir).Beside(CrashLogName) is string beside) l.Add(beside);
+        // in the world's logs/ once the folder is a 0.2 world; never into a folder it may not write (a 0.1 one)
+        if (savesDir != null && SaveFormat.Read(savesDir).Format >= SaveFormat.Current && !SafeFile.IsRefused(savesDir))
+            l.Add(new SaveFolder(savesDir).CrashLogFile);
         l.Add(Path.Combine(perUserRoot, CrashLogName));
         l.Add(Path.Combine(Path.GetTempPath(), "mordor-crash.log"));
         return Distinct(l);
@@ -66,6 +68,7 @@ public static class PortFiles
     {
         foreach (string p in places)
         {
+            if (SafeFile.IsRefused(p)) continue;
             try
             {
                 if (Path.GetDirectoryName(p) is { Length: > 0 } dir) Directory.CreateDirectory(dir);

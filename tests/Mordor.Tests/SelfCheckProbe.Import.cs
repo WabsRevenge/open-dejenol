@@ -304,16 +304,16 @@ public static partial class SelfCheckProbe
             var res = SaveImport.Apply(src, saves, new[] { "Synth", "Second" }, world: true, new DateTime(2026, 10, 25, 12, 0, 0));
             Check("nothing to back up in an empty folder", res.BackupDir ?? "none", "none");
             Check("written: the characters, Synth's party and the world",
-                  string.Join(" ", res.Written), "Synth.json Second.json party-Synth.json automap.json dungeon.json store.json library.json records.json guildmasters.json confinement.json MDATA9.MDR");
+                  string.Join(" ", res.Written), "characters/Synth.json characters/Second.json world/parties.bin world/automap world/dungeon world/store.bin world/library.bin world/records.bin world/guildmasters.bin world/confinement.bin world/guildlog.bin");
             Check("the roster in record order", string.Join(",", Roster.Records(saves)), "Synth,Second");
-            string json1 = File.ReadAllText(Path.Combine(saves, "Synth.json"));
-            var loaded = Character.Load(Path.Combine(saves, "Synth.json"));
+            string json1 = File.ReadAllText(new SaveFolder(saves).CharacterFile("Synth"));
+            var loaded = Character.Load(new SaveFolder(saves).CharacterFile("Synth"));
             string again = Path.Combine(root, "again.json");
             loaded.Save(again);
             Check("Synth loads in the port's Character code and saves again unchanged", File.ReadAllText(again) == json1, true);
             Check("... with its companion and its carry", $"{loaded.Companions[1]?.Name} {loaded.CarryingCompanion}", "Rex 1");
             var said = new List<string>();
-            Party.LoadFor(Character.Load(Path.Combine(saves, "Synth.json")), saves, said.Add);
+            Party.LoadFor(Character.Load(new SaveFolder(saves).CharacterFile("Synth")), saves, said.Add);
             Check("the party file reads with its leader (Party.LoadFor: Second is in town, Synth below)",
                   string.Join(" | ", said), Party.AutoloadPrefix + "\"Second\" is not here anymore!");
             Check("the guild log reads in the port's format (GuildLog.All)", string.Join(" | ", GuildLog.All(saves).Select(e => e.Text)), "\"Synth\" joined our guild. | \"Second\" died on level 1.");
@@ -323,11 +323,11 @@ public static partial class SelfCheckProbe
 
             var plan2 = SaveImport.Plan(src, saves);
             Check("a second import: both names now taken", plan2.Characters.Count(c => c.Exists), 2);
-            File.WriteAllText(Path.Combine(saves, "Second.json"), File.ReadAllText(Path.Combine(saves, "Second.json")).Replace("\"Kills\": 0", "\"Kills\": 99"));
+            File.WriteAllText(new SaveFolder(saves).CharacterFile("Second"), File.ReadAllText(new SaveFolder(saves).CharacterFile("Second")).Replace("\"Kills\": 0", "\"Kills\": 99"));
             var res2 = SaveImport.Apply(src, saves, new[] { "Synth" }, world: false, new DateTime(2026, 10, 25, 12, 0, 0));
-            Check("... backed up first, into BACKUP\\before-import-<time>", res2.BackupDir != null && File.Exists(Path.Combine(res2.BackupDir, "Second.json"))
+            Check("... backed up first, into backups/before-import-<time>, the world at its paths", res2.BackupDir != null && File.Exists(new SaveFolder(res2.BackupDir).CharacterFile("Second")) && File.Exists(new SaveFolder(res2.BackupDir).RosterFile)
                   && Path.GetFileName(res2.BackupDir) == "before-import-20261025-120000", true);
-            Check("... only the character confirmed is written; the other kept as it was", $"{string.Join(" ", res2.Written)} {Character.Load(Path.Combine(saves, "Second.json")).Kills}", "Synth.json party-Synth.json 99");
+            Check("... only the character confirmed is written; the other kept as it was", $"{string.Join(" ", res2.Written)} {Character.Load(new SaveFolder(saves).CharacterFile("Second")).Kills}", "characters/Synth.json world/parties.bin 99");
             var res3 = SaveImport.Apply(src, saves, Array.Empty<string>(), world: false, new DateTime(2026, 10, 25, 12, 0, 0));
             Check("... a second backup in the same second goes beside the first", res3.BackupDir != null && res3.BackupDir.EndsWith("-2"), true);
             Check("the DATA folder is untouched", Directory.GetFiles(data).Length, 10);
@@ -510,7 +510,7 @@ public static partial class SelfCheckProbe
             var notClean = new List<string>();
             foreach (var ic in src.Characters.Where(c => c.Character != null))
             {
-                string file = Path.Combine(saves, Character.SafeFileName(ic.Name) + ".json");
+                string file = new SaveFolder(saves).CharacterFile(ic.Name);
                 try
                 {
                     var c = Character.Load(file);

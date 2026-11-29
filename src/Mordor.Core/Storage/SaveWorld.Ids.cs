@@ -87,7 +87,7 @@ public sealed partial class SaveWorld
             {
                 string record = RosterRecords[s] ?? "";
                 if (record.Trim() == "") { slots.Add(null); continue; }
-                string subject = $"{SaveFolder.RosterName} record {s + 1}";
+                string subject = $"{SaveFolder.V01.RosterName} record {s + 1}";
                 if (!byRecordName.TryGetValue(record, out var found) || found.Count != 1)
                 {
                     Notes.Add(new SaveNote(SaveNoteKind.UnresolvedName, subject,
@@ -152,7 +152,7 @@ public sealed partial class SaveWorld
                 if (h == null) continue;
                 h.Id = null;
                 if (h.Name == "" || Mordor.Core.Guildmasters.IsSeeded(g, h)) continue;
-                h.Id = Resolve(h.Name, $"{SaveFolder.GuildmastersName} guild {g}", "the guildmaster", "kept as a name only");
+                h.Id = Resolve(h.Name, $"{SaveFolder.V01.GuildmastersName} guild {g}", "the guildmaster", "kept as a name only");
             }
     }
 }

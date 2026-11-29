@@ -85,43 +85,49 @@ public static partial class SelfCheckProbe
             }
             Check("SafeFile: ...the old file is untouched", File.ReadAllText(f), "third");
             Check("SafeFile: ...and crash.log is told", log.Any(l => l.Contains(f) && l.Contains("could not be saved")), true);
-            Check("backups leave an unfinished save's .tmp behind", Backups.IsGameFile(f + SafeFile.TempSuffix), false);
+            {
+                string w = Path.Combine(scratch, "world-tmp");
+                SafeFile.WriteAllText(new SaveFolder(w).CharacterFile("Hob") + SafeFile.TempSuffix, "unfinished");
+                SafeFile.WriteAllText(new SaveFolder(w).CharacterFile("Hob"), "{}");
+                Check("backups leave an unfinished save's .tmp behind", string.Join(" ", new SaveFolder(w).WorldFilesToCopy()), "characters/Hob.json");
+            }
             File.Delete(f + SafeFile.TempSuffix);
 
             // ---- a character that reads keeps a last good copy ----
             string saves = Directory.CreateDirectory(Path.Combine(scratch, "saves")).FullName;
+            string C(string folder, string file) => new SaveFolder(folder).CharacterNamed(file);
             Character Make(string name) => new() { Name = name, Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } };
-            Make("Hob").Save(Path.Combine(saves, "Hob.json"));
-            Make("Ann").Save(Path.Combine(saves, "Ann.json"));
-            File.WriteAllText(Path.Combine(saves, "store.json"), "{ \"not\": \"a character\" ");   // a damaged world file
+            Make("Hob").Save(C(saves, "Hob.json"));
+            Make("Ann").Save(C(saves, "Ann.json"));
+            SafeFile.WriteAllText(new SaveFolder(saves).StoreFile, "not a world file");   // a damaged world file
             Roster.Added(saves, "Hob", Array.Empty<string>());
             Check("both characters listed", string.Join(",", Roster.Saved(saves).Select(p => p.Ch.Name).OrderBy(n => n)), "Ann,Hob");
-            string goodHob = SaveRecovery.GoodPathFor(Path.Combine(saves, "Hob.json"));
-            Check("a character that reads gets a last good copy, in last-good inside the saves folder",
+            string goodHob = SaveRecovery.GoodPathFor(C(saves, "Hob.json"));
+            Check("a character that reads gets a last good copy, in recovery/last-good inside the saves folder",
                   File.Exists(goodHob) && Path.GetDirectoryName(goodHob)!.EndsWith(SaveRecovery.GoodDir), true);
             Check("a damaged world file is not taken for a character: nothing said", SaveRecovery.TakeNotices().Count, 0);
 
             // ---- a save cut short by a crash: put back from the last good copy ----
-            File.WriteAllText(Path.Combine(saves, "Hob.json"), "{ \"Name\": \"Hob\", \"Gol");
+            File.WriteAllText(C(saves, "Hob.json"), "{ \"Name\": \"Hob\", \"Gol");
             log.Clear();
             var after = Roster.Saved(saves).Select(p => p.Ch.Name).OrderBy(n => n).ToList();
             Check("a half-written Hob is still listed - put back from his last good copy", string.Join(",", after), "Ann,Hob");
-            Check("...his file reads again", Character.Load(Path.Combine(saves, "Hob.json")).Name, "Hob");
-            Check("...the damaged file is kept in damaged/ for a bug report",
-                  Directory.GetFiles(Path.Combine(saves, SaveRecovery.DamagedDir), "Hob-*.json").Length, 1);
+            Check("...his file reads again", Character.Load(C(saves, "Hob.json")).Name, "Hob");
+            Check("...the damaged file is kept in recovery/damaged/ for a bug report",
+                  Directory.GetFiles(new SaveFolder(saves).DamagedDir, "Hob-*.json").Length, 1);
             Check("...crash.log says why and what was done",
                   log.Any(l => l.Contains("could not be read")) && log.Any(l => l.Contains("put back")), true);
             var notices = SaveRecovery.TakeNotices();
             Check("...and the player is told once", notices.Count == 1 && notices[0].StartsWith("Hob's save file could not be read"), true);
 
             // ---- damaged with no copy: said, once, and left as it is ----
-            File.WriteAllText(Path.Combine(saves, "Ann.json"), "");
-            File.Delete(SaveRecovery.GoodPathFor(Path.Combine(saves, "Ann.json")));
+            File.WriteAllText(C(saves, "Ann.json"), "");
+            File.Delete(SaveRecovery.GoodPathFor(C(saves, "Ann.json")));
             log.Clear();
             Roster.Saved(saves);
             Roster.Saved(saves);
             Check("an empty Ann.json with no copy: not listed", Roster.Saved(saves).Any(p => p.Ch.Name == "Ann"), false);
-            Check("...left as it is (the name stays taken, as before)", File.Exists(Path.Combine(saves, "Ann.json")), true);
+            Check("...left as it is (the name stays taken, as before)", File.Exists(C(saves, "Ann.json")), true);
             Check("...crash.log told once, not at every list", log.Count(l => l.Contains("Ann.json") && l.Contains("could not be read")), 1);
             notices = SaveRecovery.TakeNotices();
             Check("...and the player is told once, with where to look",
@@ -129,10 +135,10 @@ public static partial class SelfCheckProbe
 
             // ---- a file in use is not a damaged one (dpsmeter.json caught as the DPS Meter moved it over) ----
             string busy = Directory.CreateDirectory(Path.Combine(scratch, "busy")).FullName;
-            Make("Cas").Save(Path.Combine(busy, "Cas.json"));
-            Make("Dee").Save(Path.Combine(busy, "Dee.json"));
+            Make("Cas").Save(C(busy, "Cas.json"));
+            Make("Dee").Save(C(busy, "Dee.json"));
             Check("a busy folder's characters listed", string.Join(",", Roster.Saved(busy).Select(p => p.Ch.Name).OrderBy(n => n)), "Cas,Dee");
-            string dee = Path.Combine(busy, "Dee.json");
+            string dee = C(busy, "Dee.json");
             string deeText = File.ReadAllText(dee);
             log.Clear();
             SaveRecovery.TakeNotices();
@@ -145,7 +151,7 @@ public static partial class SelfCheckProbe
             Check("a character file held by something else: the others still listed", string.Join(",", listed), "Cas");
             Check("...no box for the player", SaveRecovery.TakeNotices().Count, 0);
             Check("...not taken for damaged: nothing in damaged/, nothing put back",
-                  Directory.Exists(Path.Combine(busy, SaveRecovery.DamagedDir)) || log.Any(l => l.Contains("put back") || l.Contains("could not be read:")), false);
+                  Directory.Exists(new SaveFolder(busy).DamagedDir) || log.Any(l => l.Contains("put back") || l.Contains("could not be read:")), false);
             Check("...one line in crash.log, not one at every list",
                   log.Count(l => l.Contains("Dee.json") && l.Contains("in use by something else") && l.Contains("not taken for damaged")), 1);
             Check("...and the file is as it was, listed again once it is free",
@@ -162,18 +168,18 @@ public static partial class SelfCheckProbe
                   $"{SafeFile.IsBusy(new IOException("held", unchecked((int)0x80070020)))} {SafeFile.IsBusy(new FileNotFoundException())} "
                   + $"{SafeFile.IsBusy(new System.Text.Json.JsonException())} {SafeFile.IsBusy(new InvalidDataException())}",
                   "True False False False");
-            // a mod's own file, declared in its mod.json (dataFiles): never a character, whole, garbled or held
-            SaveRecovery.ModDataFiles(new[] { "testmod-tally.json" });
-            string modFile = Path.Combine(busy, "testmod-tally.json");
+            // a mod's own file, in its own folder (mods/<id>): never a character, whole, garbled or held
+            string modFile = Path.Combine(new SaveFolder(busy).ModDataDirectory("testmod"), "tally.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(modFile)!);
             File.WriteAllText(modFile, "{ \"Characters\": { \"Cas\": ");
             log.Clear();
             Roster.Saved(busy);
             using (new FileStream(modFile, FileMode.Open, FileAccess.Read, FileShare.None)) Roster.Saved(busy);
-            Check("a mod's declared file garbled or held: not a character, nothing said or shown",
-                  $"{SaveRecovery.MayBeCharacter(modFile)} {SaveRecovery.TakeNotices().Count} {log.Count(l => l.Contains("testmod-tally.json"))}", "False 0 0");
-            Check("...and a file not declared still may be one", SaveRecovery.MayBeCharacter(Path.Combine(busy, "othermod.json")), true);
+            Check("a mod's file garbled or held: not a character, nothing said or shown",
+                  $"{SaveRecovery.MayBeCharacter(modFile)} {SaveRecovery.TakeNotices().Count} {log.Count(l => l.Contains("tally.json"))}", "False 0 0");
+            Check("...and any .json in characters/ may be one", SaveRecovery.MayBeCharacter(C(busy, "othermod.json")), true);
             // and damage is still damage: a character file that reads and will not parse is reported
-            File.WriteAllText(Path.Combine(busy, "Eve.json"), "{ \"Name\": \"Eve\", \"Gol");
+            File.WriteAllText(C(busy, "Eve.json"), "{ \"Name\": \"Eve\", \"Gol");
             log.Clear();
             Roster.Saved(busy);
             notices = SaveRecovery.TakeNotices();
@@ -187,18 +193,16 @@ public static partial class SelfCheckProbe
             Check("\"Who?\" is Who.json on every system", Character.SafeFileName("Who?") + ".json", "Who.json");
             Check("\"A:B*C\" is ABC.json on every system", Character.SafeFileName("A:B*C") + ".json", "ABC.json");
             string moved = Directory.CreateDirectory(Path.Combine(scratch, "moved")).FullName;
-            Make("Newbie").Save(Path.Combine(moved, "oldname.json"));                 // a file under another name
-            Make("Ann").Save(Path.Combine(moved, "Ann.json"));
-            Make("Ann").Save(Path.Combine(moved, "Clash.json"));                      // would be Ann.json, which is taken
-            File.WriteAllText(Path.Combine(moved, "party-x.json"), "{ \"Leader\": \"Newbie\", \"Members\": [\"Newbie\"] }");
+            Make("Newbie").Save(C(moved, "oldname.json"));                 // a file under another name
+            Make("Ann").Save(C(moved, "Ann.json"));
+            Make("Ann").Save(C(moved, "Clash.json"));                      // would be Ann.json, which is taken
             log.Clear();
             var names = Roster.Saved(moved).Select(p => Path.GetFileName(p.File)).OrderBy(n => n).ToList();
             Check("a character saved under another name is renamed to the one it is looked for by",
-                  File.Exists(Path.Combine(moved, "Newbie.json")) && !File.Exists(Path.Combine(moved, "oldname.json")), true);
+                  File.Exists(C(moved, "Newbie.json")) && !File.Exists(C(moved, "oldname.json")), true);
             Check("...and listed under it", names.Contains("Newbie.json"), true);
-            Check("a party file follows its leader's name", File.Exists(Path.Combine(moved, "party-Newbie.json")), true);
             Check("a rename onto a name taken is left, and said",
-                  File.Exists(Path.Combine(moved, "Clash.json")) && log.Any(l => l.Contains("Clash.json") && l.Contains("taken")), true);
+                  File.Exists(C(moved, "Clash.json")) && log.Any(l => l.Contains("Clash.json") && l.Contains("taken")), true);
             Check("names are taken in any case of their letters", Saves.NameTaken(moved, "nEWBIE") && Saves.NameTaken(moved, "ANN"), true);
             Check("...and a free one is free", Saves.NameTaken(moved, "Zed"), false);
 
@@ -212,9 +216,9 @@ public static partial class SelfCheckProbe
                   SaveFormat.TooNew(fmt, out string by) && by == "9.9.9", true);
             SaveFormat.Stamp(fmt, "0.0.test");
             Check("...and Stamp leaves the newer marker alone", SaveFormat.Read(fmt), (SaveFormat.Current + 1, "9.9.9"));
-            Make("Someone").Save(Path.Combine(fmt, "elsewhere.json"));
+            Make("Someone").Save(C(fmt, "elsewhere.json"));
             Roster.Saved(fmt);
-            Check("...and its files are never renamed", File.Exists(Path.Combine(fmt, "elsewhere.json")), true);
+            Check("...and its files are never renamed", File.Exists(C(fmt, "elsewhere.json")), true);
             Check("the marker is not taken for a damaged character", SaveRecovery.MayBeCharacter(SaveFormat.PathFor(fmt)), false);
 
             // ---- the layout's fingerprint: SaveFormat.Current goes up whenever a saved type changes ----
@@ -232,6 +236,9 @@ public static partial class SelfCheckProbe
             var layouts = new Dictionary<int, string>
             {
                 [1] = "169 fields, 0894355A04DFABE7",   // 0.1.7 and 0.1.8 store the same; see above
+                // 0.2 (step 6a): the same fields, the tree of docs/design/SAVES-0.2.md 3 - the world files binary, their
+                // layouts held by the codecs' kind versions and golden bytes - and a character's Id now written
+                [2] = "169 fields, 0894355A04DFABE7",
             };
             string layout = SaveLayoutFingerprint();
             Check($"the save layout is the one SaveFormat.Current ({SaveFormat.Current}) stands for - if a saved type changed, "
@@ -253,17 +260,18 @@ public static partial class SelfCheckProbe
             Check("the guild log: no .tmp left", File.Exists(GuildLog.PathFor(logDir) + SafeFile.TempSuffix), false);
             string backup = Directory.CreateDirectory(Path.Combine(scratch, "backup")).FullName;
             Backups.Backup(saves, backup);
-            Check("Backup: the characters copied whole", Character.Load(Path.Combine(backup, "Hob.json")).Name, "Hob");
+            Check("Backup: the characters copied whole", Character.Load(C(backup, "Hob.json")).Name, "Hob");
             Check("Backup: nothing half-copied left behind", Directory.GetFiles(backup, "*" + SafeFile.TempSuffix).Length, 0);
 
             // ---- nothing in Mordor.Core writes a file in place any more ----
             // Every write, copy or create must go through SafeFile, but for these, each named with why:
             var allowed = new (string File, string Text, string Why)[]
             {
-                ("SaveImport.cs", "File.Copy(f, Path.Combine(dir, Path.GetFileName(f)), overwrite: false)", "copies into a new before-import folder, never over a save"),
-                ("GuildLog.cs", "File.AppendAllText(new SaveFolder(savesDir).GuildLogTextFile", "GUILDLOG.TXT, a printout appended to"),
+                ("SaveImport.cs", "File.Copy(folder.Relative(f), to, overwrite: false)", "copies into a new before-import folder, never over a save"),
+                ("WorldFiles.cs", "File.Copy(prev, aside + SaveFolder.PreviousSuffix, overwrite: false)", "a damaged world file's .prev copied beside it in recovery/damaged, never over anything"),
+                ("GuildLog.cs", "File.AppendAllText(print, sb.ToString())", "exports/GUILDLOG.TXT, a printout appended to"),
                 ("PortFiles.cs", "File.AppendAllText(p, text)", "crash.log and CHARSTAT.TXT, appended to"),
-                ("GuildLog.cs", "new BinaryWriter(buffer,", "builds the log in memory for SafeFile.WriteAllBytes"),
+                ("GuildLog.cs", "new BinaryWriter(buffer,", "builds the 0.1 log's bytes in memory (ToV01Bytes), written nowhere"),
                 ("SaveJournal.cs", "new FileStream(path, FileMode.Append,", "saves-journal.log, appended to a line at a time"),
                 ("SaveJournal.cs", "File.WriteAllBytes(temp, all[from..])", "saves-journal.log's newest half, to a .tmp moved over it; not a save, and never journalled itself"),
                 ("CharacterLog.cs", "new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)", "a character log written whole: SafeFile's temp, flush and rename, with the read back before the rename (SAVES-0.2.md 4.9)"),

@@ -438,25 +438,17 @@ public static class Librarian
         /// </summary>
         public static Action<string>? Note { get; set; }
 
-        /// <summary>Set on a store whose file could not be read and was left where it is: it is never saved.</summary>
+        /// <summary>Set on a store whose file could not be read: it is never saved, so the file is not written over.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public bool ReadOnly { get; private set; }
 
-        /// <summary>Where a file that could not be read was moved to on this load, or null.</summary>
-        [System.Text.Json.Serialization.JsonIgnore]
-        public string? MovedAside { get; private set; }
-
         /// <summary>
-        /// The Library file, or an empty Library when there is none. The file is read and written
-        /// many times a game now - every room the party walks into - so a bad read must never turn
-        /// into an empty file written over the good one:
-        /// <list type="bullet">
-        /// <item>a file that is there but cannot be opened (held by another program, say) gives a
-        /// store that is never saved, and the file is left alone;</item>
-        /// <item>a file that opens but is not a Library (garbled, cut short) is moved aside to
-        /// <c>library.json.bad-yyyyMMdd-HHmmss</c>, as kaizen.json is, and the Library starts
-        /// afresh; if it cannot be moved the store is not saved either.</item>
-        /// </list>
+        /// The Library file, <c>world/library.bin</c> (LibraryCodec), or an empty Library when there is
+        /// none. The file is read and written many times a game - every room the party walks into - so a
+        /// bad read must never turn into an empty file written over the good one: a file in use gives a
+        /// store that is never saved, and the file is left alone; one that will not read is set aside in
+        /// <c>recovery/damaged/</c>, the player told, and the store is never saved this run
+        /// (Storage.WorldFiles).
         /// With <paramref name="monsters"/>, the whole monster table as the loader gives it, creature
         /// records still keyed by Id are moved to their table indices (<see cref="SettleMonsterKeys"/>);
         /// without it such a store reads and files items only (<see cref="MonstersUnsettled"/>).
@@ -483,8 +475,8 @@ public static class Librarian
         }
 
         /// <summary>
-        /// library.json's text as <see cref="Load"/> reads it, before any settling: null for text that
-        /// is not a Library (which Load moves aside). No file touched.
+        /// library.json's text, the 0.1 file, as 0.1 read it, before any settling: null for text that is
+        /// not a Library. No file touched (Storage.V01Reader).
         /// </summary>
         public static Store? Parse(string text)
         {
@@ -504,45 +496,29 @@ public static class Librarian
             return null;
         }
 
+        /// <summary>The store as 0.1 wrote library.json, indented (the size report's yardstick, and a 0.1 writer's).</summary>
+        public string ToV01Json() => JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+
         private static Store Read(string savesDir)
         {
-            string p = PathFor(savesDir);
-            if (!File.Exists(p)) return new Store();
-            string text;
-            try { text = File.ReadAllText(p); }
-            catch (Exception ex)
+            var s = Storage.WorldFiles.Read(PathFor(savesDir), Storage.Binary.LibraryCodec.Decode, () => new Store(), "the Library", out bool readOnly);
+            if (readOnly)
             {
-                Note?.Invoke($"{p} could not be read ({ex.Message}); the Library is not written to this time");
-                return new Store { ReadOnly = true };
+                s = new Store { ReadOnly = true };
+                Note?.Invoke($"{PathFor(savesDir)} could not be read; the Library is not written to this time");
             }
-            if (Parse(text) is Store s) return s;
-            string aside = p + ".bad-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-            try
-            {
-                File.Move(p, aside);
-                Note?.Invoke($"{p} is not a Library file; it was moved aside to {aside} and the Library starts empty");
-                return new Store { MovedAside = aside };
-            }
-            catch (Exception ex)
-            {
-                Note?.Invoke($"{p} is not a Library file and could not be moved aside ({ex.Message}); it is not written over");
-                return new Store { ReadOnly = true };
-            }
+            return s;
         }
 
         /// <summary>
-        /// Written beside the file and moved over it, so a failure half way leaves the last good
-        /// file; a store from a file that could not be read is not written at all.
+        /// Written beside the file and moved over it, the one before kept as <c>.prev</c>, so a failure
+        /// half way leaves the last good file; a store from a file that could not be read is not written at all.
         /// </summary>
         public void Save(string savesDir)
         {
             if (ReadOnly) return;
             string p = PathFor(savesDir);
-            try
-            {
-                Directory.CreateDirectory(savesDir);
-                SafeFile.WriteAllText(p, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-            }
+            try { Storage.WorldFiles.Write(p, Storage.Binary.LibraryCodec.Encode(this)); }
             catch (Exception ex) { Note?.Invoke($"{p} could not be written ({ex.Message})"); }
         }
     }

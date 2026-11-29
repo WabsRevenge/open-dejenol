@@ -550,7 +550,7 @@ Console.WriteLine("\nthe Cartographer mod on the Automap (API versions 13 and 14
         Press(At(2, 3), MouseButton.Right);
         Choose("Blue");
         Check("Blue: the square tinted on the map", Marks(), "Tint(2,3)#4E79A7");
-        Check("... kept in cartographer.json in the saves folder (DataDirectory)", File.Exists(Path.Combine(scratch, "cartographer.json")), true);
+        Check("... kept in cartographer.json in its own folder, mods/Cartographer (DataDirectory)", File.Exists(Path.Combine(new SaveFolder(scratch).ModDataDirectory("Cartographer"), "cartographer.json")), true);
         Press(At(6, 4), MouseButton.Right);
         Choose("Orange");
         Check("Orange on another", Marks(), "Tint(2,3)#4E79A7 Tint(6,4)#F28E2B");
@@ -1266,7 +1266,7 @@ top.Close();
         typeof(CityWindow).GetMethod("PruneTheDead", flags)!.Invoke(town, new object?[] { false });
         Pump();
         Check("Town: the party list's UPDATE unloads the one at nought, dead and saved",
-              (party.Size, party.Members.Contains(fallen), fallen.IsDead, File.Exists(Path.Combine(scratch, "Uicheckc.json"))).ToString(),
+              (party.Size, party.Members.Contains(fallen), fallen.IsDead, File.Exists(new SaveFolder(scratch).CharacterNamed("Uicheckc.json"))).ToString(),
               "(1, False, True, True)");
 
         // the Control Panel's Form_Unload (FRMCONTR.BAS:245-247): sub0930 for a dead first member - in
@@ -2880,6 +2880,7 @@ failed += StatItemSaveCheck.Run(game);
 failed += ContrastCheck.Run(game);
 failed += ThemeRegressionCheck.Run(game);
 failed += ResizeCheck.Run(game);
+failed += SavesTitleCheck.Run(game);
 failed += PictureTools.SelfTest();
 
 Environment.SetEnvironmentVariable("MORDOR_ART_CACHE", artWas);

@@ -6,18 +6,18 @@ namespace Mordor.Core;
 /// there - so a character damaged by a crash simply vanished. A port necessity, as
 /// <see cref="SafeFile"/> is: the original has no such file to lose.
 ///
-/// Each character that reads keeps a copy of itself in the saves folder's <c>last-good</c> folder
-/// (<see cref="Keep"/>, at most every few minutes). One that does not read is reported in crash.log
-/// (<see cref="Log"/>) with why, and, when there is a copy, put back from it - the damaged file is
-/// kept in the <c>damaged</c> folder for a bug report - and the player is told
-/// (<see cref="TakeNotices"/>, shown by the menu). Both folders sit inside the saves folder, where
-/// nothing that walks its top level for saves or backups looks.
+/// Each character that reads keeps a copy of itself in the saves folder's <c>recovery/last-good</c>
+/// folder (<see cref="Keep"/>, at most every few minutes; until step 6b of the saves redesign, whose
+/// character logs retire it). One that does not read is reported in crash.log (<see cref="Log"/>) with
+/// why, and, when there is a copy, put back from it - the damaged file is kept in
+/// <c>recovery/damaged</c> for a bug report - and the player is told (<see cref="TakeNotices"/>, shown
+/// by the menu, which also shows the world files set aside: Storage.WorldFiles, <see cref="Tell"/>).
 ///
 /// Only a file that reads and will not parse is damaged. One that cannot be opened because something
 /// else has it at that moment - a mod moving its own file over, a virus scanner - is tried again
 /// (<see cref="SafeFile.ReadAllText"/>) and, still held, is said in crash.log and left out of that
-/// one list (<see cref="Busy"/>): nothing is put back and the player is shown no box. Nor is a
-/// mod's own file in the saves folder ever taken for a character (<see cref="ModDataFiles"/>).
+/// one list (<see cref="Busy"/>): nothing is put back and the player is shown no box. Only a file in
+/// <c>characters/</c> is ever taken for a character (<see cref="MayBeCharacter"/>).
 /// </summary>
 public static class SaveRecovery
 {
@@ -62,14 +62,16 @@ public static class SaveRecovery
         lock (Gate) return ModFiles.Contains(name);
     }
 
-    /// <summary>Whether a file that will not read as a character may be one (not a world file, nor a mod's).</summary>
+    /// <summary>
+    /// Whether a file that will not read as a character may be one: in 0.2 every <c>*.json</c> in
+    /// <c>characters/</c>, where nothing else ever lives (docs/design/SAVES-0.2.md 3), and nothing else.
+    /// </summary>
     public static bool MayBeCharacter(string path)
     {
         string name = Path.GetFileName(path);
+        string? dir = Path.GetFileName(Path.GetDirectoryName(path) ?? "");
         return name.EndsWith(SaveFolder.CharacterExtension, StringComparison.OrdinalIgnoreCase)
-            && !name.StartsWith(SaveFolder.PartyPrefix, StringComparison.OrdinalIgnoreCase)
-            && !SaveFolder.IsWorldFileName(name)
-            && !SaveFolder.IsDungeonLevelFile(name)   // dungeon-01.json and the rest: the levels, not characters
+            && string.Equals(dir, SaveFolder.CharactersName, StringComparison.OrdinalIgnoreCase)
             && !IsModFile(name);
     }
 
@@ -136,7 +138,7 @@ public static class SaveRecovery
                     Log?.Invoke($"save file {path} put back from its last good copy of {when:yyyy-MM-dd HH:mm}; the damaged file is {damaged}");
                     Notice($"{restored.Name}'s save file could not be read, so it has been put back as it was on "
                          + $"{when:d MMMM yyyy} at {when:HH:mm}.\n\nThe damaged file is kept in the saves folder's "
-                         + $"\"{DamagedDir}\" folder, and what went wrong is in crash.log.");
+                         + $"\"{SaveFolder.RecoveryName}/{DamagedDir}\" folder, and what went wrong is in crash.log.");
                     return restored;
                 }
             }
@@ -158,6 +160,9 @@ public static class SaveRecovery
     {
         lock (Gate) Notices.Add(text);
     }
+
+    /// <summary>A box for the player at the main menu, from elsewhere in the saves' handling (a world file set aside: Storage.WorldFiles).</summary>
+    public static void Tell(string text) => Notice(text);
 
     /// <summary>What the player has not been told yet, taken: the menu shows each in a box.</summary>
     public static List<string> TakeNotices()

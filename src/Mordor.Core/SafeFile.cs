@@ -33,6 +33,7 @@ public static class SafeFile
     {
         try
         {
+            Refuse(path);
             if (Path.GetDirectoryName(path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
             string temp = path + TempSuffix;
             using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -60,6 +61,94 @@ public static class SafeFile
             SaveJournal.WriteFailed(path, e);
             throw;
         }
+    }
+
+    /// <summary>
+    /// <see cref="WriteAllBytes"/> for a world file (docs/design/SAVES-0.2.md 5.3): the same temp, flush
+    /// and retries, but a file already there is replaced with <see cref="File.Replace(string, string, string?, bool)"/>,
+    /// which keeps the version it replaces as <c>&lt;file&gt;.prev</c> by a rename, at no extra write.
+    /// </summary>
+    public static void WriteKeepingPrevious(string path, byte[] bytes)
+    {
+        try
+        {
+            Refuse(path);
+            if (Path.GetDirectoryName(path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
+            string temp = path + TempSuffix;
+            using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(bytes, 0, bytes.Length);
+                fs.Flush(flushToDisk: true);
+            }
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(path)) File.Replace(temp, path, path + SaveFolder.PreviousSuffix, ignoreMetadataErrors: true);
+                    else File.Move(temp, path);
+                    SaveJournal.Wrote(path, bytes);
+                    return;
+                }
+                catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 5)
+                {
+                    Thread.Sleep(40 * attempt);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Log?.Invoke($"{path} could not be saved: {e.GetType().Name}: {e.Message}");
+            SaveJournal.WriteFailed(path, e);
+            throw;
+        }
+    }
+
+    // ---------------------------------------------------------------- folders never written
+
+    private static readonly object RefusedGate = new();
+    private static readonly List<string> RefusedDirs = new();
+
+    /// <summary>
+    /// A saves folder this game must not write anything into (a 0.1 folder at the title, docs/design/SAVES-0.2.md
+    /// 7.1): from now on every write through here under it is refused with an exception, as is the save
+    /// journal's and the crash log's (<see cref="IsRefused"/>). A guard behind the title's own check.
+    /// </summary>
+    public static void RefuseWritesUnder(string dir)
+    {
+        try
+        {
+            string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+            lock (RefusedGate) if (!RefusedDirs.Contains(full, StringComparer.OrdinalIgnoreCase)) RefusedDirs.Add(full);
+        }
+        catch { }
+    }
+
+    /// <summary>For the tests: every folder refused by <see cref="RefuseWritesUnder"/> let go again.</summary>
+    public static void ClearRefused()
+    {
+        lock (RefusedGate) RefusedDirs.Clear();
+    }
+
+    /// <summary>Whether <paramref name="path"/> is in, or is, a folder this game must not write into (<see cref="RefuseWritesUnder"/>).</summary>
+    public static bool IsRefused(string path)
+    {
+        try
+        {
+            string full = Path.GetFullPath(path);
+            lock (RefusedGate)
+                foreach (string d in RefusedDirs)
+                    if (string.Equals(full, d, StringComparison.OrdinalIgnoreCase)
+                        || full.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        || full.StartsWith(d + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                        return true;
+        }
+        catch { }
+        return false;
+    }
+
+    private static void Refuse(string path)
+    {
+        if (IsRefused(path)) throw new UnauthorizedAccessException($"{path} is in a saves folder this version does not write into");
     }
 
     // ---------------------------------------------------------------- reading

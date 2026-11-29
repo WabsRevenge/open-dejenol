@@ -481,11 +481,11 @@ public static partial class ModProbe
         Check("a save tagged with the earlier 1.0.0 is not told a mod is missing (the tag is matched by id)", on.MissingFrom(new[] { "DpsMeter@1.0.0" }).Count, 0);
         on.DamageDealt(new CombatDamage(a, 40, DamageKind.Physical, 0, true));
         on.DamageDealt(new CombatDamage(a, 0, DamageKind.Magical, 1, true));
-        string json = Path.Combine(dpsDir, "dpsmeter.json");
+        string json = Path.Combine(SaveFolder.OfSettingsFile(onIni).ModDataDirectory("DpsMeter"), "dpsmeter.json");
         dynamic modTally = ((dynamic)lm!.Instance!).Tally;
         Check("the mod's tally waits a second before writing", $"{modTally.SaveDelay.TotalMilliseconds} {modTally.Dirty}", "1000 True");
         modTally.Flush();
-        Check("an event through the host lands in dpsmeter.json beside settings.ini", Row(NewTally(json), "Anna"), "40/0/0/40/1");
+        Check("an event through the host lands in dpsmeter.json in its own folder, mods/DpsMeter (its DataDirectory)", Row(NewTally(json), "Anna"), "40/0/0/40/1");
         on.CharacterDeleted("Anna");
         Check("Delete Character drops the tally", Row(NewTally(json), "Anna"), "0/0/0/0/0");
     }

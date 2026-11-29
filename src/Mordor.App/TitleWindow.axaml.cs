@@ -95,14 +95,36 @@ public partial class TitleWindow : Window
             // necessity, so its own box. Otherwise the folder is marked as this game's layout.
             if (SaveFormat.TooNew(SavesDir, out string newer))
             {
+                SafeFile.RefuseWritesUnder(SavesDir);
                 await OriginalBox.Tell(this, "Saves",
                     $"These saves were last played with a newer OpenDejenol ({(newer == "" ? "a later version" : newer)}) "
                     + $"than this one ({Updates.Version}).\n\nUpdate OpenDejenol to keep playing them. Nothing has been changed.");
-                if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime quit)
-                    quit.Shutdown(0);
+                Quit();
                 return;
             }
+            // a folder of 0.1's files, with no Format 2 marker (docs/design/SAVES-0.2.md 7.1): this version
+            // cannot play them and never writes into it. The conversion that brings them into 0.2 is a
+            // later step; until then the title says so and closes, nothing changed. A port necessity.
+            if (Folder.Detect() == SaveFolder.Kind.V01)
+            {
+                SafeFile.RefuseWritesUnder(SavesDir);
+                await OriginalBox.Tell(this, "Saves", V01SavesText);
+                Quit();
+                return;
+            }
+            // the world is this game's while it runs: world.lock (WorldLock), refreshed every minute. A
+            // second game on the same folder stops here, before it reads or writes anything else
+            if (!WorldLock.TakeForGame(SavesDir, out var holder, out string? lockError))
+            {
+                await OriginalBox.Tell(this, "Saves", WorldOpenText(holder!));
+                Quit();
+                return;
+            }
+            if (lockError != null) CrashLog.Note($"world.lock could not be written ({lockError}); the game goes on without it");
             SaveFormat.Stamp(SavesDir, Updates.Version);
+            // every world file read once, so one that will not read is set aside and said now, with
+            // the character notices below, rather than first found mid-game (Storage.WorldFiles)
+            Mordor.Core.Storage.WorldFiles.CheckAll(SavesDir);
             // Sub Main's sub03E3 (MAINMOD2.BAS:6437), before the data is read and so before any box
             // of the menu's: the limited build's "Limitation Notice" (MsgBox 48), and then
             // Limited=True, so that it is not shown again (MODULE1.BAS:932-940; LimitedVersion). The
@@ -176,6 +198,25 @@ public partial class TitleWindow : Window
         Activated += (_, _) => OfferUpdate();
         Updates.Found += OfferUpdate;
         Closed += (_, _) => Updates.Found -= OfferUpdate;
+    }
+
+    /// <summary>The box over a saves folder of 0.1's (docs/design/SAVES-0.2.md 7.1): the conversion's offer takes its place in step 7.</summary>
+    public const string V01SavesText =
+        "Your saves are from OpenDejenol 0.1. This version keeps saves in a new form, and the conversion "
+        + "that brings 0.1 saves into it is not ready yet.\n\nNothing has been changed. Keep playing these "
+        + "saves with OpenDejenol 0.1 for now.";
+
+    /// <summary>The box when another game has the world open (world.lock, <see cref="WorldLock"/>).</summary>
+    public static string WorldOpenText(WorldLock.Holder holder) =>
+        $"These saves are open in another OpenDejenol ({holder.Describe()}).\n\n"
+        + "Two games playing one world would write over each other's progress. Close the other one, then "
+        + "start this one again. Nothing has been changed.";
+
+    /// <summary>The program ended from the title, as its refusals end it.</summary>
+    private static void Quit()
+    {
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime quit)
+            quit.Shutdown(0);
     }
 
     /// <summary>
@@ -515,7 +556,9 @@ public partial class TitleWindow : Window
         try { File.Delete(FileFor(ch)); SaveJournal.Deleted(FileFor(ch)); }
         catch (Exception ex) { StatusText.Text = ex.Message; return; }
         // the record is blanked, not removed (FRMMENU.BAS:191-192), and the next new character takes it
-        Roster.Removed(SavesDir, ch.Name, before);
+        Roster.Removed(SavesDir, ch, before);
+        // a remembered party is the leader's, by id: it goes with the leader (docs/design/SAVES-0.2.md 3.2)
+        Party.Forget(SavesDir, ch);
         // a mod that keeps something per character lets it go (docs/MODDING.md, CharacterDeleted)
         Mordor.Modding.ModHost.Active.CharacterDeleted(ch.Name.TrimEnd());
 

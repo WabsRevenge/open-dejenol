@@ -5,70 +5,95 @@ using Mordor.Core;
 public static partial class SelfCheckProbe
 {
     /// <summary>
-    /// SaveFolder (the 0.2.0 saves redesign, step 2): one object owns every path in the saves
-    /// folder. First the paths it gives, which are the 0.1 layout's exactly - the files the port has
-    /// always written, under the names it has always used. Then the port's own source, src/, read for
-    /// any code outside SaveFolder.cs that builds a saves-folder path by hand: a character's file name
-    /// from <see cref="Character.SafeFileName"/>, a world file's name written out, a Path.Combine on the
-    /// saves folder. So the layout can change in one place (step 6), and nothing goes on building the
-    /// old one beside it. Pure: only paths are named, nothing is read or written but the source.
+    /// SaveFolder (the 0.2.0 saves redesign, steps 2 and 6): one object owns every path in the saves
+    /// folder. First the paths it gives, which are the 0.2 layout's (docs/design/SAVES-0.2.md 3): the
+    /// world in characters/, world/ and mods/, this machine's files in config/, logs/ and recovery/, the
+    /// lock and the marker at the top; and the 0.1 layout's names, kept apart in SaveFolder.V01 for
+    /// reading a 0.1 folder. Then the port's own source, src/, read for any code outside SaveFolder.cs
+    /// that builds a saves-folder path by hand: a character's file name from
+    /// <see cref="Character.SafeFileName"/>, a file's name written out, a Path.Combine on the saves
+    /// folder. So the layout is in one place, and nothing goes on building another beside it. Pure:
+    /// only paths are named, nothing is read or written but the source.
     /// </summary>
     private static void SaveFolderChecks(string dir)
     {
         Console.WriteLine("\nthe saves folder's paths, all from one place (SaveFolder)");
         string s = Path.Combine(Path.GetTempPath(), "mordor-savefolder-paths", "saves");
         var f = new SaveFolder(s);
-        string At(string name) => Path.Combine(s, name);
+        string Rel(string p) => Path.GetRelativePath(s, p).Replace('\\', '/');
+        string At(params string[] parts) => Path.Combine(new[] { s }.Concat(parts).ToArray());
 
-        // ---- the 0.1 layout, as it has always been
+        // ---- the 0.2 layout
         Check("SaveFolder: the folder is kept as given", f.Dir == s, true);
-        Check("SaveFolder: a character is <name>.json under the one rule", Path.GetRelativePath(s, f.CharacterFile("Who?")), "Who.json");
+        Check("SaveFolder: a character is characters/<name>.json under the one rule (until step 6b's <id>.jsonl)", Rel(f.CharacterFile("Who?")), "characters/Who.json");
         Check("SaveFolder: ...the name as SafeFileName has it", SaveFolder.CharacterFileName("A<b>:c"), Character.SafeFileName("A<b>:c") + ".json");
-        Check("SaveFolder: a remembered party is party-<leader>.json", Path.GetRelativePath(s, f.PartyFile("Bo|b")), "party-Bob.json");
-        Check("SaveFolder: ...told by its name, case ignored", $"{SaveFolder.IsPartyFileName("PARTY-x.JSON")} {SaveFolder.IsPartyFileName("party-x.txt")} {SaveFolder.IsPartyFileName("Bob.json")}", "True False False");
-        Check("SaveFolder: the world's files at the top of the folder",
-              string.Join(" ", new[] { f.RosterFile, f.AutomapFile, f.DungeonFile, f.LibraryFile, f.RecordsFile, f.StoreFile, f.ConfinementFile,
-                                       f.GuildmastersFile, f.GuildLogFile, f.GuildLogBackupFile, f.GuildLogTextFile, f.FormatFile }.Select(p => Path.GetRelativePath(s, p))),
-              "roster.json automap.json dungeon.json library.json records.json store.json confinement.json guildmasters.json MDATA9.MDR MDATA9B.MDR GUILDLOG.TXT saves-format.json");
-        Check("SaveFolder: a level's own file", $"{Path.GetFileName(f.DungeonLevelFile(3))} {Path.GetFileName(f.DungeonLevelFile(12))} {SaveFolder.LevelOfFile("Dungeon-07.json")} {SaveFolder.LevelOfFile("dungeon-x.json")?.ToString() ?? "none"}",
-              "dungeon-03.json dungeon-12.json 7 none");
-        Check("SaveFolder: the old single dungeon.json kept as .old, then .old2", $"{Path.GetFileName(f.DungeonKept(1))} {Path.GetFileName(f.DungeonKept(2))} {Path.GetFileName(f.DungeonKept(3))}",
-              "dungeon.json.old dungeon.json.old2 dungeon.json.old3");
-        Check("SaveFolder: this machine's files at the top too", $"{Path.GetFileName(f.SettingsFile)} {Path.GetFileName(f.JournalFile)} {Path.GetFileName(f.ModsLogFile)}",
-              "settings.ini saves-journal.log mods.log");
-        Check("SaveFolder: last-good, damaged and BACKUP inside it", $"{Path.GetRelativePath(s, f.LastGoodDir)} {Path.GetRelativePath(s, f.DamagedDir)} {Path.GetRelativePath(s, f.BackupDir)}",
-              "last-good damaged BACKUP");
-        Check("SaveFolder: a last good copy and a damaged one beside the character's file",
-              $"{Path.GetRelativePath(s, SaveFolder.LastGoodCopyOf(At("Hob.json")))} {Path.GetRelativePath(s, SaveFolder.DamagedCopyOf(At("Hob.json"), new DateTime(2026, 11, 28, 9, 5, 7)))}",
-              Path.Combine("last-good", "Hob.json") + " " + Path.Combine("damaged", "Hob-20261128-090507.json"));
-        Check("SaveFolder: the import's backup", Path.GetRelativePath(s, f.BeforeImportDir(new DateTime(2026, 11, 28, 12, 3, 55))), Path.Combine("BACKUP", "before-import-20261128-120355"));
-        Check("SaveFolder: a mod's DataDirectory is the folder settings.ini is in", $"{SaveFolder.OfSettingsFile(f.SettingsFile).ModDataDirectory("Kaizen") == Path.GetFullPath(s)} {f.ModDataDirectory("Kaizen") == s}", "True True");
-        Check("SaveFolder: crash.log and CHARSTAT.TXT beside the folder, not in it",
-              $"{f.Beside(SaveFolder.CrashLogName) == Path.Combine(Path.GetDirectoryName(Path.GetFullPath(s))!, "crash.log")} {f.Beside(SaveFolder.CharStatName) == Path.Combine(Path.GetDirectoryName(Path.GetFullPath(s))!, "CHARSTAT.TXT")}",
-              "True True");
-        Check("SaveFolder: the world's own .json files are no characters",
-              string.Join(" ", new[] { "roster.json", "AUTOMAP.json", "saves-format.json", "guildmasters.json", "Hob.json", "dungeon-01.json" }.Select(SaveFolder.IsWorldFileName)),
-              "True True True True False False");
-        Check("SaveFolder: a sync carries every .json and the guild log, nothing hidden",
+        Check("SaveFolder: the world's files in world/",
+              string.Join(" ", new[] { f.RosterFile, f.PartiesFile, f.WorldStateFile, f.LibraryFile, f.RecordsFile, f.StoreFile, f.ConfinementFile,
+                                       f.GuildmastersFile, f.GuildLogFile, f.GuildLogBackupFile }.Select(Rel)),
+              "world/roster.bin world/parties.bin world/world.bin world/library.bin world/records.bin world/store.bin world/confinement.bin "
+              + "world/guildmasters.bin world/guildlog.bin world/guildlog-before-clean.bin");
+        Check("SaveFolder: a level's own files, automap and dungeon", $"{Rel(f.AutomapLevelFile(3))} {Rel(f.DungeonLevelFile(12))} {SaveFolder.LevelOfFile("07.BIN")} "
+              + $"{SaveFolder.LevelOfFile("7.bin")?.ToString() ?? "none"} {SaveFolder.LevelOfFile("x.bin")?.ToString() ?? "none"}",
+              "world/automap/03.bin world/dungeon/12.bin 7 none none");
+        Check("SaveFolder: the marker and the lock at the top", $"{Rel(f.FormatFile)} {Rel(f.LockFile)}", "saves-format.json world.lock");
+        Check("SaveFolder: this machine's files in config/ and logs/", $"{Rel(f.SettingsFile)} {Rel(f.JournalFile)} {Rel(f.ModsLogFile)} {Rel(f.CrashLogFile)}",
+              "config/settings.ini logs/saves-journal.log logs/mods.log logs/crash.log");
+        Check("SaveFolder: last-good and damaged in recovery/, the backups and the exports their own",
+              $"{Rel(f.LastGoodDir)} {Rel(f.DamagedDir)} {Rel(f.BackupDir)} {Rel(f.GuildLogTextFile)}",
+              "recovery/last-good recovery/damaged backups exports/GUILDLOG.TXT");
+        Check("SaveFolder: a character's last good copy and damaged copy in recovery/",
+              $"{Rel(SaveFolder.LastGoodCopyOf(f.CharacterFile("Hob")))} {Rel(SaveFolder.DamagedCopyOf(f.CharacterFile("Hob"), new DateTime(2026, 11, 28, 9, 5, 7)))}",
+              "recovery/last-good/Hob.json recovery/damaged/Hob-20261128-090507.json");
+        Check("SaveFolder: a world file set aside in recovery/damaged, stamped",
+              $"{Rel(f.DamagedWorldCopyOf(f.LibraryFile, new DateTime(2026, 11, 28, 12, 3, 55)))} {Rel(f.DamagedWorldCopyOf(f.AutomapLevelFile(3), new DateTime(2026, 11, 28, 12, 3, 55)))}",
+              "recovery/damaged/world-library-20261128-120355.bin recovery/damaged/world-automap-03-20261128-120355.bin");
+        Check("SaveFolder: the import's backup", Rel(f.BeforeImportDir(new DateTime(2026, 11, 28, 12, 3, 55))), "backups/before-import-20261128-120355");
+        Check("SaveFolder: a mod's DataDirectory is mods/<id>, the folder above config/settings.ini",
+              $"{Rel(f.ModDataDirectory("Kaizen"))} {SaveFolder.OfSettingsFile(f.SettingsFile).ModDataDirectory("Kaizen") == Path.Combine(Path.GetFullPath(s), "mods", "Kaizen")}",
+              "mods/Kaizen True");
+        Check("SaveFolder: ...a settings.ini anywhere else stands in its own folder",
+              SaveFolder.OfSettingsFile(At("loose", "settings.ini")).Dir == Path.GetFullPath(At("loose")), true);
+        Check("SaveFolder: CHARSTAT.TXT beside the folder, not in it",
+              f.Beside(SaveFolder.CharStatName) == Path.Combine(Path.GetDirectoryName(Path.GetFullPath(s))!, "CHARSTAT.TXT"), true);
+        Check("SaveFolder: a world file's path relative to the folder, and back", $"{Rel(f.Relative("world/automap/01.bin"))} {f.Relative("world/automap/01.bin") == f.AutomapLevelFile(1)}",
+              "world/automap/01.bin True");
+        Check("SaveFolder: the iCloud mod's sync keeps 0.1's top-level rule until step 9",
               string.Join(" ", new[] { "Hob.json", "mdata9.mdr", "settings.ini", ".DS_Store", ".x.json", "MDATA9B.MDR", "" }.Select(SaveFolder.CarriesWorld)),
               "True True False False False False False");
-        Check("SaveFolder: the old names kept by the classes are its own",
+        Check("SaveFolder: the names kept by the classes are its own",
               string.Join(" ", new[] { SaveJournal.FileName, SaveFormat.FileName, PortSettings.FileName, GuildLog.FileName, GuildLog.BackupName, GuildLog.TextName,
                                        SaveRecovery.GoodDir, SaveRecovery.DamagedDir, PortFiles.CrashLogName, CharStatFile.FileName }),
-              "saves-journal.log saves-format.json settings.ini MDATA9.MDR MDATA9B.MDR GUILDLOG.TXT last-good damaged crash.log CHARSTAT.TXT");
+              "saves-journal.log saves-format.json settings.ini guildlog.bin guildlog-before-clean.bin GUILDLOG.TXT last-good damaged crash.log CHARSTAT.TXT");
         Check("SaveFolder: the wrappers kept for the checks answer its paths",
-              $"{DungeonState.LevelPath(s, 4) == f.DungeonLevelFile(4)} {Librarian.Store.PathFor(s) == f.LibraryFile} {SaveFormat.PathFor(s) == f.FormatFile} "
-              + $"{GuildLog.PathFor(s) == f.GuildLogFile} {SaveRecovery.GoodPathFor(At("Hob.json")) == SaveFolder.LastGoodCopyOf(At("Hob.json"))}",
-              "True True True True True");
+              $"{Librarian.Store.PathFor(s) == f.LibraryFile} {SaveFormat.PathFor(s) == f.FormatFile} "
+              + $"{GuildLog.PathFor(s) == f.GuildLogFile} {SaveRecovery.GoodPathFor(f.CharacterFile("Hob")) == SaveFolder.LastGoodCopyOf(f.CharacterFile("Hob"))}",
+              "True True True True");
+
+        // ---- the 0.1 layout, kept to read a 0.1 folder and to tell one
+        Check("SaveFolder.V01: a remembered party is party-<leader>.json, told by its name", $"{SaveFolder.V01.PartyFileName("Bo|b")} "
+              + $"{SaveFolder.V01.IsPartyFileName("PARTY-x.JSON")} {SaveFolder.V01.IsPartyFileName("party-x.txt")} {SaveFolder.V01.IsPartyFileName("Bob.json")}",
+              "party-Bob.json True False False");
+        Check("SaveFolder.V01: a level's file, and the kept single file", $"{SaveFolder.V01.DungeonLevelName(3)} {SaveFolder.V01.LevelOfFile("Dungeon-07.json")} "
+              + $"{SaveFolder.V01.LevelOfFile("dungeon-x.json")?.ToString() ?? "none"} {SaveFolder.V01.DungeonKeptName(1)} {SaveFolder.V01.DungeonKeptName(2)}",
+              "dungeon-03.json 7 none dungeon.json.old dungeon.json.old2");
+        Check("SaveFolder.V01: the world's own .json files are no characters",
+              string.Join(" ", new[] { "roster.json", "AUTOMAP.json", "saves-format.json", "guildmasters.json", "Hob.json", "dungeon-01.json" }.Select(SaveFolder.V01.IsWorldFileName)),
+              "True True True True False False");
 
         // ---- nobody else builds a saves-folder path
         // what counts as building one: a character's file name made from SafeFileName, any of
-        // SaveFolder's names written out as a string, a name ending in .json put together in an
-        // interpolated string, and a Path.Combine or a listing on the saves folder itself
+        // SaveFolder's file names (or V01's) written out as a string, a name ending in .json put
+        // together in an interpolated string, and a Path.Combine or a listing on the saves folder
+        // itself. The bare folder names (world, mods, logs and the rest) are ordinary words other code
+        // uses for other things ("dungeon" is a test mode, "mods" the folder beside the game); a path
+        // made of one on the saves folder is the Path.Combine the fourth pattern catches.
         var names = typeof(SaveFolder).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Concat(typeof(SaveFolder.V01).GetFields(BindingFlags.Public | BindingFlags.Static))
             .Where(x => x.IsLiteral && x.FieldType == typeof(string)).Select(x => (string)x.GetRawConstantValue()!)
+            .Where(n => n.Contains('.') || n.Contains('-'))
             .Concat(new[] { "dungeon-", "before-import-" }).Distinct().ToList();
-        Check("SaveFolder: its names are known to this check", names.Count >= 25 && names.Contains("roster.json") && names.Contains(".json") && names.Contains("party-"), true);
+        Check("SaveFolder: its names are known to this check",
+              names.Count >= 30 && names.Contains("roster.bin") && names.Contains("roster.json") && names.Contains(".json") && names.Contains("party-") && names.Contains("world.lock"), true);
         var literal = new Regex("\"(" + string.Join("|", names.Select(Regex.Escape)) + ")\"");
         var byHand = new[]
         {
@@ -81,7 +106,9 @@ public static partial class SelfCheckProbe
         // the way it used to be done is caught (so the check would see it come back)
         Check("SaveFolder: the check sees a character path built by hand",
               byHand.Any(r => r.IsMatch("ch.Save(System.IO.Path.Combine(SavesDir, Character.SafeFileName(name) + \".json\"));")), true);
-        Check("SaveFolder: ...a world file named by hand", byHand.Any(r => r.IsMatch("private static string PathFor(string d) => Path.Combine(d, \"automap.json\");")), true);
+        Check("SaveFolder: ...a world file named by hand", byHand.Any(r => r.IsMatch("private static string PathFor(string d) => Path.Combine(d, \"automap.json\");"))
+              && byHand.Any(r => r.IsMatch("string p = Path.Combine(dir, \"world\", \"library.bin\");")), true);
+        Check("SaveFolder: ...a folder of the layout made on the saves folder by hand", byHand.Any(r => r.IsMatch("Directory.CreateDirectory(Path.Combine(savesDir, \"logs\"));")), true);
         Check("SaveFolder: ...a damaged copy's name put together", byHand.Any(r => r.IsMatch("$\"{Path.GetFileNameWithoutExtension(file)}-{DateTime.Now:yyyyMMdd-HHmmss}.json\"")), true);
         Check("SaveFolder: ...and a saves folder listed by hand", byHand.Any(r => r.IsMatch("foreach (string f in Directory.GetFiles(savesDir, \"dungeon-*.json\"))")), true);
 

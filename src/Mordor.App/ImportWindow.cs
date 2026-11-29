@@ -20,7 +20,7 @@ namespace Mordor.App;
 /// what it found: the characters by name, the shared files, and anything the import has to say
 /// about them. Nothing is written until the player presses Import, and then:
 /// <list type="bullet">
-/// <item>the saves folder is copied first into <c>BACKUP\before-import-&lt;time&gt;</c>, which the
+/// <item>the saves folder's world is copied first into <c>backups\before-import-&lt;time&gt;</c>, which the
 /// Options window's Restore can bring back;</item>
 /// <item>a character whose name the port already has is unticked to begin with, and ticking it is
 /// asked about again, by name, before anything is replaced;</item>
@@ -107,7 +107,7 @@ public static class ImportWindow
         catch (Exception ex)
         {
             await OriginalBox.Tell(owner, "Error!", "Error '" + ex.Message + "' occurred while importing. Nothing was written if the backup could not be made"
-                                                  + "; otherwise the saves folder as it was is in its BACKUP folder.");
+                                                  + "; otherwise the saves folder as it was is in its backups folder.");
         }
     }
 
@@ -214,7 +214,7 @@ public static class ImportWindow
                 Content = list,
             });
         }
-        body.Children.Add(Line("Before anything is written the saves folder is copied into BACKUP\\before-import-<date and time> inside it. "
+        body.Children.Add(Line("Before anything is written the saves folder is copied into backups\\before-import-<date and time> inside it. "
                                + "The original's files are only read."));
 
         var ok = new Button { Content = "_Import", IsDefault = true, Width = 110, HorizontalContentAlignment = HorizontalAlignment.Center };

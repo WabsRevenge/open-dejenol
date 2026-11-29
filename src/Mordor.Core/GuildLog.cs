@@ -8,9 +8,10 @@ namespace Mordor.Core;
 /// <c>sub0578</c> at MODULE11.BAS:25).
 ///
 /// The original's file is a count followed by variable-length records, each one a guild index, the
-/// day it happened, and the line of text. This keeps that shape and the same field order. The port
-/// puts the file with the saves rather than beside the game data, because that is where everything
-/// else the port writes already lives.
+/// day it happened, and the line of text. This keeps the same fields in the same order, in the
+/// world's binary container: <c>world/guildlog.bin</c> (GuildLogCodec). The port puts the file with
+/// the saves rather than beside the game data, because that is where everything else the port
+/// writes already lives.
 /// </summary>
 public static class GuildLog
 {
@@ -38,21 +39,17 @@ public static class GuildLog
 
     // ---- reading ----
 
-    /// <summary>Every entry, oldest first, as the file holds them. A missing log is an empty one.</summary>
-    public static List<Entry> All(string savesDir)
-    {
-        string path = PathFor(savesDir);
-        if (!File.Exists(path)) return new List<Entry>();
-        try
-        {
-            using var s = File.OpenRead(path);
-            return Parse(s, out _);
-        }
-        catch { return new List<Entry>(); }
-    }
+    /// <summary>
+    /// Every entry, oldest first, as <c>world/guildlog.bin</c> holds them (GuildLogCodec). A missing log
+    /// is an empty one; one that will not read is set aside, and the log is empty and never written this
+    /// run (Storage.WorldFiles).
+    /// </summary>
+    public static List<Entry> All(string savesDir) =>
+        Storage.WorldFiles.Read(PathFor(savesDir), Storage.Binary.GuildLogCodec.Decode, () => new List<Entry>(), "the guild log", out _);
 
     /// <summary>
-    /// The log's bytes as <see cref="All"/> reads them, from <paramref name="s"/>: every whole entry,
+    /// The 0.1 log's bytes (MDATA9.MDR, the port's own layout: Int32 counts, Int64 days, UTF-8), from
+    /// <paramref name="s"/>: every whole entry,
     /// oldest first. A damaged log loses its tail, not the game; <paramref name="whole"/> says whether
     /// the bytes read to their end as entries.
     /// </summary>
@@ -127,9 +124,13 @@ public static class GuildLog
         try { Directory.CreateDirectory(savesDir); WriteAll(savesDir, entries); } catch { }
     }
 
-    private static void WriteAll(string savesDir, List<Entry> entries)
+    private static void WriteAll(string savesDir, List<Entry> entries) =>
+        // built whole in memory and swapped in, the one before kept as .prev, never rewritten in place
+        Storage.WorldFiles.Write(PathFor(savesDir), Storage.Binary.GuildLogCodec.Encode(entries));
+
+    /// <summary>The log as 0.1 wrote MDATA9.MDR (the size report's yardstick, and a 0.1 writer's).</summary>
+    public static byte[] ToV01Bytes(IReadOnlyList<Entry> entries)
     {
-        // built whole in memory and swapped in (SafeFile), never rewritten in place
         var buffer = new MemoryStream();
         using (var w = new BinaryWriter(buffer, Encoding.UTF8, leaveOpen: true))
         {
@@ -143,13 +144,13 @@ public static class GuildLog
                 w.Write(bytes);
             }
         }
-        SafeFile.WriteAllBytes(PathFor(savesDir), buffer.ToArray());
+        return buffer.ToArray();
     }
 
     /// <summary>
     /// <c>sub316B</c>: keep the newest fifty entries of the whole log and throw the rest away,
-    /// optionally printing them to GUILDLOG.TXT first. The old file is copied to MDATA9B.MDR
-    /// before anything is touched. Returns how many entries were removed.
+    /// optionally printing them to exports/GUILDLOG.TXT first. The old file is copied to
+    /// world/guildlog-before-clean.bin (the original's MDATA9B.MDR) before anything is touched. Returns how many entries were removed.
     /// </summary>
     public static int Clean(string savesDir, string doneBy, Func<int, string> guildName, bool writeText)
     {
@@ -177,7 +178,10 @@ public static class GuildLog
                     sb.AppendLine(" DATE: " + FromDaySerial(e.Day).ToString("d"));
                     sb.AppendLine("  LOG: " + e.Text);
                 }
-                File.AppendAllText(new SaveFolder(savesDir).GuildLogTextFile, sb.ToString());
+                string print = new SaveFolder(savesDir).GuildLogTextFile;
+                if (SafeFile.IsRefused(print)) throw new UnauthorizedAccessException(print);
+                Directory.CreateDirectory(Path.GetDirectoryName(print)!);
+                File.AppendAllText(print, sb.ToString());
             }
             catch { }
         }

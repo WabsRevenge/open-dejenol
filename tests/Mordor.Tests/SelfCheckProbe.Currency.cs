@@ -200,11 +200,10 @@ public static partial class SelfCheckProbe
             Directory.CreateDirectory(hallDir);
             var rec = HallRecords.Fresh();
             rec.Records[(int)HallRecords.Kind.Wealthiest] = new HallRecords.Record { Value = 7, Holder = "Kept" };
-            rec.Save(hallDir);
-            string hp = Path.Combine(hallDir, "records.json");
-            File.WriteAllText(hp, File.ReadAllText(hp).Replace("\"Value\": 7,", "\"Value\": 1e20, \"ValueExact\": \"junk\","));
-            var read = HallRecords.Load(hallDir);
-            Check("a Hall record past the range: the file is read, not replaced by a fresh Hall",
+            // 0.1's records.json could hold any number; the 0.2 file holds Currency exactly, so this is the 0.1 reader's
+            string text = rec.ToV01Json().Replace("\"Value\": 7,", "\"Value\": 1e20, \"ValueExact\": \"junk\",");
+            var read = HallRecords.FromJson(text);
+            Check("a 0.1 Hall record past the range: the file is read, not replaced by a fresh Hall",
                   $"{read.For(HallRecords.Kind.Wealthiest).Holder} {read.For(HallRecords.Kind.Wealthiest).Value == VbCurrency.Saturate(long.MaxValue)}", "Kept True");
         }
         finally { try { Directory.Delete(hallDir, true); } catch { } }

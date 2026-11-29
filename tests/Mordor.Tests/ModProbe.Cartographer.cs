@@ -67,7 +67,7 @@ public static partial class ModProbe
         var none = ModHost.Empty();
         none.AutomapHover(fake.View, sq);
         Check("no host at all: the same", $"{none.AutomapHooked} {none.AutomapMenu(fake.View, sq).Count} {none.AutomapMarks(fake.View).Count} {none.AutomapClick(fake.View, sq)}", "False 0 0 False");
-        Check("mods off: no cartographer.json written", File.Exists(Path.Combine(dir, "cartographer.json")), false);
+        Check("mods off: no cartographer.json written", File.Exists(Path.Combine(dir, "cartographer.json")) || Directory.Exists(Path.Combine(dir, "mods")), false);
         Check("the Automap asks the host before anything of its own: right button, left, hover",
               PortSource("src/Mordor.App", "AutomapWindow.axaml.cs") is var aw
               && aw.Contains("if (!map.OfferMenu(e)) map.RedrawLevel();")
@@ -108,9 +108,9 @@ public static partial class ModProbe
                         + " | - | Route to here #59A14F (greyed) | Route from here... #59A14F | Route settings...");
         Check("nothing marked: no marks", Marks(), "");
         Choose(sq, "Blue");
-        string file = Path.Combine(dir, "cartographer.json");
+        string file = Path.Combine(SaveFolder.OfSettingsFile(onIni).ModDataDirectory("Cartographer"), "cartographer.json");
         Check("Blue: the square tinted Tableau's blue", Marks(), "Tint(2,3)#4E79A7");
-        Check("... written at once to cartographer.json beside settings.ini (the saves folder, DataDirectory)", File.Exists(file), true);
+        Check("... written at once to cartographer.json in its own folder, mods/Cartographer (its DataDirectory)", File.Exists(file), true);
         Check("... No colour no longer greyed", Menu(sq).Contains("No colour (greyed)"), false);
         Choose(sq, "Red");
         Check("Red over it: one tint, red", Marks(), "Tint(2,3)#E15759");

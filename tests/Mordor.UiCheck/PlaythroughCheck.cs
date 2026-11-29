@@ -87,6 +87,7 @@ static class PlaythroughCheck
         {
             opened.Dispose();
             SaveJournal.Detach();
+            WorldLock.ReleaseForGame();
             foreach (var w in Opened.ToArray().Reverse()) { try { if (w.IsVisible) w.Close(); } catch { } }
             Pump();
             Opened.Clear();
@@ -143,6 +144,7 @@ static class PlaythroughCheck
                 ("9, the Target Room: the spell cast with no key pressed", CastOnArrival),
                 ("10, back to town and out to the main menu, the saves written", Home),
                 ("11, Exit at the main menu, and the save journal it leaves", ExitAndJournal),
+                ("12, the saves folder: only the 0.2 world's files, the world read back the same, the lock", WorldOnDisk),
             };
             // A step returns false when the game is not where the next step needs it (no fight began,
             // a window did not open): the run stops there. A check that fails without that - a
@@ -184,7 +186,7 @@ static class PlaythroughCheck
             return true;
         }
 
-        string SaveOf(string name) => Path.Combine(_saves, Character.SafeFileName(name) + ".json");
+        string SaveOf(string name) => new SaveFolder(_saves).CharacterFile(name);
 
         bool MakeCharacter(string name, (int Stat, int Ups)[] ups, bool chanter)
         {
@@ -585,28 +587,28 @@ static class PlaythroughCheck
             if (!Answer("EXIT", "Yes")) return false;
             if (LimitedVersion.SaysGoodbye && !Answer("Mordor 1.1", "OK")) return false;
             if (!WaitFor(() => !Menu.IsVisible)) return Fail("the main menu did not close on Exit");
-            string journal = Path.Combine(_saves, SaveJournal.FileName);
+            string journal = new SaveFolder(_saves).JournalFile;
             if (!File.Exists(journal)) return Fail("no save journal in the saves folder");
             var lines = File.ReadAllLines(journal);
             bool Has(string evt, params string[] parts) => lines.Any(l => l.Contains("] " + evt + " ") && parts.All(l.Contains));
             Check("journal: opened first, on the MORDOR_SAVES folder", lines.Length > 0 && lines[0].Contains("] OPEN OpenDejenol ")
                   && lines[0].Contains("saves folder: MORDOR_SAVES"), true);
             Check($"journal: {FirstName}'s file written by Create a Character, with the character",
-                  Has("WRITE", $"\"{FirstName}.json\"", "Create a Character", ", town"), true);
+                  Has("WRITE", $"\"characters/{FirstName}.json\"", "Create a Character", ", town"), true);
             Check($"journal: {FirstName} loaded by Load Character, the file the same as written",
-                  Has("LOAD", $"\"{FirstName}\" how: Load Character", $"file \"{FirstName}.json\"", "same as written"), true);
+                  Has("LOAD", $"\"{FirstName}\" how: Load Character", $"file \"characters/{FirstName}.json\"", "same as written"), true);
             Check($"journal: {FirstName} run from the menu", Has("LOAD", $"\"{FirstName}\" how: Run", "same as written"), true);
             Check($"journal: {SecondName} joined in town, the file the same as written",
                   Has("LOAD", $"\"{SecondName}\" how: Ask to Join", "same as written"), true);
             Check("journal: the dungeon's autosave and the arrival in town write the party",
-                  Has("WRITE", $"\"{FirstName}.json\"", "autosave") && Has("WRITE", $"\"{SecondName}.json\"", "arrival in town"), true);
-            Check("journal: the world files written (automap.json, dungeon.json)",
-                  Has("WRITE", "\"automap.json\"") && Has("WRITE", "\"dungeon.json\""), true);
+                  Has("WRITE", $"\"characters/{FirstName}.json\"", "autosave") && Has("WRITE", $"\"characters/{SecondName}.json\"", "arrival in town"), true);
+            Check("journal: the world files written (world/automap/01.bin, world/dungeon/01.bin, world/world.bin)",
+                  Has("WRITE", "\"world/automap/01.bin\"") && Has("WRITE", "\"world/dungeon/01.bin\"") && Has("WRITE", "\"world/world.bin\""), true);
             Check($"journal: {SecondName} unloaded as the party broke up at exit",
                   Has("UNLOAD", $"\"{SecondName}\" how: the party breaking up at exit", "last saved by this run"), true);
             Check("journal: the last save of each is level 2, in town",
-                  lines.Last(l => l.Contains($"] WRITE \"{FirstName}.json\"")).Contains($"{FixtureGame.PlaythroughGuild} 2,")
-                  && lines.Last(l => l.Contains($"] WRITE \"{FirstName}.json\"")).EndsWith(", town"), true);
+                  lines.Last(l => l.Contains($"] WRITE \"characters/{FirstName}.json\"")).Contains($"{FixtureGame.PlaythroughGuild} 2,")
+                  && lines.Last(l => l.Contains($"] WRITE \"characters/{FirstName}.json\"")).EndsWith(", town"), true);
             Check("journal: nothing CHANGED, OLDER or failed in a game played alone",
                   lines.Any(l => l.Contains("CHANGED since") || l.Contains("OLDER than") || l.Contains("] WRITE-FAILED ")), false);
             Check("journal: the last line is the Exit at the main menu", lines[^1].Contains("] CLOSE Exit at the main menu"), true);
@@ -616,6 +618,76 @@ static class PlaythroughCheck
             // a sample, for the eye: the opening, the first loads, and the end
             foreach (string l in lines.Take(4).Concat(lines.Where(l => l.Contains("] LOAD ")).Take(3)).Concat(lines.TakeLast(5)))
                 Note("journal: " + l);
+            return true;
+        }
+
+        // ---- 12 ----
+
+        /// <summary>
+        /// The saves folder the game played into, listed: only the 0.2 world's files and this machine's
+        /// (docs/design/SAVES-0.2.md 3) - nothing at the top but the marker and the lock, no 0.1 file
+        /// anywhere, the automap and the dungeon a file for the one level visited. Then the world read
+        /// back: every world file loaded by the game's own loaders and written whole into a second
+        /// folder gives the same bytes, and the roster names the two characters by their files' ids.
+        /// Then the lock, this process's while the game is open, and gone once it lets go.
+        /// </summary>
+        bool WorldOnDisk()
+        {
+            var f = new SaveFolder(_saves);
+            var files = Directory.GetFiles(_saves, "*", SearchOption.AllDirectories)
+                .Select(p => Path.GetRelativePath(_saves, p).Replace('\\', '/')).OrderBy(p => p, StringComparer.Ordinal).ToList();
+            Note("the saves folder after the game: " + string.Join(" ", files));
+            if (File.Exists(f.CrashLogFile)) Note("its logs/crash.log: " + File.ReadAllText(f.CrashLogFile).Replace(Environment.NewLine, " / "));
+            var level = new System.Text.RegularExpressions.Regex(@"^world/(automap|dungeon)/\d{2}\.bin(\.prev)?$");
+            var world = new System.Text.RegularExpressions.Regex(@"^world/(roster|parties|world|library|records|store|confinement|guildmasters|guildlog)\.bin(\.prev)?$");
+            bool Allowed(string p) =>
+                p is "saves-format.json" or "world.lock" or "config/settings.ini" or "logs/saves-journal.log" or "logs/crash.log" or "logs/mods.log"
+                || level.IsMatch(p) || world.IsMatch(p)
+                || p == $"characters/{FirstName}.json" || p == $"characters/{SecondName}.json"
+                || p == $"recovery/last-good/{FirstName}.json" || p == $"recovery/last-good/{SecondName}.json"
+                || p.StartsWith("mods/", StringComparison.Ordinal);
+            Check("the saves folder holds only the 0.2 world's files and this machine's", string.Join(" ", files.Where(p => !Allowed(p))), "");
+            Check("... nothing at its top but the marker and the lock", string.Join(" ", files.Where(p => !p.Contains('/'))), "saves-format.json world.lock");
+            Check("... no 0.1 file anywhere (no .json world file, no party file, no MDATA9.MDR), no .tmp left",
+                  files.Count(p => p.EndsWith(".tmp") || p.EndsWith(".MDR", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(p).StartsWith("party-")
+                                   || (p.EndsWith(".json") && !p.StartsWith("characters/") && !p.StartsWith("recovery/") && !p.StartsWith("mods/") && p != "saves-format.json")), 0);
+            Check("... every world file the game played into is there",
+                  string.Join(" ", new[] { "saves-format.json", $"characters/{FirstName}.json", $"characters/{SecondName}.json", "world/roster.bin", "world/world.bin",
+                                           "world/automap/01.bin", "world/dungeon/01.bin", "world/library.bin", "world/records.bin", "world/store.bin",
+                                           "world/guildmasters.bin", "world/guildlog.bin", "logs/saves-journal.log" }.Where(p => !files.Contains(p))), "");
+            Check("... the automap and the dungeon a file for level 1 alone, the one walked (only changed levels are written)",
+                  string.Join(" ", files.Where(p => level.IsMatch(p) && !p.EndsWith(".prev"))), "world/automap/01.bin world/dungeon/01.bin");
+            Check("... the marker says Format 2, compact", File.ReadAllText(f.FormatFile).StartsWith("{\"Format\":2,\"WrittenBy\":"), true);
+
+            // the world read back by the game's own loaders and written whole elsewhere: the same bytes
+            string again = Path.Combine(Path.GetDirectoryName(_saves)!, "saves-again");
+            var g = new SaveFolder(again);
+            var map = SharedMap.Load(_saves);
+            new SharedMap { Explored = map.Explored, Seen = map.Seen, Noticed = map.Noticed }.Save(again);
+            var rooms = DungeonState.Load(_saves);
+            new DungeonState { Rooms = rooms.Rooms, Tally = rooms.Tally, DeepestReached = rooms.DeepestReached }.Save(again);
+            Librarian.Store.Load(_saves).Save(again);
+            HallRecords.Load(_saves).Save(again);
+            StoreStock.Load(_saves).Save(again);
+            Guildmasters.Load(_saves).Save(again);
+            GuildLog.Rewrite(again, GuildLog.All(_saves));
+            var monsters = MdrLoader.LoadMonsters(GameFiles.DataFile(TitleWindow.GameDir, "MDATA5.MDR"));
+            Confinement.Load(_saves, monsters).Save(again);
+            var differ = new List<string>();
+            foreach (string p in files.Where(p => (level.IsMatch(p) || world.IsMatch(p)) && !p.EndsWith(".prev") && p is not ("world/roster.bin" or "world/parties.bin")))
+                if (!File.Exists(g.Relative(p)) || !File.ReadAllBytes(g.Relative(p)).SequenceEqual(File.ReadAllBytes(f.Relative(p)))) differ.Add(p);
+            Check("the world read back by the game's loaders and written again: every world file the same, byte for byte", string.Join(" ", differ), "");
+            var listed = Roster.Saved(_saves);
+            var slots = Mordor.Core.Storage.Binary.RosterCodec.Decode(File.ReadAllBytes(f.RosterFile));
+            Check("the roster: the two characters, in the order made, by the ids their files hold",
+                  $"{string.Join(",", listed.Select(p => p.Ch.Name))} {slots.Count} {slots.SequenceEqual(listed.Select(p => (string?)p.Ch.Id))} {listed.All(p => CharacterId.IsValid(p.Ch.Id))}",
+                  $"{FirstName},{SecondName} 2 True True");
+
+            // the lock: this process's while the game has the world, gone once it lets go
+            var holder = WorldLock.Read(_saves);
+            Check("world.lock: this process's, on this machine", $"{holder?.Pid == Environment.ProcessId} {holder?.Machine == Environment.MachineName}", "True True");
+            WorldLock.ReleaseForGame();
+            Check("... and gone when the game lets the world go", File.Exists(f.LockFile), false);
             return true;
         }
 

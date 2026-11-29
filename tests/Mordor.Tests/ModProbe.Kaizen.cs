@@ -634,8 +634,8 @@ public static partial class ModProbe
         Console.WriteLine("Kaizen through the host, toggles on:");
         on.Settings.WriteFlag("Kaizen", "BuffOnEntry", true);
         SetList(modLists, "Cas", ("Spell", q, "Oto"), ("Spell", q, "Zed"));
-        string kaizenJson = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(ini))!, "kaizen.json");
-        Check("the lists kept by the game in kaizen.json beside settings.ini", File.Exists(kaizenJson), true);
+        string kaizenJson = Path.Combine(SaveFolder.OfSettingsFile(ini).ModDataDirectory("Kaizen"), "kaizen.json");
+        Check("the lists kept by the game in kaizen.json in its own folder, mods/Kaizen (its DataDirectory)", File.Exists(kaizenJson), true);
         Check("... keyed by the character's name, the kind spelt out", File.Exists(kaizenJson) && File.ReadAllText(kaizenJson).Contains("\"Cas\"") && File.ReadAllText(kaizenJson).Contains("\"Kind\": \"Spell\""), true);
         Check("... read back by a fresh load", ListOf(NewLists(kaizenJson), "CAS"), $"Spell:{q}>Oto / Spell:{q}>Zed");
         Check("... and nothing of them in settings.ini (the old BuffList setting is gone)", new ModSettingsStore(ini).Read("Kaizen", "BuffList"), null);

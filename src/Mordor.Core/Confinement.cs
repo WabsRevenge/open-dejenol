@@ -162,20 +162,19 @@ public sealed class Confinement
 
     private static Confinement Load(string savesDir)
     {
-        try
-        {
-            string p = new SaveFolder(savesDir).ConfinementFile;
-            if (File.Exists(p) && FromJson(File.ReadAllText(p)) is Confinement read) return read;
-        }
-        catch { }
-        return new Confinement();
+        var pens = Storage.WorldFiles.Read(new SaveFolder(savesDir).ConfinementFile, b => { var c = Storage.Binary.ConfinementCodec.Decode(b); c._idKeyed = c.KeyedBy != ByRef; return c; }, () => new Confinement(), "the Confinement's pens", out bool readOnly);
+        pens._readOnly = readOnly;
+        return pens;
     }
 
+    /// <summary>Set on pens whose file could not be read: never saved, so the file is not written over (Storage.WorldFiles).</summary>
+    private bool _readOnly;
+
     /// <summary>
-    /// confinement.json's text as the file is read, before any moving across (<see cref="FromIdKeys"/>,
+    /// confinement.json's text, the 0.1 file, as the file is read, before any moving across (<see cref="FromIdKeys"/>,
     /// <see cref="RepairUnaligned"/>, which need the creature table): null for a file that holds
     /// nothing; throws on text that is no such file. A file keyed by Id stays marked so, and is not
-    /// written back as keyed by Ref (<see cref="KeyedBy"/>).
+    /// written back as keyed by Ref (<see cref="KeyedBy"/>). Storage.V01Reader's.
     /// </summary>
     public static Confinement? FromJson(string json)
     {
@@ -184,14 +183,17 @@ public sealed class Confinement
         return read;
     }
 
+    /// <summary>The pens as 0.1 wrote confinement.json, indented, its junk Entries array and all (the size report's yardstick, and a 0.1 writer's).</summary>
+    public string ToV01Json() => JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+
+    /// <summary><c>world/confinement.bin</c> (ConfinementCodec), the one before kept as <c>.prev</c>.</summary>
     public void Save(string savesDir)
     {
         try
         {
             if (_idKeyed) return;   // Id keys never go back out labelled as table indices
-            Directory.CreateDirectory(savesDir);
             KeyedBy = ByRef;   // every pen this port makes is keyed by table index
-            SafeFile.WriteAllText(new SaveFolder(savesDir).ConfinementFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            Storage.WorldFiles.Write(new SaveFolder(savesDir).ConfinementFile, Storage.Binary.ConfinementCodec.Encode(this), _readOnly);
         }
         catch { }
     }

@@ -35,14 +35,14 @@ public static class V01Reader
     /// <summary>The files 0.1 writes at the top level that hold no part of the world read here: settings, logs, the guild log's spare copy and print.</summary>
     private static readonly HashSet<string> PortFileNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        SaveFolder.SettingsName, SaveFolder.JournalName, SaveFolder.ModsLogName,
-        SaveFolder.GuildLogBackupName, SaveFolder.GuildLogTextName,
+        SaveFolder.V01.SettingsName, SaveFolder.V01.JournalName, SaveFolder.V01.ModsLogName,
+        SaveFolder.V01.GuildLogBackupName, SaveFolder.V01.GuildLogTextName,
     };
 
     /// <summary>The folders 0.1 makes in the saves folder.</summary>
     private static readonly HashSet<string> PortFolderNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        SaveFolder.LastGoodName, SaveFolder.DamagedName, SaveFolder.BackupName,
+        SaveFolder.V01.LastGoodName, SaveFolder.V01.DamagedName, SaveFolder.V01.BackupName,
     };
 
     /// <summary>A folder, or a zip file, of a 0.1 saves folder. Throws when there is neither.</summary>
@@ -131,7 +131,7 @@ public static class V01Reader
 
     private static bool IsModFile(string name) => ModFileNames.Contains(name, StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsJson(string name) => name.EndsWith(SaveFolder.CharacterExtension, StringComparison.OrdinalIgnoreCase);
+    private static bool IsJson(string name) => name.EndsWith(SaveFolder.V01.CharacterExtension, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A file 0.1 takes for a character, read as one: the character, or null when it is none (it reads
@@ -172,19 +172,19 @@ public static class V01Reader
             Note(SaveNoteKind.CaseTwins, string.Join(" ", twins), "differ only in the case of their letters, which one folder on Windows or macOS cannot hold");
 
         // ---- the marker
-        if (w.Entries.TryGetValue(SaveFolder.FormatName, out var marker))
+        if (w.Entries.TryGetValue(SaveFolder.V01.FormatName, out var marker))
         {
             try { (w.Format, w.WrittenBy) = SaveFormat.Parse(Text(marker)); }
-            catch (Exception e) { Note(SaveNoteKind.Damaged, SaveFolder.FormatName, "would not read: " + Why(e)); }
-            if (w.Format > SaveFormat.Current)
-                Note(SaveNoteKind.NewerFormat, SaveFolder.FormatName, $"says layout {w.Format}, written by {w.WrittenBy}, newer than 0.1's {SaveFormat.Current}");
+            catch (Exception e) { Note(SaveNoteKind.Damaged, SaveFolder.V01.FormatName, "would not read: " + Why(e)); }
+            if (w.Format > SaveFolder.V01.Format)
+                Note(SaveNoteKind.NewerFormat, SaveFolder.V01.FormatName, $"says layout {w.Format}, written by {w.WrittenBy}, newer than 0.1's {SaveFolder.V01.Format}");
         }
 
         // ---- every top-level .json but a party file may be a character (Roster.Saved)
         var taken = new HashSet<string>(StringComparer.Ordinal);   // world or level files that hold a character instead
-        foreach (string name in top.Where(n => IsJson(n) && !SaveFolder.IsPartyFileName(n)))
+        foreach (string name in top.Where(n => IsJson(n) && !SaveFolder.V01.IsPartyFileName(n)))
         {
-            bool world = SaveFolder.IsWorldFileName(name) || SaveFolder.IsDungeonLevelFile(name);
+            bool world = SaveFolder.V01.IsWorldFileName(name) || SaveFolder.V01.IsDungeonLevelFile(name);
             bool mod = IsModFile(name);
             if (AsCharacter(name, w.Entries[name], mayBeCharacter: !world && !mod) is not SavedCharacter c) continue;
             w.Characters.Add(c);
@@ -199,10 +199,10 @@ public static class V01Reader
                 Note(SaveNoteKind.CharacterInWorldFile, name, $"holds the character \"{c.Name}\", not the world's file of that name");
             }
             else if (mod) Note(SaveNoteKind.CharacterInModFile, name, $"holds the character \"{c.Name}\"; the mod keeps its own data in that file too");
-            if (!world && name != SaveFolder.CharacterFileName(c.Name))
-                Note(SaveNoteKind.FileNameNotTheRule, name, $"holds \"{c.Name}\", whom 0.1 saves as {SaveFolder.CharacterFileName(c.Name)}");
+            if (!world && name != SaveFolder.V01.CharacterFileName(c.Name))
+                Note(SaveNoteKind.FileNameNotTheRule, name, $"holds \"{c.Name}\", whom 0.1 saves as {SaveFolder.V01.CharacterFileName(c.Name)}");
         }
-        foreach (string path in w.Entries.Keys.Where(p => p.StartsWith(SaveFolder.LastGoodName + "/", StringComparison.OrdinalIgnoreCase)
+        foreach (string path in w.Entries.Keys.Where(p => p.StartsWith(SaveFolder.V01.LastGoodName + "/", StringComparison.OrdinalIgnoreCase)
                                                         && p.Count(ch => ch == '/') == 1 && IsJson(p)))
             if (AsCharacter(path, w.Entries[path], mayBeCharacter: true) is SavedCharacter good)
             {
@@ -219,39 +219,39 @@ public static class V01Reader
             try { return parse(text); }
             catch (Exception e) { Note(SaveNoteKind.Damaged, name, "would not read: " + Why(e)); return null; }
         }
-        w.RosterRecords = World(SaveFolder.RosterName, Roster.Parse);
-        w.Automap = World(SaveFolder.AutomapName, SharedMap.FromJson);
-        w.Records = World(SaveFolder.RecordsName, HallRecords.FromJson);
-        w.Store = World(SaveFolder.StoreName, StoreStock.FromJson);
-        w.Confinement = World(SaveFolder.ConfinementName, t => Confinement.FromJson(t) ?? new Confinement());
-        w.Guildmasters = World(SaveFolder.GuildmastersName, Guildmasters.FromJson);
-        if (WorldText(SaveFolder.LibraryName) is string library)
+        w.RosterRecords = World(SaveFolder.V01.RosterName, Roster.Parse);
+        w.Automap = World(SaveFolder.V01.AutomapName, SharedMap.FromJson);
+        w.Records = World(SaveFolder.V01.RecordsName, HallRecords.FromJson);
+        w.Store = World(SaveFolder.V01.StoreName, StoreStock.FromJson);
+        w.Confinement = World(SaveFolder.V01.ConfinementName, t => Confinement.FromJson(t) ?? new Confinement());
+        w.Guildmasters = World(SaveFolder.V01.GuildmastersName, Guildmasters.FromJson);
+        if (WorldText(SaveFolder.V01.LibraryName) is string library)
         {
             w.Library = Librarian.Store.Parse(library);
-            if (w.Library == null) Note(SaveNoteKind.Damaged, SaveFolder.LibraryName, "is not a Library file");
+            if (w.Library == null) Note(SaveNoteKind.Damaged, SaveFolder.V01.LibraryName, "is not a Library file");
             else w.Library.SettleOnLoad(null);
         }
-        if (w.Entries.TryGetValue(SaveFolder.GuildLogName, out var log))
+        if (w.Entries.TryGetValue(SaveFolder.V01.GuildLogName, out var log))
         {
             w.GuildLog = GuildLog.Parse(new MemoryStream(log, writable: false), out bool whole);
-            if (!whole) Note(SaveNoteKind.Damaged, SaveFolder.GuildLogName, $"does not read to its end: {w.GuildLog.Count} entries read, the rest lost");
+            if (!whole) Note(SaveNoteKind.Damaged, SaveFolder.V01.GuildLogName, $"does not read to its end: {w.GuildLog.Count} entries read, the rest lost");
         }
 
         // the dungeon, as DungeonState.Load reads it, an old single file read in memory and not split
-        var levels = top.Where(n => SaveFolder.IsDungeonLevelFile(n) && !taken.Contains(n)).ToList();
-        string? dungeonText = WorldText(SaveFolder.DungeonName);
+        var levels = top.Where(n => SaveFolder.V01.IsDungeonLevelFile(n) && !taken.Contains(n)).ToList();
+        string? dungeonText = WorldText(SaveFolder.V01.DungeonName);
         if (dungeonText != null || levels.Count > 0)
         {
             w.Dungeon = DungeonState.FromFiles(
-                dungeonText is string t ? (SaveFolder.DungeonName, () => t) : null,
+                dungeonText is string t ? (SaveFolder.V01.DungeonName, () => t) : null,
                 levels.Select(n => (n, (Func<string>)(() => Text(w.Entries[n])))).ToList(),
                 said => Note(SaveNoteKind.Damaged, said.Split(' ')[0], said));
             if (w.Dungeon.FromSingleFile)
-                Note(SaveNoteKind.UnsplitDungeon, SaveFolder.DungeonName, "is the single file of 0.1.8 and before, read as it stands: the game would split it into a file per level");
+                Note(SaveNoteKind.UnsplitDungeon, SaveFolder.V01.DungeonName, "is the single file of 0.1.8 and before, read as it stands: the game would split it into a file per level");
         }
 
         // ---- the remembered parties
-        foreach (string name in top.Where(SaveFolder.IsPartyFileName))
+        foreach (string name in top.Where(SaveFolder.V01.IsPartyFileName))
         {
             try
             {
@@ -267,8 +267,8 @@ public static class V01Reader
         {
             if (IsModFile(name)) { w.ModFiles[name] = w.Entries[name]; continue; }
             bool character = w.CharacterIn(name) != null;
-            bool known = SaveFolder.IsWorldFileName(name) || SaveFolder.IsDungeonLevelFile(name) || SaveFolder.IsPartyFileName(name)
-                      || string.Equals(name, SaveFolder.GuildLogName, StringComparison.OrdinalIgnoreCase);
+            bool known = SaveFolder.V01.IsWorldFileName(name) || SaveFolder.V01.IsDungeonLevelFile(name) || SaveFolder.V01.IsPartyFileName(name)
+                      || string.Equals(name, SaveFolder.V01.GuildLogName, StringComparison.OrdinalIgnoreCase);
             if (character || known) continue;
             w.OtherFiles.Add(name);
             if (PortFileNames.Contains(name) || IsKeptDungeon(name)) continue;
@@ -282,10 +282,10 @@ public static class V01Reader
         return w;
     }
 
-    /// <summary>dungeon.json.old, .old2 and on: the single dungeon.json kept by a split (<see cref="SaveFolder.DungeonKept"/>).</summary>
+    /// <summary>dungeon.json.old, .old2 and on: the single dungeon.json kept by a split (<see cref="SaveFolder.V01.DungeonKeptName"/>).</summary>
     private static bool IsKeptDungeon(string name)
     {
-        string old = Path.GetFileName(new SaveFolder("").DungeonKept(1));
+        string old = SaveFolder.V01.DungeonKeptName(1);
         return name.StartsWith(old, StringComparison.OrdinalIgnoreCase) && name[old.Length..].All(char.IsAsciiDigit);
     }
 }

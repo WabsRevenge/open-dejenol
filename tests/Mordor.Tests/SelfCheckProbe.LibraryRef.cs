@@ -6,7 +6,7 @@ public static partial class SelfCheckProbe
     /// The Library's file holds a record per table index (sub0F9A/sub0FCB, HALL.BAS:60-80, 675-693):
     /// sub06FE files <c>p05D0.Ref</c> (MONSMOD.BAS:3963, 4005), frmLibrary lists index by index
     /// (FRMLIBRA.BAS:64-76). MDATA5 gives Id 307 to the Morgul and the Shadow Ninja, so they keep a
-    /// record each. A library.json written by Id is moved across on load.
+    /// record each. A Library written by Id (0.1's library.json of before) is moved across on load.
     /// </summary>
     private static void LibraryRefChecks(string dir)
     {
@@ -70,10 +70,18 @@ public static partial class SelfCheckProbe
         try
         {
             string file = Librarian.Store.PathFor(scratch);
+            // the file is world/library.bin; its records are read and written here as 0.1's library.json text,
+            // which is what the Id-keyed files of before were (a conversion brings them in as they read)
+            string LibText() => Librarian.Store.Parse(Mordor.Core.Storage.Binary.LibraryCodec.Decode(File.ReadAllBytes(file)).ToV01Json())!.ToV01Json();
+            void WriteLib(string json)
+            {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+                File.WriteAllBytes(file, Mordor.Core.Storage.Binary.LibraryCodec.Encode(Librarian.Store.Parse(json)!));
+            }
 
             // round trip
             store.Save(scratch);
-            string text = File.ReadAllText(file);
+            string text = LibText();
             Check("saved keyed mr:278 and mr:389, no Id keys", (text.Contains("\"mr:278\"", StringComparison.Ordinal), text.Contains("\"mr:389\"", StringComparison.Ordinal), text.Contains("\"m:", StringComparison.Ordinal)), (true, true, false));
             var back = Librarian.Store.Load(scratch, all);
             Check("read back: both records as they were", (back.ForMonster(morgul).NSeen, back.ForMonster(ninja).NSeen, back.ForMonster(ninja).NDeaths), (3L, 2L, (short)1));
@@ -85,7 +93,7 @@ public static partial class SelfCheckProbe
                 + "\"m:" + plainId + "\": { \"Id\": " + plainId + ", \"Known\": 2, \"NSeen\": 1, \"Name\": \"Plain\" }, "
                 + "\"m:9999\": { \"Id\": 9999, \"Known\": 1, \"Name\": \"Nobody\" }, "
                 + "\"i:" + it.Id + "\": { \"Id\": " + it.Id + ", \"Known\": 4, \"NSeen\": 7, \"MonId\": 307 }" + extra + " } }";
-            File.WriteAllText(file, Old(""));
+            WriteLib(Old(""));
 
             // loaded without the table: items only, and the Id keys saved as they are
             var blind = Librarian.Store.Load(scratch);
@@ -95,7 +103,7 @@ public static partial class SelfCheckProbe
             Check("and not to be read as indices", threw, true);
             Librarian.FileItem(blind, sage, it.Id, IdLevel.All);
             blind.Save(scratch);
-            text = File.ReadAllText(file);
+            text = LibText();
             Check("saved so: the Id keys stay Id keys, never relabelled as indices",
                   (text.Contains("\"m:307\"", StringComparison.Ordinal), text.Contains("\"mr:", StringComparison.Ordinal)), (true, false));
 
@@ -109,13 +117,13 @@ public static partial class SelfCheckProbe
             Check("an Id no creature has stays under its old key, untouched", moved.Entries.ContainsKey("m:9999"), true);
             Check("the item record as it was", (moved.ForItem(it.Id).NSeen, moved.ForItem(it.Id).MonId), (7L, (short)307));
             moved.Save(scratch);
-            text = File.ReadAllText(file);
+            text = LibText();
             Check("written back: no m:307, the Morgul at mr:278", (text.Contains("\"m:307\"", StringComparison.Ordinal), text.Contains("\"mr:278\"", StringComparison.Ordinal)), (false, true));
 
             // an older build files into the moved file: it can only add Id keys, which merge on the next load
-            string movedText = File.ReadAllText(file);
+            string movedText = LibText();
             int cut = movedText.IndexOf("\"Entries\": {", StringComparison.Ordinal) + "\"Entries\": {".Length;
-            File.WriteAllText(file, movedText[..cut]
+            WriteLib(movedText[..cut]
                 + " \"m:307\": { \"Id\": 307, \"Known\": 4, \"NSeen\": 2, \"Name\": \"Older\", \"LastSeen\": 46100, \"Location\": \"1,1,1\", \"NDeaths\": 1 },"
                 + movedText[cut..]);
             var merged = Librarian.Store.Load(scratch, all).ForMonster(morgul);

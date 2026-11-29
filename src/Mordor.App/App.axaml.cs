@@ -29,6 +29,8 @@ public partial class App : Application
             // the save journal's closing line, when the way out has not said it already (Exit at the
             // menu, a session end): the last window closed, or a Shutdown the game called
             desktop.Exit += (_, x) => Mordor.Core.SaveJournal.Closed($"the program shut down, exit code {x.ApplicationExitCode}");
+            // the world let go: world.lock removed (WorldLock, taken at the title)
+            desktop.Exit += (_, _) => Mordor.Core.WorldLock.ReleaseForGame();
             string test = Environment.GetEnvironmentVariable("MORDOR_TEST") ?? "";
             if (test == "mdi") { desktop.MainWindow = new MdiDemoWindow(); base.OnFrameworkInitializationCompleted(); return; }
             // The smoke hooks plant characters, log lines, records and even a whole automap. They
@@ -36,7 +38,9 @@ public partial class App : Application
             // a throwaway one - MORDOR_TEST_LOST=mapped would otherwise overwrite automap.json.
             if (test != "" && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MORDOR_SAVES")))
             {
-                string scratch = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor-smoke-saves");
+                // a folder of 0.2's own: 0.1's test runs filled mordor-smoke-saves with 0.1 files, which
+                // this version does not write into
+                string scratch = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor-smoke-saves-0.2");
                 Environment.SetEnvironmentVariable("MORDOR_SAVES", scratch);
             }
             // The player's own Mordor (GameFolder, docs/GAME_FILES.md): configured, or found. The
@@ -47,6 +51,13 @@ public partial class App : Application
             bool hook = test is "create" or "help" or "options" or "city" or "dungeon";
             TitleWindow.GameDir = found.IsPlayable || hook ? found.Found?.Dir ?? "" : "";
             if (hook) Mordor.Core.LimitedVersion.Apply(found.Found);
+            // a test hook plants characters and world files: never into a folder this version must not
+            // write (a 0.1 one, a newer game's), so it stops before anything, saying why
+            if (hook && RefusesSaves(TitleWindow.GameDir))
+            {
+                CrashLog.Note($"test session ({test}) refused: the saves folder {Mordor.Core.Saves.DirFor(TitleWindow.GameDir)} is a 0.1 one or a newer version's, which this version does not write into");
+                Environment.Exit(3);
+            }
             // the save journal (Mordor.Core.SaveJournal), before the mods start, as they may save
             if (hook) OpenJournal(TitleWindow.GameDir);
             // the enabled mods, if any (docs/MODDING.md) - after the saves redirect, since
@@ -343,8 +354,14 @@ public partial class App : Application
                     // window with the reason.
                     if (Art.Prepare(dir) is string artError) return ArtFailed(dir, artError);
                     TitleWindow.GameDir = dir;
-                    OpenJournal(dir);
-                    ModStartup.Start(dir);
+                    // a saves folder this version must not write - a 0.1 one, or a newer game's - gets no
+                    // journal and no mods (which write their logs and files there): the title says why
+                    // and closes, having written nothing (TitleWindow, SaveFolder.Detect)
+                    if (!RefusesSaves(dir))
+                    {
+                        OpenJournal(dir);
+                        ModStartup.Start(dir);
+                    }
                     Avalonia.Controls.Window w = test == "browser" ? new MainWindow() : new TitleWindow();
                     w.Closed += (_, _) => HelpWindow.CloseAll();
                     return w;
@@ -407,6 +424,23 @@ public partial class App : Application
         if (string.IsNullOrEmpty(gameDir)) return;
         try { Mordor.Core.SaveJournal.Open(Mordor.Core.Saves.DirFor(gameDir), Mordor.Core.Saves.KindFor(gameDir), Updates.Version); }
         catch { }
+    }
+
+    /// <summary>
+    /// Whether the saves folder of <paramref name="gameDir"/> is one this version must not write into:
+    /// 0.1's files with no Format 2 marker (docs/design/SAVES-0.2.md 7.1, until the conversion of step
+    /// 7), or a newer game's. Such a folder is marked so that every write into it is refused from here
+    /// on (SafeFile.RefuseWritesUnder: the journal, the crash log and every save), and the title tells
+    /// the player and closes. Reads only.
+    /// </summary>
+    public static bool RefusesSaves(string gameDir)
+    {
+        if (string.IsNullOrEmpty(gameDir)) return false;
+        string saves = Mordor.Core.Saves.DirFor(gameDir);
+        var kind = new Mordor.Core.SaveFolder(saves).Detect();
+        if (kind is not (Mordor.Core.SaveFolder.Kind.V01 or Mordor.Core.SaveFolder.Kind.TooNew)) return false;
+        Mordor.Core.SafeFile.RefuseWritesUnder(saves);
+        return true;
     }
 
     /// <summary>

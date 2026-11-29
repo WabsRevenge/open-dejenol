@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Mordor.Core;
 
 /// <summary>
-/// The port's own: <c>saves-journal.log</c> in the saves folder, a plain-text line for each thing
+/// The port's own: <c>logs/saves-journal.log</c> in the saves folder, a plain-text line for each thing
 /// the game does with a save file - the program opened and closed, a character loaded and unloaded,
 /// every save file written or deleted - so that a report of lost progress comes with evidence
 /// (docs/GAME_FILES.md, "The save journal"). It is local and never sent anywhere: the player
@@ -15,7 +15,8 @@ namespace Mordor.Core;
 ///
 /// Each line is the UTC time and the local offset, the process id in brackets (two copies of the
 /// game writing the same folder show as two ids), the event, and its details. File names are
-/// relative to the saves folder; any path the system puts in an error message has the saves folder
+/// relative to the saves folder, '/' between the parts (characters/Hob.json, world/automap/01.bin), and
+/// only the world's files are followed - not this machine's, nor the mods' (<see cref="InJournal"/>); any path the system puts in an error message has the saves folder
 /// and the home folder taken out. Over <see cref="Cap"/> bytes the oldest half goes.
 ///
 /// It must never change the game: every call here is guarded and returns nothing, a line that cannot
@@ -124,28 +125,33 @@ public static class SaveJournal
         try
         {
             string want = file != null ? Path.GetFileName(file) : SaveFolder.CharacterFileName(ch.Name);
-            var names = Listing(folder);
+            string characters = new SaveFolder(folder).CharactersDir;
+            var names = Listing(characters);
             string onDisk = names.FirstOrDefault(n => n == want)
                          ?? names.FirstOrDefault(n => string.Equals(n, want, StringComparison.OrdinalIgnoreCase))
                          ?? want;
             var twins = names.Where(n => n != onDisk && string.Equals(n, onDisk, StringComparison.OrdinalIgnoreCase)).ToList();
             byte[]? bytes = null;
-            try { bytes = SafeFile.ReadAllBytes(new SaveFolder(folder).Named(onDisk)); } catch { }
+            try { bytes = SafeFile.ReadAllBytes(new SaveFolder(folder).CharacterNamed(onDisk)); } catch { }
+            string shown = CharacterPath(onDisk);
             var sb = new StringBuilder($"LOAD \"{ch.Name.TrimEnd()}\" how: {how}; ");
-            if (bytes == null) sb.Append($"file \"{onDisk}\" could not be read");
+            if (bytes == null) sb.Append($"file \"{shown}\" could not be read");
             else
             {
                 string hash = Short(bytes);
-                sb.Append($"file \"{onDisk}\" {bytes.Length} bytes sha {hash}; ");
-                lock (Gate) sb.Append(Verdict(onDisk, hash));
+                sb.Append($"file \"{shown}\" {bytes.Length} bytes sha {hash}; ");
+                lock (Gate) sb.Append(Verdict(shown, hash));
             }
             sb.Append("; ").Append(Snapshot(ch));
             foreach (var t in twins)
-                sb.Append($"; ALSO \"{t}\" in the folder, the same name but for case");
+                sb.Append($"; ALSO \"{CharacterPath(t)}\" in the folder, the same name but for case");
             lock (Gate) Append(sb.ToString());
         }
         catch { }
     }
+
+    /// <summary>A character file's name as the journal writes it: relative to the saves folder, '/' between the parts.</summary>
+    private static string CharacterPath(string fileName) => SaveFolder.CharactersName + "/" + fileName;
 
     /// <summary>
     /// A character let go of: <paramref name="how"/>, and whether a save was written as it happened.
@@ -161,7 +167,7 @@ public static class SaveJournal
             {
                 true => "saved as it happened",
                 false => "NOT saved as it happened",
-                null => LastByThisRun(SaveFolder.CharacterFileName(ch.Name)),
+                null => LastByThisRun(CharacterPath(SaveFolder.CharacterFileName(ch.Name))),
             };
             lock (Gate) Append($"UNLOAD \"{ch.Name.TrimEnd()}\" how: {how}; {said}");
         }
@@ -253,6 +259,19 @@ public static class SaveJournal
         catch { }
     }
 
+    /// <summary>A world file that would not read, moved aside to <paramref name="to"/> (Storage.WorldFiles): never written over.</summary>
+    public static void SetAside(string from, string to)
+    {
+        if (_folder is not string folder) return;
+        try
+        {
+            if (InJournal(from) is not string a) return;
+            string b = Path.GetRelativePath(folder, Path.GetFullPath(to)).Replace('\\', '/');
+            lock (Gate) Append($"SET-ASIDE \"{a}\" to \"{b}\", damaged; {Reason()}");
+        }
+        catch { }
+    }
+
     // ---------------------------------------------------------------- the parts
 
     /// <summary>
@@ -276,19 +295,28 @@ public static class SaveJournal
     /// <summary>The first 12 hex digits of the SHA-256.</summary>
     public static string Short(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant();
 
-    /// <summary>The file's name when it is one the journal follows: in the saves folder itself, not the journal, a .tmp, an .ini, or a mod's own file (SaveRecovery.ModDataFiles: the DPS Meter's tally, written every quiet second of a fight, would push the characters' history out).</summary>
+    /// <summary>
+    /// The file's name when it is one the journal follows, relative to the saves folder with '/' between
+    /// the parts ("characters/Hob.json", "world/automap/01.bin", "saves-format.json"): the world, not this
+    /// machine's files (config/, logs/, recovery/, backups/, exports/, the lock), not a .tmp, and not a
+    /// mod's own files (mods/: the DPS Meter's tally, written every quiet second of a fight, would push
+    /// the characters' history out; docs/design/SAVES-0.2.md 9.1).
+    /// </summary>
     private static string? InJournal(string path)
     {
         if (_folder is not string folder) return null;
         string full = Path.GetFullPath(path);
-        string? dir = Path.GetDirectoryName(full);
-        if (dir == null || !string.Equals(Path.TrimEndingDirectorySeparator(dir), Path.TrimEndingDirectorySeparator(folder),
-                                          OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
-            return null;
+        string root = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(root, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) return null;
+        string rel = full[root.Length..].Replace('\\', '/');
         string name = Path.GetFileName(full);
-        if (name == FileName || name.EndsWith(SafeFile.TempSuffix, StringComparison.OrdinalIgnoreCase)
-            || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) || SaveRecovery.IsModFile(name)) return null;
-        return name;
+        if (name.EndsWith(SafeFile.TempSuffix, StringComparison.OrdinalIgnoreCase) || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
+            || SaveRecovery.IsModFile(name)) return null;
+        int slash = rel.IndexOf('/');
+        if (slash < 0) return string.Equals(rel, SaveFolder.FormatName, StringComparison.OrdinalIgnoreCase) ? rel : null;
+        string top = rel[..slash];
+        return string.Equals(top, SaveFolder.CharactersName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(top, SaveFolder.WorldName, StringComparison.OrdinalIgnoreCase) ? rel : null;
     }
 
     private static List<string> Listing(string folder)
@@ -339,7 +367,7 @@ public static class SaveJournal
             foreach (var frame in new StackTrace(1, false).GetFrames())
             {
                 if (frame.GetMethod() is not System.Reflection.MethodBase m || m.DeclaringType is not Type t) continue;
-                if (t == typeof(SaveJournal) || t == typeof(SafeFile)) continue;
+                if (t == typeof(SaveJournal) || t == typeof(SafeFile) || t == typeof(Storage.WorldFiles)) continue;
                 string? ns = t.Namespace;
                 if (ns != null && !ns.StartsWith("Mordor", StringComparison.Ordinal)) continue;
                 string name = Pretty(t, m);
@@ -399,10 +427,12 @@ public static class SaveJournal
         string line = Scrub($"{stamp} [{Pid}] {body}".Replace('\r', ' ').Replace('\n', ' '), folder);
         Waiting.Add(line);
         if (Waiting.Count > 200) Waiting.RemoveAt(0);
-        // not made here: the game's own first write makes the folder, and the waiting lines go then
-        if (!Directory.Exists(folder)) return;
+        // not made here: the game's own first write makes the folder, and the waiting lines go then;
+        // nothing at all in a folder this game must not write into (a 0.1 folder at the title)
+        if (!Directory.Exists(folder) || SafeFile.IsRefused(path)) return;
         try
         {
+            if (Path.GetDirectoryName(path) is { Length: > 0 } logs) Directory.CreateDirectory(logs);
             var text = new StringBuilder();
             foreach (string w in Waiting) text.Append(w).Append(Environment.NewLine);
             Waiting.Clear();

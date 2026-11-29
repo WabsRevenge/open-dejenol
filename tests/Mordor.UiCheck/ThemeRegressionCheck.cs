@@ -73,7 +73,7 @@ static class ThemeRegressionCheck
             };
             var first = Hero("Themeone");
             var second = Hero("Themetwo");
-            foreach (var h in new[] { first, second }) h.Save(Path.Combine(scratch, Character.SafeFileName(h.Name) + ".json"));
+            foreach (var h in new[] { first, second }) h.Save(new SaveFolder(scratch).CharacterFile(h.Name));
 
             // ---- the choice ----
             Check("with nothing saved the theme is Dark, the port's look before the choice",

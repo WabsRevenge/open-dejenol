@@ -473,7 +473,7 @@ public static partial class SelfCheckProbe
         Check("character file: what is written now reads back to the same text", again, fixtureChars.Count);
         Check("character file: none of them gains an id, a Format, a Review or a carried body by id (the 0.1 layout)", carried, fixtureChars.Count);
 
-        // ---- a new character, saved by the game and loaded again ----
+        // ---- a new character, saved by the game and loaded again (step 6a: its id given and written) ----
         var hob = Character.Create("Hob", RaceData.All[0], Alignment.Neutral, Sex.Male, new[] { 12, 12, 12, 12, 12, 12 });
         hob.ItemsSeen.Add(30); hob.ItemsSeen.Add(4); hob.ItemsSeen.Add(17);
         hob.CarryingCharacter = "Dara";
@@ -483,13 +483,13 @@ public static partial class SelfCheckProbe
         string saved = File.ReadAllText(path);
         var savedNode = JsonNode.Parse(saved)!.AsObject();
         var loaded = Character.Load(path);
-        Check("a new character saved: no computed property, none of the 0.2 fields, ItemsSeen in order",
-              $"{ComputedCharacterFields.Count(savedNode.ContainsKey)} {NewCharacterFields.Count(savedNode.ContainsKey)} {Canonical(savedNode["ItemsSeen"])}", "0 0 [4,17,30]");
+        Check("a new character saved: no computed property, of the 0.2 fields its id alone (given at the save, a well-formed one), ItemsSeen in order",
+              $"{ComputedCharacterFields.Count(savedNode.ContainsKey)} {string.Join(",", NewCharacterFields.Where(savedNode.ContainsKey))} {CharacterId.IsValid((string?)savedNode["Id"])} {Canonical(savedNode["ItemsSeen"])}", "0 Id True [4,17,30]");
         string again2 = JsonSerializer.Serialize(loaded, new JsonSerializerOptions { WriteIndented = true });
         Check("a new character saved and loaded: written again, the same JSON (and the same text but for line ends)",
               $"{Canonical(JsonNode.Parse(again2)) == Canonical(savedNode)} {SameText(again2, saved)}", "True True");
         Check("a new character loaded: the computed properties are still there to read, the body carried by name",
-              $"{loaded.Title == hob.Title} {loaded.AgeYears == hob.AgeYears} {loaded.TotalLevel} {loaded.IsCarrying} {loaded.CarryText} {loaded.Id == null}",
+              $"{loaded.Title == hob.Title} {loaded.AgeYears == hob.AgeYears} {loaded.TotalLevel} {loaded.IsCarrying} {loaded.CarryText} {loaded.Id == hob.Id}",
               $"True True {hob.TotalLevel} True Carrying \"Dara\". True");        hob.Format = Character.RecordFormat; hob.Id = Id(0xABCDEF); hob.Review = "check me"; hob.CarryingCharacterId = Id(0x123);
         var withAll = Character.ParseRaw(JsonSerializer.Serialize(hob));
         Check("the 0.2 fields, when set, are written and read back", $"{withAll.Format} {withAll.Id} {withAll.Review} {withAll.CarryingCharacterId}",

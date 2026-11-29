@@ -82,9 +82,9 @@ public static class GuildLogProbe
         var left = GuildLog.All(saves);
         Console.WriteLine($"\ncleaned: {removed} removed, {left.Count} kept " +
                           $"(oldest kept is \"{left[0].Text}\", newest \"{left[^1].Text}\")");
-        Console.WriteLine($"  backup written: {File.Exists(Path.Combine(saves, GuildLog.BackupName))}");
+        Console.WriteLine($"  backup written: {File.Exists(new SaveFolder(saves).GuildLogBackupFile)}");
 
-        string txt = Path.Combine(saves, GuildLog.TextName);
+        string txt = new SaveFolder(saves).GuildLogTextFile;
         Console.WriteLine($"  {GuildLog.TextName}:");
         foreach (string line in File.ReadLines(txt).Take(9)) Console.WriteLine("    " + line);
         Console.WriteLine($"    ... {File.ReadLines(txt).Count()} lines in all");

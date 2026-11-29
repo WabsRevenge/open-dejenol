@@ -118,7 +118,7 @@ public static partial class SelfCheckProbe
     /// </summary>
     private static void LibraryFileChecks()
     {
-        Console.WriteLine("\nlibrary.json: written beside and moved over, never written over a file it could not read");
+        Console.WriteLine("\nworld/library.bin: written beside and moved over, never written over a file it could not read");
         string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor-librarycheck-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
@@ -137,7 +137,7 @@ public static partial class SelfCheckProbe
                 Check("saved: no temporary file left beside it", File.Exists(file + ".tmp"), false);
 
                 // held open by something else: not read, and not written over
-                string good = File.ReadAllText(file);
+                byte[] good = File.ReadAllBytes(file);
                 Librarian.Store held;
                 using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
@@ -146,18 +146,26 @@ public static partial class SelfCheckProbe
                 }
                 held.EditMonster(8).Location = "x";
                 held.Save(dir);
-                Check("and saving it leaves the file as it was", File.ReadAllText(file) == good, true);
+                Check("and saving it leaves the file as it was", File.ReadAllBytes(file).SequenceEqual(good), true);
 
-                // garbled: moved aside, kept whole, and a new Library started
-                File.WriteAllText(file, "{ \"Entries\": { \"m:7\": ");
+                // garbled: set aside in recovery/damaged, kept whole, and never written over this run
+                byte[] garbled = good.Take(good.Length - 3).ToArray();
+                File.WriteAllBytes(file, garbled);
+                SaveRecovery.TakeNotices();
                 var fresh = Librarian.Store.Load(dir);
-                Check("a garbled file: an empty Library", fresh.Entries.Count, 0);
-                Check("moved aside to library.json.bad-...", fresh.MovedAside != null && System.IO.Path.GetFileName(fresh.MovedAside).StartsWith("library.json.bad-", StringComparison.Ordinal), true);
-                Check("kept whole there", fresh.MovedAside != null && File.ReadAllText(fresh.MovedAside) == "{ \"Entries\": { \"m:7\": ", true);
-                Check("and said so", notes.Any(n => n.Contains("moved aside", StringComparison.Ordinal)), true);
+                string[] aside = Directory.Exists(new SaveFolder(dir).DamagedDir) ? Directory.GetFiles(new SaveFolder(dir).DamagedDir, "world-library-*.bin") : Array.Empty<string>();
+                Check("a garbled file: an empty Library, read-only", $"{fresh.Entries.Count} {fresh.ReadOnly}", "0 True");
+                Check("set aside to recovery/damaged/world-library-<time>.bin, kept whole", aside.Length == 1 && File.ReadAllBytes(aside[0]).SequenceEqual(garbled) && !File.Exists(file), true);
+                Check("and said so, to the player and in the crash log", $"{SaveRecovery.TakeNotices().Count(n => n.Contains("world/library.bin"))} {notes.Any(n => n.Contains("could not be read"))}", "1 True");
                 fresh.EditMonster(9).Location = "4,5,6";
                 fresh.Save(dir);
-                Check("the new Library is written in its place", Librarian.Store.Load(dir).ForMonster(9).Location, "4,5,6");
+                Librarian.Store.Load(dir).Save(dir);
+                Check("nothing is written in its place while the game runs", File.Exists(file), false);
+                Mordor.Core.Storage.WorldFiles.Forget();   // a new start
+                var next = Librarian.Store.Load(dir);
+                next.EditMonster(9).Location = "4,5,6";
+                next.Save(dir);
+                Check("the next start begins a new Library in its place", Librarian.Store.Load(dir).ForMonster(9).Location, "4,5,6");
             }
             finally { Librarian.Store.Note = before; }
         }

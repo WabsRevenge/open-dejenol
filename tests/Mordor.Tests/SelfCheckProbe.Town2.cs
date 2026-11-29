@@ -238,7 +238,7 @@ public static partial class SelfCheckProbe
             foreach (string n in new[] { "Zed", "Abe", "Moe" })
             {
                 new Character { Name = n, Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } }
-                    .Save(Path.Combine(dir, n + ".json"));
+                    .Save(new SaveFolder(dir).CharacterFile(n));
                 Roster.Added(dir, n, Array.Empty<string>());
             }
             string order = string.Join(",", Character.LoadAllFrom(dir).Select(c => c.Name));
