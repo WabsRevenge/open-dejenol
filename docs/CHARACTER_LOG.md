@@ -125,7 +125,10 @@ replayed to the expected hash, then renamed over the file. Nothing else rewrites
 
 A log of more than one line is rewritten as one first line: the whole character, the last `seq` and
 `hash`, cause `compacted`, and `history` naming the backup that holds the records before it. The
-game does it after each daily backup and at a 5 MB safety cap (not yet wired in).
+game does it after each daily backup and at a 5 MB safety cap (`Storage.WorldBackups`,
+[GAME_FILES.md](GAME_FILES.md), "Backups"), and only to a log whose bytes are still exactly the ones
+in that backup, which was read back and checked first: no record is compacted away that a checked
+backup does not hold.
 
 ## Sizes
 
