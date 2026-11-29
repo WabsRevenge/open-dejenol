@@ -1,7 +1,7 @@
 {
   "id": "ICloudSaves",
   "name": "iCloud Saves",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "gofastercloud",
   "gameVersion": "1.1",
   "assembly": "Mordor.Mod.ICloudSaves.dll",

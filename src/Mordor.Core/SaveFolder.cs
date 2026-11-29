@@ -270,21 +270,47 @@ public sealed class SaveFolder
     }
 
     /// <summary>
-    /// Whether a file at the top of the folder carries the world as the iCloud Saves mod syncs it: every
-    /// <c>*.json</c> and the 0.1 guild log; no hidden file. The 0.1 top-level rule, which that mod keeps
-    /// until it syncs the 0.2 world's folders (the redesign's step 9).
+    /// The world's folders (docs/design/SAVES-0.2.md 3): with <see cref="FormatName"/>, what is backed up,
+    /// synced, converted and edited. Everything else in the saves folder is this machine's or kept apart.
     /// </summary>
-    public static bool CarriesWorld(string name) =>
-        !string.IsNullOrEmpty(name)
-        && !name.StartsWith('.')
-        && (name.EndsWith(CharacterExtension, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, V01.GuildLogName, StringComparison.OrdinalIgnoreCase));
+    public static readonly IReadOnlyList<string> WorldFolders = new[] { CharactersName, WorldName, ModsName, GameDataName };
 
-    /// <summary>A file at the top of the folder by its bare name (the iCloud Saves mod's top-level sync, until step 9).</summary>
-    public string Named(string fileName) => Path.Combine(Dir, fileName);
+    /// <summary>
+    /// Whether a path relative to the saves folder ('/' between the parts) is in the world: the marker, or
+    /// a file under one of <see cref="WorldFolders"/> (the iCloud Saves mod syncs these). Only the names are
+    /// looked at; case is ignored, as Windows and macOS ignore it.
+    /// </summary>
+    public static bool InWorld(string relative)
+    {
+        if (string.IsNullOrEmpty(relative)) return false;
+        if (string.Equals(relative, FormatName, StringComparison.OrdinalIgnoreCase)) return true;
+        int slash = relative.IndexOf('/');
+        return slash > 0 && slash < relative.Length - 1
+            && WorldFolders.Contains(relative[..slash], StringComparer.OrdinalIgnoreCase);
+    }
 
-    /// <summary>Every file at the top of the folder. Throws as <see cref="Directory.GetFiles(string)"/> does.</summary>
-    public string[] TopFiles() => Directory.GetFiles(Dir);
+    /// <summary>
+    /// Every file of the world as it is on disk, by its path relative to the folder with '/' between the
+    /// parts: the marker when it is there, and every file at any depth under <see cref="WorldFolders"/> -
+    /// a <c>.tmp</c>, a <c>.prev</c> and a hidden file included (the caller sorts out what it wants;
+    /// <see cref="WorldFilesToCopy"/> is the copy's choice). None when the folder is not there; throws as a
+    /// listing does.
+    /// </summary>
+    public List<string> WorldTree()
+    {
+        var found = new List<string>();
+        if (!Directory.Exists(Dir)) return found;
+        if (File.Exists(FormatFile)) found.Add(FormatName);
+        foreach (string top in WorldFolders)
+        {
+            string d = Path.Combine(Dir, top);
+            if (!Directory.Exists(d)) continue;
+            foreach (string f in Directory.GetFiles(d, "*", SearchOption.AllDirectories))
+                found.Add(Path.GetRelativePath(Dir, f).Replace('\\', '/'));
+        }
+        found.Sort(StringComparer.Ordinal);
+        return found;
+    }
 
     /// <summary>
     /// The world as it is copied whole (Options' Backup and Restore, the import's copy first), each file

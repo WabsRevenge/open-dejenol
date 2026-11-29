@@ -34,7 +34,7 @@ and the first mod.
 | The event `Saved` (`SavePoint`, `SavePointKind`: the game's saves are on disk at a save point - the party back in town up the stairs, after the arrival's save; the game ending, Exit to Main Menu or the program closing, after the city's last save; `ModHost.SavePointReached`) and the action `MainMenuOpened` (`MainMenuContext`: the main menu at the program's start, nothing loaded, after its own start-up boxes and before a preloaded character goes in, with the menu shut while hooks run; the saves folder, `Ask` - the game's box over the menu with the mod's buttons, `OriginalBox.Choose` - and `Quit`; `ModHost.MainMenuOpened`, `ModHost.MainMenuHooked`) - API version 17. With no mod listening or hooked, the city and the menu do exactly what they did | built (2026-10-30, for the iCloud Saves mod) |
 | Avalonia 12 (the game moved from Avalonia 11.2.3 to 12.2.0): a mod with a window, a column or a drop target is built against Avalonia 12.2.0 (`ModApi.AvaloniaMajor`, 12), and one whose assembly references Avalonia of another major version is not loaded - the Mods page says "Cannot be loaded: it was built against Avalonia 11, ... it must be rebuilt against the game's mod API" (`LoadedMod.Refused`; the mods log has the same line), where before it would have loaded and failed later at a call Avalonia 12 took out. The drags' `ModDragged` is read through Avalonia 12's `DataTransfer` (see **Drags** below; `e.Data` and `DataObject` are gone). Also in version 18, the bar roles (see **Colours by role**): `ThemeKeys.XpToNext`, `XpToPin`, `XpPinned` and `XpTrack` (the experience bar's fills short of and past the level, pinned, and its empty track), `BarInk` and `BarInkPast` (a figure written over a bar, and one past the level), `QuestMark` and `QuestDone` (a guild quest's mark and its tick). And the notes after a list's line, by role: `PackRowDecoration.Ink` (a `ThemeKeys` name, preferred to the raw `Colour`, which still works and is drawn as it is in either theme) and the roles for it, `ThemeKeys.RowNote` (a dim note, the slot label) and `IdBarely`, `IdPartly`, `IdMostly` (the identification marks), declared on the form's and a list's ground (`Palette.Pairs`); a decoration is drawn at a style's priority, so on a chosen row Light's white on navy takes its place, as it does a Messages line's colour; and `ModCell.Ink`, the same for a Store column's cell. And `ModGlyphs` (the API references Avalonia 12.2.0 for it, compile-time only: the loader and the hooks never touch it): a tick and a right arrow (`ModSymbol.Check`, `ModSymbol.RightArrow`) drawn as small vector shapes, not a font's characters, so they look the same on every system (the faces bundled away from Windows have no U+2713, and a face that has a symbol may draw it badly at a list's size). `ModGlyphs.Inline` puts one in a TextBlock's inlines, its foot on the line's baseline; `ModGlyphs.Block` stands it on its own, a TextBlock holding only the shape, so it lines up beside text of the same face; `ModGlyphs.Shape` is the bare control, `ModGlyph`. Each is sized to the font size it inherits (as wide as the character, under a capital's height, so the line is no taller), its line one pixel thick at a list's size and two in bold, in the text's colour or a brush given (a role's brush follows the theme); `ModGlyphs.CharacterOf` gives the character it stands for, for a tooltip or a copy. The Quality of Life mod's tick (1.14.1), Kaizen's arrow (1.3.1) and Auto-combat's (1.0.1) are drawn with it - API version 18 | built (2026-11-27, the Avalonia 12 port; the bar roles 2026-11-27, with the Light theme's bars; ModGlyphs 2026-11-27) |
 | `ModUI.FreeResize` (whether a game window may be dragged to any size, by `GameWindow`; any running mod's true frees it, `ModHost.FreesSize`): the host frees Objects & Spells and Party Information, which the original holds to their proportions, zooms each drawing by the smaller of its ratios and gives the room to the lists, and the General Store, a Fixed Double form the original does not let be resized, whose Buy Items list takes the room; asked again on every mod-setting change. The Quality of Life mod's Free window sizes (1.15.0) uses it - API version 18 | built (2026-11-28) |
-| mod.json `dataFiles` (the files a mod keeps for itself in the saves folder, by bare name: `dpsmeter.json`, `kaizen.json`, `cartographer.json`, `icloudsaves.json`): read for every mod found, on or off (`ModHost.Discover`, into `SaveRecovery.ModDataFiles`), so the game never takes one for a character - one garbled, or caught by the character scan while the mod moves it over, is no damaged save and raises no "Save File" box - and the save journal does not log its writes. A mod may write its file with the game's own `Mordor.Core.SafeFile` (beside, forced to disk, moved over, retried while held) and read it with `SafeFile.ReadAllText`, which tries a file held for a moment again; `SafeFile.IsBusy` tells a file in use from one that will not read. The DPS Meter (1.1.1) does both - API version 18 | built (2026-11-28) |
+| The 0.2 saves folder (docs/design/SAVES-0.2.md 9.1): `ctx.DataDirectory` is the world's `mods/<mod id>/` (backed up, synced and converted with it; made by the mod's first write); new `ctx.LocalDirectory`, `config/mods/<mod id>/`, this machine's only (never backed up or synced); new `ctx.LegacyDataDirectory`, the saves folder's `0.1-files/` while a world converted from 0.1 still has it, else null - read-only by contract, and the game's `SafeFile` refuses writes there - from which a mod copies its own 0.1 file once; `Character.Id` keys per-character data, and `ModGame.SavedCharacters` (`CharacterRef`: the id and name of every character in the world, loaded or not; `ModHost.SavedCharacterSource` for a test's own) lets a mod re-key data it kept by name; `ModEvents.CharacterDeleted` carries a `CharacterRef` (the id and the name); `MainMenuContext.SavesDirectory` is the root of the 0.2 layout. mod.json `dataFiles`, `SaveRecovery.ModDataFiles`/`IsModFile` and their `ModHost.Discover` call are gone: a mod's files are in its own folder, never characters by path, and the save journal leaves `mods/` out by path. The API offers no call that writes a character or the world's files. The bundled mods bring their 0.1 files over (Cartographer 1.3.0, DPS Meter 1.2.0, Kaizen 1.4.0, iCloud Saves 1.1.0) - API version 18 | built (2026-11-28) |
 | Events `BlowLanded`, `HitsChanged`, `FightStarted/Ended`; restyling; data and asset mods | not yet |
 
 The Store's alignment choice is back to the original's lock by default; the unlocked choice is in the Quality of Life
@@ -211,7 +211,8 @@ All seventeen conveniences are built (eleven toggles since 1.8.0, six since 1.9.
 
 ### The Kaizen mod (`src/Mods/Mordor.Mod.Kaizen`, id `Kaizen`)
 
-Version 1.3.1 (1.0.0 agreed with the user 2026-10-04; 1.1.0 the same day: one buff list per character, edited in
+Version 1.4.0 (1.4.0, 2026-11-28: the lists and their targets kept by character id, 0.1's kaizen.json brought over
+once from `0.1-files/` - docs/design/SAVES-0.2.md 9.2; 1.0.0 agreed with the user 2026-10-04; 1.1.0 the same day: one buff list per character, edited in
 the Kaizen window, in place of the Mods page's one table; 1.2.0, 2026-10-08, the user's request: the window's
 drop-downs replaced by drag and drop, the way the spell buffers are set; 1.3.0, 2026-11-15, the user's request: the
 heal-out uses the guild crests that hold a heal once no spell can be cast; 1.3.1, 2026-11-27: the arrow before a row's target drawn as a shape, `ModGlyphs`, the same on every system). It does the purely mechanical casting a player would otherwise do
@@ -275,11 +276,19 @@ no party in play it says so and takes nothing. The window's text is the face and
 (Objects & Spells' items), as every mod window's.
 
 The lists are kept by the game in `kaizen.json` in the mod's folder (`mods/Kaizen/`, `ctx.DataDirectory`;
-`MORDOR_SAVES` moves it), keyed by the character's name (matched without regard to case or surrounding spaces):
-`{ "Version": 1, "Characters": { "Cas": [ { "Kind": "Spell", "Name": "Protection", "Target": "Oto" }, { "Kind":
-"Item", "Name": "Rod of Light", "Target": "" } ] } }`. Read when the mod loads, written whole (beside, then moved
-over) each time a list changes; an emptied list takes the character out, and a character deleted on the main menu
-takes their list with them (`ModEvents.CharacterDeleted`). A file that cannot be read is moved aside at once, before
+`MORDOR_SAVES` moves it), keyed by the character's id (`Character.Id`, 1.4.0), each row's target an id too:
+`{ "Version": 2, "Characters": { "k7m2q9x4h1za": [ { "Kind": "Spell", "Name": "Protection", "Target": "a1b2c3d4e5f6" },
+{ "Kind": "Item", "Name": "Rod of Light", "Target": "" } ] } }`; the window shows a target by the name of the party
+member, or the saved character (`ModGame.SavedCharacters`), with that id. **From 0.1**: 0.1 kept the file (version 1)
+in the saves folder itself, keyed by name and naming each target. On the mod's first load after the world was
+converted, with no file of its own yet, it reads 0.1's from `ctx.LegacyDataDirectory` (`0.1-files/`, never changed),
+gives the list's owner and each target the id of the one character in the world so called (case and surrounding
+spaces aside, as 0.1 matched them) and writes its own version 2 file at once, which is what makes it happen once (the
+mods log says so). A list whose owner matches no character, or several, is kept as it was under `"Unmatched"`, never
+shown or run; such a target stays the name it was, matches nobody's id, and its row is passed over as one for a member
+not in the party. A version 1 file in the mod's own folder is re-keyed the same way. Read when the mod loads, written
+whole (beside, then moved over) each time a list changes; an emptied list takes the character out, and a character
+deleted on the main menu takes their list with them (`ModEvents.CharacterDeleted`, by id). A file that cannot be read is moved aside at once, before
 anything can write over it, to `kaizen.json.bad-yyyyMMdd-HHmmss` beside it, the lists start empty, and the mod's log
 (and crash.log) says so; one that cannot even be moved is never written over that session. The 1.0.0 `BuffList=`
 key under `[Mod:Kaizen]` is no longer read or shown. Defaults: both toggles off, no lists. The mods probe
@@ -295,7 +304,7 @@ for the dungeon's cast path (which the probe cannot open).
 
 ### The DPS Meter mod (`src/Mods/Mordor.Mod.DpsMeter`, id `DpsMeter`)
 
-Version 1.1.1 (1.0.0 2026-10-21, the user's request; 1.1.0 2026-10-25 the XP mode, API version 8 - a save tagged with 1.0.0 is not told a mod is missing, the tag being matched by id; 1.1.1 2026-11-28, its file declared in `dataFiles` and written and read through `SafeFile`, after the character scan caught dpsmeter.json mid-write and called it a damaged save). Off until ticked on the Mods page; no toggles. It only listens
+Version 1.2.0 (1.0.0 2026-10-21, the user's request; 1.1.0 2026-10-25 the XP mode, API version 8 - a save tagged with 1.0.0 is not told a mod is missing, the tag being matched by id; 1.1.1 2026-11-28, its file written and read through `SafeFile`, after the character scan caught dpsmeter.json mid-write and called it a damaged save; 1.2.0 2026-11-28, the tallies kept by character id and 0.1's dpsmeter.json brought over once from `0.1-files/`, docs/design/SAVES-0.2.md 9.2). Off until ticked on the Mods page; no toggles. It only listens
 (`ModEvents.DamageDealt`, and `ModEvents.ExperienceGained` for its XP mode) and changes nothing in the game. It is **not** held to the Quality of Life mod's "reveal
 nothing the player was not shown" rule - the user's decision: it shows the true figures, the hits actually taken off
 the monsters, shown in a caption or not (another member's blows, a killing blow's damage, a companion's silent blows).
@@ -343,9 +352,13 @@ What is counted, per character (`DpsTally.Of`):
   companions' kills included.
 
 The tallies are kept by the game in `dpsmeter.json` in the mod's folder (`mods/DpsMeter/`, `ctx.DataDirectory`),
-keyed by the character's name (matched without regard to case or surrounding spaces): `{ "Version": 1, "Characters":
-{ "Cas": { "Physical": 1520, "Magical": 340, "Companion": 75, "Kills": 12, "XpDamage": 4100, "XpChests": 250 } } }` (a file
-written before the experience was kept has no `XpDamage` or `XpChests`, and they read as nought). Written whole (beside, then moved
+keyed by the character's id (`Character.Id`, 1.2.0): `{ "Version": 2, "Characters": { "k7m2q9x4h1za": { "Physical":
+1520, "Magical": 340, "Companion": 75, "Kills": 12, "XpDamage": 4100, "XpChests": 250 } } }` (a file written before the
+experience was kept has no `XpDamage` or `XpChests`, and they read as nought). **From 0.1**, as the Kaizen mod's lists:
+0.1's version 1 file, keyed by name, is read once from `ctx.LegacyDataDirectory` when the mod has no file of its own
+yet, each name given the id of the one character in the world so called (`ModGame.SavedCharacters`), and written at
+once as version 2; a name matching no character, or several, is kept whole under `"Unmatched"`, never shown (Reset
+clears it with the rest). A version 1 file in the mod's own folder is re-keyed the same way. Written whole (beside, then moved
 over) once a second has passed with no new blow or kill (a burst - a companion's breath across a group, a round of
 swings - is one write, on a timer thread of its own, so the combat round never waits on the disk); Reset and a
 deleted character are written at once, and whatever is still waiting when the program exits is written then
@@ -356,8 +369,8 @@ with them. A file that cannot be read is moved aside to `dpsmeter.json.bad-yyyyM
 empty, as kaizen.json. One only in use by something else as it is read (`SafeFile.IsBusy`, after the read's retries)
 is not moved: it is left as it is, the tallies count on in memory, and it is read again before it is first written,
 what it holds added in (a Reset or a deleted character in the meantime applied to it); while it stays in use it is
-never written over. The writes go through the game's `SafeFile`, and mod.json declares the file (`dataFiles`), so the
-character scan never takes it for a damaged character. The `mods` probe asserts the event against the fights themselves (every swing of a party of
+never written over. The writes go through the game's `SafeFile`; the file is in the mod's own folder, so the
+character scan, which reads only `characters/`, never takes it for a damaged character. The `mods` probe asserts the event against the fights themselves (every swing of a party of
 two over 300 fights, the watched one and not: each "You hit for N damage!" told as N, a miss as nothing, a kill as
 its last hits and the kill, the amounts adding up to the hits the monsters lost and the kills to each one's Kills;
 single and group spells, a character's own and an item's, each "damaged one for N" told as N; companions' breath,
@@ -382,6 +395,8 @@ Version 1.1.0 (2026-11-16, the user's request): **routes** - "the shortest dista
 or any other square) to another square", counted in actions, a turn being one; taking marked waypoints when switched on;
 a penalty of the player's choosing for each hazard ("pits count as 2 movement"). Described under **Routes** below. Its
 settings (**Route settings...** on the Automap's menu: waypoints, hazards) are new with it; the marks and notes are as 1.0.0's.
+
+Version 1.3.0 (2026-11-28): 0.1's notes brought over from `0.1-files/` once (docs/design/SAVES-0.2.md 9.2; below).
 
 Version 1.2.1 (2026-11-28): the Route settings window in the theme's colours - its ground, headings, notes and frames the
 game's roles (`ThemeKeys.Window`, `Navy`, `Muted`, `Shadow`). It had kept Dark's near-black ground in either theme, and
@@ -463,8 +478,11 @@ draws its ground as before, its heading, notes and frames in the game's Dark nav
   The Mods page shows the switch alone. Nothing of a route is kept: it is let go when the mod is switched off (which
   closes the window too), and is not saved.
 
-The notes are kept per world - the shared automap (automap.json) is the saves folder's, and so are they - in
-`cartographer.json` in the mod's folder (`mods/Cartographer/`, `ctx.DataDirectory`; `MORDOR_SAVES` moves it):
+The notes are kept per world - the shared automap is the world's, and so are they - in
+`cartographer.json` in the mod's folder (`mods/Cartographer/`, `ctx.DataDirectory`; `MORDOR_SAVES` moves it). They
+name no character, so 0.1's file is copied over as it is (1.3.0): on the mod's first load after the world was converted,
+with no file of its own yet, `cartographer.json` in `ctx.LegacyDataDirectory` (`0.1-files/`) is copied in, 0.1's left
+as it was, and the mods log says so. The file:
 `{ "Version": 1, "Colours": [ { "Level": 1, "X": 5, "Y": 7, "Colour": "Blue" } ], "Waypoints": [ { "Level": 1, "X": 5,
 "Y": 7, "ToLevel": 3, "ToX": 12, "ToY": 2 } ] }`, the squares counted from one as the Automap's readout counts them
 ("You are at 5,7,1"). Read when the mod loads; written whole (beside, then moved over) at each change. A file that cannot
@@ -501,9 +519,9 @@ It gives each member's fight order every round of an engaged fight, through `Mod
 nothing else: no fight is started by it (it is asked only at the tick of an engaged fight, never while monsters
 only wait, never for the free round a step gives them), nothing is cast or used there and then (an order is what
 the round then plays, as by hand), and every order goes through the game's own keys and Cast, so its checks,
-refusals and lines are the game's. Because characters cannot be renamed in Mordor, per-character rules are keyed by
-character name (as Kaizen and DPS Meter do), and deleting a character (`CharacterDeleted`) drops rules targeting that
-name.
+refusals and lines are the game's. Per-character rules are settings, kept in this machine's settings.ini by the name
+the player picked (not re-keyed by id in 0.2: docs/design/SAVES-0.2.md 9.2), and deleting a character
+(`CharacterDeleted`, whose `Name` they match) drops rules targeting that name.
 
 **What the game has, and how the rules asked for map onto it.** The original's combat is a one-second real-time
 round in which each member carries out a standing order - None, Fight, Defend, or a spell recast each round
@@ -586,7 +604,9 @@ the engine, the list's count rule, the chest count called off, d refused for the
 Use below All refused first and then sub0BDE, and every command's test that the fight and the member are live.
 ### The iCloud Saves mod (`src/Mods/Mordor.Mod.ICloudSaves`, id `ICloudSaves`)
 
-Version 1.0.0, **macOS only**, off until ticked on the Mods page. Phase M3 of docs/MOBILE_AND_CLOUD.md for the Mac:
+Version 1.1.0 (1.0.0 2026-11; 1.1.0 2026-11-28, the 0.2 saves folder - docs/design/SAVES-0.2.md 9.3: the world synced
+by path, snapshot format 2, a 0.1 snapshot offered to convert and restore, this Mac's record in `ctx.LocalDirectory`),
+**macOS only**, off until ticked on the Mods page. Phase M3 of docs/MOBILE_AND_CLOUD.md for the Mac:
 copies of the saved world kept in the player's iCloud Drive, so a game can be carried on on another Mac. Only a macOS
 build ships it (`src/Mods/ShipMods.targets`: a publish for an osx runtime, or a build on a Mac); the Windows release
 has no `mods/ICloudSaves`, and `tools/pack-release.sh` refuses one. Placed by hand on another system it loads, writes
@@ -598,13 +618,23 @@ has no `mods/ICloudSaves`, and `tools/pack-release.sh` refuses one. Placed by ha
   paid Apple Developer account, and the app is signed ad hoc. When `com~apple~CloudDocs` is missing (iCloud Drive
   turned off) the mod says so - at start and in its window - and makes nothing. `MORDOR_ICLOUD` names another folder
   to stand for iCloud Drive (the checks use a temporary one).
-- **What**: the whole saves folder as one world, never file by file (M3: nothing is merged). Only the game's and mods'
-  JSON save files (`*.json` - characters, party files, dungeon.json and the level files dungeon-01.json and on,
-  automap.json, the shared tables, saves-format.json, and kaizen.json, cartographer.json, dpsmeter.json - excluding
-  the mod's own record `icloudsaves.json`) and the guild log (`MDATA9.MDR`) are synced (`CloudSync.IsSynced`). This Mac's settings.ini, mods.log, crash.log, hidden files,
-  `*.tmp`, `*.nosync`, aside/recovery files (`*.bad-*`, `*.good`, `MDATA9B.MDR`) and stray files are ignored.
-- **A snapshot** is one zip file, `yyyyMMddTHHmmssZ_<Mac>.odsave`: `manifest.json` (format 1, time in UTC, the Mac's
-  name, each file's name, size and SHA-256, and a hash of the whole world) and the files under `world/`. It is
+- **What**: the world as one, never file by file (M3: nothing is merged). The world is the 0.2 saves folder's
+  (docs/design/SAVES-0.2.md 3): `saves-format.json` and everything, at any depth, under `characters/`, `world/`,
+  `mods/` and `gamedata/` - not a hidden file or one in a hidden folder, not a `*.tmp` (`CloudSync.IsSynced`, by path
+  relative to the saves folder). This Mac's `config/` (settings.ini, and this mod's own record `icloudsaves.json` in
+  `config/mods/ICloudSaves/`, its `ctx.LocalDirectory`), `logs/`, `recovery/`, `backups/`, `exports/`, `0.1-files/`
+  and the lock are never synced. The mod finds the saves folder two above its `ctx.DataDirectory` (`mods/ICloudSaves/`).
+  On its first load after a 0.1 conversion it copies this Mac's 0.1 record from `ctx.LegacyDataDirectory` once
+  (`CloudSync.AdoptLegacyState`; a 0.1 restore mark dropped), so the snapshots it had accounted for are not news; its
+  world hash is 0.1's, so the first save point uploads the converted world.
+- **A snapshot** is one zip file, `yyyyMMddTHHmmssZ_<Mac>.odsave`: `manifest.json` (format 2, time in UTC, the Mac's
+  name, each file's path, size and SHA-256, and a hash of the whole world) and each file under `world/<its path>`
+  (`world/characters/k7m2q9x4h1za.jsonl`, `world/world/automap/01.bin`). A 0.1 Mac (format 1) reads a format 2
+  snapshot as unreadable, which holds its save-point upload back and is never restored, so a mixed pair loses nothing.
+  A format 1 snapshot from a 0.1 Mac is listed here as from 0.1 (`EntryState.FromV01`) and offered as **Convert and
+  restore**: proven whole as format 1 (plain 0.1 file names only), converted in memory to the 0.2 world
+  (`CloudSync.ConvertFromV01`, the hook the saves redesign's converter - step 7 - fills; until then its restore says it
+  cannot be converted yet and changes nothing), and restored the usual safe way. It is
   written under a hidden `.nosync` name (iCloud Drive does not sync those), checked against the 16 MB limit (returning a
   clear message if oversized), read back and proven, then renamed into place, so no Mac sees half of one. The manifest
   also records the world it grew from (the uploading Mac's world at its last sync). Every upload is a new file; a Mac
@@ -642,10 +672,11 @@ has no `mods/ICloudSaves`, and `tools/pack-release.sh` refuses one. Placed by ha
   save-point upload back, since it may be another Mac's newer world; only Upload now goes past it.
 - **Restoring** is the safe way round: only a snapshot that is on this Mac (a `.name.icloud` placeholder or a
   dataless file - stat(2)'s SF_DATALESS - is never opened, and the player is told to download it); read whole and
-  proven against its manifest (each size and hash, nothing extra, every name a plain synced file name) before
-  anything changes; then the whole saves folder copied to `saves-backup-yyyyMMdd-HHmmss` beside it (each copy
-  checked); then each file written under a temporary name and renamed over the old, world files the snapshot lacks
-  removed; the result read back and checked against the snapshot's hash, the backup put back (and checked) if
+  proven against its manifest (each size and hash, nothing extra, every name a plain path in the synced world - no
+  part empty, `.`, `..` or hidden) before anything changes; then the whole world copied to `saves-backup-yyyyMMdd-HHmmss`
+  beside the saves folder, by path (each copy checked; in the saves redesign's step 8 this becomes the game's own event
+  backup, `backups/before-restore-<stamp>.zip` - `CloudSync.Backup` is the one place that makes it); then each file
+  written under a temporary name and renamed over the old, its folders made, world files the snapshot lacks removed; the result read back and checked against the snapshot's hash, the backup put back (and checked) if
   anything failed. The restore is marked in `icloudsaves.json` before its first write: a program stopped part-way
   is caught at the next start, nothing is uploaded meanwhile, and the player is asked whether to put the backup back.
   Kept as they are - or the box closed with neither pressed - the saves may be part one world and part another, so
@@ -672,7 +703,10 @@ start), a restore asked for in a game that cannot be done at the start (not down
 box closed, or cancelled so uploads go on; gone from iCloud Drive: cancelled and told), a restore leaving a newer
 snapshot as news, pruning only a Mac's own (a planted copy under its name left alone,
 an evicted one of its own pruned), the seen list trimmed only of names gone, iCloud Drive missing (told once), the
-stat(2) offsets, and the start-up questions with a stand-in menu.
+stat(2) offsets, and the start-up questions with a stand-in menu; and, on the 0.2 tree, what is synced by path (the
+world at any depth, never config/, logs/, recovery/, backups/, exports/ or 0.1-files/), a format 2 snapshot round trip
+with its folders, the record in config/mods/ICloudSaves, a 0.1 snapshot listed as from 0.1 and refused with no converter,
+converted and restored with a stand-in one and offered at start as Convert and restore, and the 0.1 record brought over once.
 
 ## How to write a mod
 
@@ -743,13 +777,19 @@ window reads anything, the mod's own migration runs (`ModHost.MigrateSettings`: 
 `public static void Migrate(ModSettings)`, if it has one, loaded but not switched on), also with the mod off, so the
 window shows what the mod will use. One window per mod: a second click on Settings... brings the open one forward.
 
-A mod that keeps a file of its own in the saves folder (`ctx.DataDirectory`) names it in `"dataFiles": [ "mymod.json" ]`
-(API version 18; bare names, no folders): the game then never takes it for a character's save - the character scan
-reads every `*.json` there, and a file of the mod's that will not read, or is caught in use as the mod moves it over,
-would otherwise be reported as a damaged save - and the save journal does not log its writes. It is read for every mod
-found, on or off, since the file stays in the folder either way. Write it with `Mordor.Core.SafeFile.WriteAllText`
-(the game's own safe write) and read it with `SafeFile.ReadAllText`; a read that still fails with
-`SafeFile.IsBusy(e)` true is a file in use, not a damaged one - leave it where it is and read it again later.
+A mod keeps its own files in `ctx.DataDirectory`, the world's `mods/<mod id>/`, and nothing needs declaring: no
+character's file can be there, the character scan reads only `characters/`, and the save journal leaves `mods/` out
+by path. (API version 18 had a mod.json `dataFiles` list for this while the mods' files lay beside the characters; it
+is gone, and a mod.json that still has one reads with the line ignored.) What is about this machine only goes in
+`ctx.LocalDirectory` (`config/mods/<mod id>/`). Write a file with `Mordor.Core.SafeFile.WriteAllText` (the game's own
+safe write, which makes the folder) and read it with `SafeFile.ReadAllText`; a read that still fails with
+`SafeFile.IsBusy(e)` true is a file in use, not a damaged one - leave it where it is and read it again later. Data kept
+per character is keyed by `Character.Id`, never by name. A mod that kept a file in a 0.1 saves folder finds it, after
+the conversion, in `ctx.LegacyDataDirectory` (`0.1-files/`): copy it once into `ctx.DataDirectory` on the first load
+that finds no file of yours there - re-keying names to ids with `ctx.Game.SavedCharacters` - and never write, move or
+delete anything in `0.1-files/` (the game's `SafeFile` refuses it). A mod built for 17 or earlier that wrote into
+`DataDirectory` (then the saves folder itself) finds a new empty folder; its old file, not one 0.1 itself wrote, stays
+at the saves folder's top level after the conversion, listed in its report.
 
 `id` names the settings.ini section (`[Mod:MyMod]`, holding `Enabled=` and each setting). `gameVersion` is compared
 with `ModApi.GameVersion`; a mismatch is logged, and the mod loads anyway. Settings declared here show on the Mods
@@ -793,9 +833,10 @@ public sealed class Entry : Mordor.Modding.IMod
   the town's rest and after whatever `TownArrival` asked for; not at the game's start, not for Exit to Main Menu
   (which goes to the title), not for a session ending below. `StoreShelved(StoreShelf)`: a sale in the Store put
   the item on the shelf (`Character`, `Item`, the row's `Alignment`, and `Say` to write a Messages line); raised
-  where the Store adds it, and only then. `CharacterDeleted(name)`: Delete Character on the main menu deleted a
-  character (raised once its save is gone; the only way one is deleted), for a mod that keeps something per
-  character - the Kaizen mod drops its buff list.
+  where the Store adds it, and only then. `CharacterDeleted(CharacterRef)`: Delete Character on the main menu deleted a
+  character (raised once its save is gone; the only way one is deleted), with its `Id` and `Name` (the id since API
+  version 18; empty for a character that had none), for a mod that keeps something per character - the Kaizen mod
+  drops its buff list, the DPS Meter its tally, both by id.
   `DamageDealt(CombatDamage)` (API version 5): hits taken off a monster, or a monster killed, by a party member or
   one of their companions, raised by the combat engine (`CombatEngine.DamageDealt`, which the dungeon sets as a fight
   begins) as it happens - the true figures, shown or not. `Character` (the one who dealt it; for a companion, its
@@ -1016,7 +1057,9 @@ public sealed class Entry : Mordor.Modding.IMod
   `MainMenuOpened` (API version 17), a `Func<MainMenuContext, Task>`: the main menu is up at the program's start with
   nothing loaded and no game in play - once a run, after the menu's own start-up boxes (the limitation notice, the
   welcome) and before a character marked Preload Character goes in. The menu reads its characters only when asked, so
-  a mod may change the saves folder here. `MainMenuContext`: `SavesDirectory`; `Ask(title, text, buttons...)`, the
+  a mod may change the saves folder here. `MainMenuContext`: `SavesDirectory` (the root of the 0.2 layout: the world is
+  its `saves-format.json`, `characters/`, `world/`, `mods/` and `gamedata/`; `config/`, `logs/` and `recovery/` are this
+  machine's; `backups/`, `exports/` and `0.1-files/` kept apart - docs/GAME_FILES.md); `Ask(title, text, buttons...)`, the
   game's message box over the menu with a button per caption (the first the default, the last Escape's; `OriginalBox.Choose`),
   answering the index pressed or -1; and `Quit()`, ending the program at once - for a mod that changed files other
   mods read as they loaded. Unlike the menu's Exit, `Quit` asks nothing and shows no goodbye box. Closed when the hook
@@ -1092,9 +1135,18 @@ public sealed class Entry : Mordor.Modding.IMod
   is the mod's to respect - an item's `Slot.Known` before anything else about the item (the Kaizen window refuses an
   item below All before looking at it).
 - **DataDirectory**: a folder for the mod's own files - from 0.2, `mods/<mod id>/` in the saves folder (so
-  `MORDOR_SAVES` moves it), where no character's file can ever be; only named, the mod makes it when it first writes
-  there. Name a file after the mod (`kaizen.json`). (In 0.1 it was the saves folder itself, beside settings.ini; the
-  bundled mods take their 0.1 files across in a later step of the 0.2 saves work.)
+  `MORDOR_SAVES` moves it), part of the world (backed up, synced and converted with it), where no character's file can
+  ever be; only named, made on first use by the mod's first write there. Name a file after the mod (`kaizen.json`). (In
+  0.1 it was the saves folder itself, beside settings.ini.)
+- **LocalDirectory** (API version 18): `config/mods/<mod id>/`, for what is about this machine only - never backed up
+  or synced (the iCloud Saves mod's record of its last sync). Only named, as DataDirectory.
+- **LegacyDataDirectory** (API version 18): the saves folder's `0.1-files/` when the world was converted from 0.1 and the
+  player has not deleted that folder, else null; looked at as the mod loads. Read-only by contract (the game's
+  `SafeFile` refuses writes under it): a mod copies its own 0.1 file from here once (see "mod.json" above).
+- **Game.SavedCharacters** (API version 18): `CharacterRef(Id, Name)` for every character in the world, loaded or not,
+  read from the saves folder each time it is asked - to re-key name-keyed data by `Character.Id`, or to show a name
+  for an id a mod keeps. The API offers no call that saves a character or writes the world's files: a mod changes a
+  character in memory, and the game saves it.
 - **Log**: `Info` into `mods.log` in the saves folder's `logs/` (so `MORDOR_SAVES` moves it), begun
   afresh at each start; `Error` there and in `crash.log`, also in `logs/` (docs/GAME_FILES.md, "Files the port writes").
 - **Harmony**: a `HarmonyLib.Harmony` with the mod's id. Patches made during Load and OnEnable are logged by method.
@@ -1132,7 +1184,7 @@ public sealed class Entry : IMod, IModLifecycle
   (`ModWindows.CloseStopped`; none is open on the main menu, which has no frame), still wanted open, and opens again with the next game if the mod runs then.
 - **The one exception: `CharacterDeleted`** reaches every loaded mod, switched off or not (not one disabled for
   throwing), so a mod that keeps something per character (the Kaizen buff lists, the DPS Meter's tallies) lets a
-  deleted character's go, and a new character of the same name does not take it over when the mod is ticked back on.
+  deleted character's go rather than keep it for an id nobody has any more.
   A mod that was never loaded this session cannot hear it.
 - The host: `ModHost.Switch(id, on)`, called by the main menu's page only, writes the Enabled flag to settings.ini
   and returns `ModSwitchResult.Now`, `NextStart` (no lifecycle, or disabled for throwing this session) or `Failed`

@@ -3,7 +3,10 @@ using System.Text.Json;
 
 namespace Mordor.Mod.ICloudSaves;
 
-/// <summary>One file of the saves folder as read for a snapshot: the bytes read once, and the hash of those same bytes.</summary>
+/// <summary>
+/// One file of the world as read for a snapshot: its path relative to the saves folder ('/' between the
+/// parts, <c>characters/k7m2q9x4h1za.jsonl</c>), the bytes read once, and the hash of those same bytes.
+/// </summary>
 public sealed record LocalFile(string Name, byte[] Data, string Sha256, DateTime WrittenUtc);
 
 /// <summary>The world in the saves folder now: every synced file, and the world's hash (<see cref="Snapshot.WorldHash"/>).</summary>
@@ -24,6 +27,12 @@ public enum EntryState
     NotDownloaded,
     /// <summary>Here but not a readable snapshot (damaged, cut short, or a format this version does not know).</summary>
     Unreadable,
+    /// <summary>
+    /// On this Mac and readable, but made by OpenDejenol 0.1 (snapshot format 1: the 0.1 saves folder's
+    /// files): restored only by converting it to a 0.2 world first (<see cref="CloudSync.ConvertFromV01"/>),
+    /// offered as "from 0.1: convert and restore".
+    /// </summary>
+    FromV01,
 }
 
 /// <summary>
@@ -61,8 +70,8 @@ public sealed record SyncStatus(SyncKind Kind, LocalWorld Local, IReadOnlyList<C
     /// </summary>
     public bool UnreadableNews => Cloud.Any(e => e.State == EntryState.Unreadable && !(State?.Seen.Contains(e.FileName, StringComparer.OrdinalIgnoreCase) ?? false));
 
-    /// <summary>The newest snapshot in iCloud that can be read here.</summary>
-    public CloudEntry? NewestReady => Cloud.Where(e => e.State == EntryState.Ready).OrderByDescending(e => e.CreatedUtc).FirstOrDefault();
+    /// <summary>The newest snapshot in iCloud that can be read here (one from 0.1 included: it is converted as it is restored).</summary>
+    public CloudEntry? NewestReady => Cloud.Where(e => CloudSync.Restorable(e.State)).OrderByDescending(e => e.CreatedUtc).FirstOrDefault();
 }
 
 /// <summary>
@@ -74,8 +83,9 @@ public sealed record SyncStatus(SyncKind Kind, LocalWorld Local, IReadOnlyList<C
 public sealed record SyncResult(bool Done, string Message, string? Snapshot = null, string? BackupDir = null, bool CanRetry = false);
 
 /// <summary>
-/// This Mac's record of the last sync, kept in the saves folder as <c>icloudsaves.json</c> and never
-/// synced or restored (<see cref="CloudSync.IsSynced"/>): it is about this Mac.
+/// This Mac's record of the last sync, <c>icloudsaves.json</c> in the mod's machine-only folder
+/// (<see cref="Mordor.Modding.IModContext.LocalDirectory"/>, <c>config/mods/ICloudSaves/</c>), outside the
+/// world and so never synced or restored: it is about this Mac.
 /// </summary>
 public sealed class SyncState
 {
@@ -128,17 +138,19 @@ public sealed class SyncState
 /// given, so the checks run it on temporary folders.
 ///
 /// The design is Phase M3's (docs/MOBILE_AND_CLOUD.md, "The hard part: two devices, one world"): the
-/// saves folder is one world, so the unit of sync is the whole world, never a file - nothing is
-/// merged. Every upload is a new, separately named snapshot (versioned; a Mac keeps its last
-/// <see cref="KeepPerDevice"/> and never deletes another Mac's), written under a name iCloud does
-/// not sync and renamed into place when whole, so a half-written one is never seen as complete.
-/// This Mac's settings.ini and mods.log are its own and never go up or come down.
+/// world is one, so the unit of sync is the whole world, never a file - nothing is merged. The world is
+/// the 0.2 saves folder's (docs/design/SAVES-0.2.md 3 and 9.3): <c>saves-format.json</c> and everything
+/// under <c>characters/</c>, <c>world/</c>, <c>mods/</c> and <c>gamedata/</c>. Every upload is a new,
+/// separately named snapshot (versioned; a Mac keeps its last <see cref="KeepPerDevice"/> and never
+/// deletes another Mac's), written under a name iCloud does not sync and renamed into place when whole,
+/// so a half-written one is never seen as complete. This Mac's <c>config/</c> (settings.ini, this
+/// record), <c>logs/</c>, <c>recovery/</c>, <c>backups/</c> and <c>0.1-files/</c> are its own and never
+/// go up or come down.
 ///
 /// Safety rules, which every path here keeps:
 /// <list type="bullet">
-/// <item>Nothing here is ever deleted or overwritten without a timestamped copy of the whole saves
-///   folder first (<c>saves-backup-yyyyMMdd-HHmmss</c> beside it, the name .gitignore already
-///   expects), each file of the copy checked against the original.</item>
+/// <item>Nothing here is ever deleted or overwritten without a timestamped copy of the whole world
+///   first (<see cref="Backup"/>), each file of the copy checked against the original.</item>
 /// <item>A snapshot is read whole and proven against its manifest's hashes (<see cref="Snapshot.Verify"/>)
 ///   before the backup is made, and the bytes proven are the bytes written.</item>
 /// <item>A placeholder, a dataless file or an unreadable snapshot is never restored from.</item>
@@ -149,8 +161,10 @@ public sealed class SyncState
 /// </summary>
 public sealed class CloudSync
 {
-    /// <summary>This Mac's record of the last sync (<see cref="SyncState"/>), in the saves folder.</summary>
+    /// <summary>This Mac's record of the last sync (<see cref="SyncState"/>), in the mod's machine-only folder.</summary>
     public const string StateFileName = "icloudsaves.json";
+    /// <summary>The mod's id, which names its folders (<c>config/mods/ICloudSaves/</c>).</summary>
+    public const string ModId = "ICloudSaves";
     /// <summary>The folder of snapshots inside the mod's iCloud Drive folder.</summary>
     public const string SnapshotsFolder = "Snapshots";
     /// <summary>How many of its own recent snapshots a Mac always keeps.</summary>
@@ -164,14 +178,17 @@ public sealed class CloudSync
 
     private readonly Func<DateTime> _utcNow;
 
-    /// <param name="savesDir">The game's saves folder (the world).</param>
+    /// <param name="savesDir">The game's saves folder, the root of the 0.2 layout (<see cref="Mordor.Modding.MainMenuContext.SavesDirectory"/>).</param>
     /// <param name="cloudDir">The mod's folder in iCloud Drive (<see cref="ICloudDrive.Locate"/>), or a test's.</param>
     /// <param name="device">This Mac's name.</param>
     /// <param name="utcNow">The clock (the checks give their own).</param>
     /// <param name="isDataless">Whether a file's contents are still in iCloud (<see cref="ICloudDrive.IsDataless"/>; the checks give their own).</param>
-    public CloudSync(string savesDir, string cloudDir, string device, Func<DateTime>? utcNow = null, Func<string, bool>? isDataless = null)
+    /// <param name="stateDir">Where this Mac's record is kept (<see cref="Mordor.Modding.IModContext.LocalDirectory"/>); by default the saves folder's <c>config/mods/ICloudSaves/</c>.</param>
+    public CloudSync(string savesDir, string cloudDir, string device, Func<DateTime>? utcNow = null, Func<string, bool>? isDataless = null,
+                     string? stateDir = null)
     {
         SavesDir = savesDir; CloudDir = cloudDir; Device = device;
+        StateDir = stateDir ?? new Mordor.Core.SaveFolder(savesDir).ModLocalDirectory(ModId);
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
         _isDataless = isDataless ?? ICloudDrive.IsDataless;
     }
@@ -184,37 +201,91 @@ public sealed class CloudSync
     public string CloudDir { get; }
     public string Device { get; }
     public string SnapshotsDir => Path.Combine(CloudDir, SnapshotsFolder);
-    public string StatePath => Path.Combine(SavesDir, StateFileName);
+    /// <summary>This Mac's own folder for the record (<see cref="Mordor.Modding.IModContext.LocalDirectory"/>).</summary>
+    public string StateDir { get; }
+    public string StatePath => Path.Combine(StateDir, StateFileName);
+
+    /// <summary>
+    /// The step the converter fills (docs/design/SAVES-0.2.md 7.3 and 9.3; the saves redesign's step 7): a
+    /// 0.1 snapshot's files, proven whole (<see cref="VerifiedSnapshot"/> of format 1, by 0.1 file name),
+    /// converted in memory into the 0.2 world's files by path (<c>characters/...</c>, <c>world/...</c>,
+    /// <c>saves-format.json</c>), which a restore then writes the usual safe way. Null until the converter
+    /// is there: a 0.1 snapshot is listed and offered, and its restore says it cannot be converted yet,
+    /// changing nothing.
+    /// </summary>
+    public static Func<VerifiedSnapshot, IReadOnlyDictionary<string, byte[]>>? ConvertFromV01 { get; set; }
+
+    /// <summary>A snapshot that can be restored from now: a 0.2 one, or a 0.1 one converted on the way (<see cref="EntryState.FromV01"/>).</summary>
+    public static bool Restorable(EntryState s) => s is EntryState.Ready or EntryState.FromV01;
 
     // ------------------------------------------------------------------ what is synced
 
     /// <summary>
-    /// Whether a file at the top of the saves folder is part of the world. Only the game's and mods'
-    /// JSON save files (<c>*.json</c>, excluding this mod's own record <see cref="StateFileName"/>)
-    /// and the guild log (<see cref="Mordor.Core.GuildLog.FileName"/>) are synced: this Mac's
-    /// settings.ini, mods.log, crash.log, hidden files (.DS_Store), half-written files
-    /// (<c>*.tmp</c>, <c>*.nosync</c>), recovery/aside files (<c>*.bad-*</c>, <c>*.good</c>,
-    /// <c>MDATA9B.MDR</c>) and any stray files are ignored. Folders inside the saves folder are not
-    /// looked at.
+    /// Whether a file, by its path relative to the saves folder ('/' between the parts), is part of the
+    /// world that is synced (docs/design/SAVES-0.2.md 9.3): <c>saves-format.json</c>, or anything under
+    /// <c>characters/</c>, <c>world/</c>, <c>mods/</c> or <c>gamedata/</c> (<see cref="Mordor.Core.SaveFolder.InWorld"/>)
+    /// - not a hidden file or one in a hidden folder (<c>.DS_Store</c>), and not a half-written one
+    /// (<c>*.tmp</c>). Everything else - <c>config/</c> with settings.ini and this record, <c>logs/</c>,
+    /// <c>recovery/</c>, <c>backups/</c>, <c>exports/</c>, <c>0.1-files/</c>, the lock - is this Mac's.
     /// </summary>
-    public static bool IsSynced(string name) =>
-        Mordor.Core.SaveFolder.CarriesWorld(name) && !Is(name, StateFileName);
+    public static bool IsSynced(string relative)
+    {
+        if (string.IsNullOrEmpty(relative)) return false;
+        var parts = relative.Split('/');
+        return parts.All(p => p.Length > 0 && !p.StartsWith('.'))
+            && !relative.EndsWith(Mordor.Core.SafeFile.TempSuffix, StringComparison.OrdinalIgnoreCase)
+            && Mordor.Core.SaveFolder.InWorld(relative);
+    }
+
+    /// <summary>
+    /// Whether a file at the top of a 0.1 saves folder was part of the world 0.1's version of this mod
+    /// synced - a format 1 snapshot's names: every <c>*.json</c> but its own record, and the guild log
+    /// <c>MDATA9.MDR</c>; nothing hidden. Only for reading such a snapshot.
+    /// </summary>
+    public static bool IsSyncedByV01(string name) =>
+        !string.IsNullOrEmpty(name) && !name.StartsWith('.') && name.IndexOfAny(new[] { '/', '\\' }) < 0 && !Is(name, StateFileName)
+        && (name.EndsWith(Mordor.Core.SaveFolder.V01.CharacterExtension, StringComparison.OrdinalIgnoreCase) || Is(name, Mordor.Core.SaveFolder.V01.GuildLogName));
 
     private static bool Is(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The synced files of the world here now, by relative path ('/'), each with its full path; ordered.</summary>
+    private List<(string Rel, string Path)> WorldFiles() =>
+        World.WorldTree().Where(IsSynced).OrderBy(r => r, StringComparer.OrdinalIgnoreCase)
+             .Select(r => (r, World.Relative(r))).ToList();
 
     /// <summary>The world here now: each synced file read once, hashed from those bytes.</summary>
     public LocalWorld ReadLocal()
     {
         var files = new List<LocalFile>();
-        if (Directory.Exists(SavesDir))
-            foreach (string p in World.TopFiles().OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
-            {
-                string name = Path.GetFileName(p);
-                if (!IsSynced(name)) continue;
-                byte[] data = File.ReadAllBytes(p);
-                files.Add(new LocalFile(name, data, Snapshot.Sha256(data), File.GetLastWriteTimeUtc(p)));
-            }
+        foreach (var (rel, p) in WorldFiles())
+        {
+            byte[] data = File.ReadAllBytes(p);
+            files.Add(new LocalFile(rel, data, Snapshot.Sha256(data), File.GetLastWriteTimeUtc(p)));
+        }
         return new LocalWorld(files, Snapshot.WorldHash(files.Select(f => new SnapshotFile(f.Name, f.Data.LongLength, f.Sha256))));
+    }
+
+    /// <summary>
+    /// This Mac's record brought over from 0.1 (its <c>icloudsaves.json</c> in <paramref name="legacyDir"/>,
+    /// <see cref="Mordor.Modding.IModContext.LegacyDataDirectory"/>) when there is none here yet: copied,
+    /// never moved, so the snapshots 0.1 uploaded or had seen are not news to the converted world, and its
+    /// own still pruned. Its world hash is 0.1's world's, which the converted one never has: the first save
+    /// point uploads the converted world. True when it was copied.
+    /// </summary>
+    public bool AdoptLegacyState(string? legacyDir)
+    {
+        if (legacyDir == null || File.Exists(StatePath)) return false;
+        string old = Path.Combine(legacyDir, StateFileName);
+        if (!File.Exists(old)) return false;
+        SyncState? s;
+        try { s = JsonSerializer.Deserialize<SyncState>(File.ReadAllText(old), Snapshot.Json); }
+        catch { return false; }
+        if (s == null) return false;
+        // a 0.1 restore cut short or asked for is 0.1's business, finished or not before the conversion
+        s.RestoreInProgress = null;
+        s.PendingRestore = null;
+        SaveState(s);
+        return true;
     }
 
     // ------------------------------------------------------------------ what is in iCloud
@@ -244,7 +315,9 @@ public sealed class CloudSync
                 var made = DateTime.SpecifyKind(m.CreatedUtc, DateTimeKind.Utc);
                 // a snapshot dated well ahead of this Mac's clock would stay "the newest" for ever
                 if (made > _utcNow().AddDays(1)) { list.Add(FromName(name, p, EntryState.Unreadable, "it is dated in the future")); continue; }
-                list.Add(new CloudEntry(name, p, EntryState.Ready, made, m.Device, m.WorldHash.ToLowerInvariant(), null, m.ParentWorldHash?.ToLowerInvariant()));
+                // a 0.1 Mac's snapshot (format 1): offered as "from 0.1", converted as it is restored
+                var state = m.Format == Snapshot.V01Format ? EntryState.FromV01 : EntryState.Ready;
+                list.Add(new CloudEntry(name, p, state, made, m.Device, m.WorldHash.ToLowerInvariant(), null, m.ParentWorldHash?.ToLowerInvariant()));
             }
             // any failure to read one snapshot makes that one unreadable, never the listing fail
             catch (Exception ex) { list.Add(FromName(name, p, EntryState.Unreadable, ex.Message)); }
@@ -293,7 +366,7 @@ public sealed class CloudSync
     /// <summary>Written whole under a temporary name and renamed over the old one, so a crash leaves the old record or the new, never half of one.</summary>
     public void SaveState(SyncState s)
     {
-        Directory.CreateDirectory(SavesDir);
+        Directory.CreateDirectory(StateDir);
         // a long list loses only the names of snapshots no longer in iCloud Drive. Dropping one still
         // there would make it news again - a spurious conflict with an old Mac's snapshot - so with the
         // folder unreadable (iCloud Drive off) nothing is dropped
@@ -338,7 +411,7 @@ public sealed class CloudSync
         {
             var newest = usable.FirstOrDefault();
             if (newest == null) return new SyncStatus(SyncKind.Empty, local, cloud, null, state);
-            return new SyncStatus(newest.State == EntryState.Ready ? SyncKind.CloudNewer : SyncKind.CloudNotDownloaded, local, cloud, newest, state);
+            return new SyncStatus(Restorable(newest.State) ? SyncKind.CloudNewer : SyncKind.CloudNotDownloaded, local, cloud, newest, state);
         }
 
         var candidate = usable.FirstOrDefault(e => !seen.Contains(e.FileName));
@@ -349,9 +422,9 @@ public sealed class CloudSync
             return new SyncStatus(localChanged ? SyncKind.LocalNewer : SyncKind.InSync, local, cloud, null, state);
         // a snapshot that did not grow from the world this Mac last synced is a fork - another Mac
         // that never saw this one's upload - and so a conflict even with nothing changed here
-        bool fork = candidate.State == EntryState.Ready && state != null && !GrewFrom(candidate, state.WorldHash, cloud, seen);
+        bool fork = Restorable(candidate.State) && state != null && !GrewFrom(candidate, state.WorldHash, cloud, seen);
         if (!localChanged && !fork)
-            return new SyncStatus(candidate.State == EntryState.Ready ? SyncKind.CloudNewer : SyncKind.CloudNotDownloaded, local, cloud, candidate, state);
+            return new SyncStatus(Restorable(candidate.State) ? SyncKind.CloudNewer : SyncKind.CloudNotDownloaded, local, cloud, candidate, state);
         return new SyncStatus(SyncKind.Conflict, local, cloud, candidate, state);
     }
 
@@ -374,12 +447,12 @@ public sealed class CloudSync
         var unseen = cloud.Where(e => !seen.Contains(e.FileName)).ToList();
         var walked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var at = candidate;
-        while (at is { State: EntryState.Ready, ParentWorldHash: { } parent } && walked.Add(at.FileName))
+        while (at is { ParentWorldHash: { } parent } && Restorable(at.State) && walked.Add(at.FileName))
         {
             if (parent == synced) return true;
             // the snapshot holding the parent world, among the unseen ones; were there two holding the
             // same world, either leads on the same way (the link is by world, not by snapshot)
-            at = unseen.FirstOrDefault(e => e.State == EntryState.Ready && e.WorldHash == parent && !walked.Contains(e.FileName));
+            at = unseen.FirstOrDefault(e => Restorable(e.State) && e.WorldHash == parent && !walked.Contains(e.FileName));
         }
         return false;
     }
@@ -582,12 +655,14 @@ public sealed class CloudSync
     /// <summary>
     /// Replace the world here with snapshot <paramref name="fileName"/>, the safe way round:
     /// <list type="number">
-    /// <item>refuse anything but a Ready snapshot (never a placeholder, a dataless file or an unreadable one);</item>
-    /// <item>read it whole and prove it against its manifest (<see cref="Snapshot.Verify"/>) - nothing has changed yet;</item>
-    /// <item>copy the whole saves folder to <c>saves-backup-yyyyMMdd-HHmmss</c> beside it, each copy checked - nothing has changed yet;</item>
+    /// <item>refuse anything but a snapshot on this Mac that reads (never a placeholder, a dataless file or an unreadable one);</item>
+    /// <item>read it whole and prove it against its manifest (<see cref="Snapshot.Verify"/>) - nothing has changed yet;
+    ///   one from 0.1 (<see cref="EntryState.FromV01"/>) is then converted in memory (<see cref="ConvertFromV01"/>),
+    ///   and each path the conversion gives checked as a snapshot's are;</item>
+    /// <item>copy the whole world to a backup (<see cref="Backup"/>), each copy checked - nothing has changed yet;</item>
     /// <item>write each file under a temporary name and rename it over the old one, then remove the
     ///   world files the snapshot does not have (a character deleted on the other Mac), leaving this
-    ///   Mac's own files (settings.ini, mods.log, this record) alone;</item>
+    ///   Mac's own (<c>config/</c>, <c>logs/</c>, everything outside the world) alone;</item>
     /// <item>read the world back and check it hashes to the snapshot's; if it does not, or anything
     ///   above failed part-way, put the backup back.</item>
     /// </list>
@@ -607,6 +682,23 @@ public sealed class CloudSync
         try { snap = Snapshot.Verify(entry.Path); }
         catch (SnapshotInvalidException ex) { return new SyncResult(false, $"{fileName} cannot be restored: {ex.Message}. Nothing was changed."); }
 
+        // what is written: the snapshot's files, or a 0.1 snapshot's converted to the 0.2 world
+        IReadOnlyDictionary<string, byte[]> files = snap.Files;
+        string want = snap.Manifest.WorldHash.ToLowerInvariant();
+        if (snap.Manifest.Format == Snapshot.V01Format)
+        {
+            if (ConvertFromV01 is not { } convert)
+                return new SyncResult(false, $"{fileName} was saved by OpenDejenol 0.1, and this version cannot convert a 0.1 snapshot yet. Nothing was changed.");
+            try
+            {
+                files = convert(snap);
+                foreach (string rel in files.Keys)
+                    if (!Snapshot.IsSafeName(rel)) throw new SnapshotInvalidException($"its conversion gives a file that may not be restored: \"{rel}\"");
+                want = Snapshot.WorldHash(files.Select(f => new SnapshotFile(f.Key, f.Value.LongLength, Snapshot.Sha256(f.Value))));
+            }
+            catch (Exception ex) { return new SyncResult(false, $"{fileName}, saved by OpenDejenol 0.1, could not be converted: {ex.Message}. Nothing was changed."); }
+        }
+
         string backup;
         try { backup = Backup(); }
         catch (Exception ex) { return new SyncResult(false, $"The saves could not be backed up first ({ex.Message}), so nothing was restored or changed.", fileName, CanRetry: true); }
@@ -617,9 +709,9 @@ public sealed class CloudSync
         SaveState(marked);
         try
         {
-            Apply(snap);
+            Apply(files);
             var after = ReadLocal();
-            if (after.WorldHash != snap.Manifest.WorldHash) throw new IOException("the saves read back are not the snapshot's");
+            if (after.WorldHash != want) throw new IOException("the saves read back are not the snapshot's");
         }
         catch (Exception ex)
         {
@@ -632,43 +724,50 @@ public sealed class CloudSync
         var s = LoadState() ?? new SyncState();
         s.RestoreInProgress = null;
         s.UploadsHeld = false;
-        s.Snapshot = entry.FileName; s.WorldHash = snap.Manifest.WorldHash; s.SyncedUtc = _utcNow(); s.SyncedDevice = snap.Manifest.Device; s.LastAction = "Restored";
+        s.Snapshot = entry.FileName; s.WorldHash = want; s.SyncedUtc = _utcNow(); s.SyncedDevice = snap.Manifest.Device; s.LastAction = "Restored";
         // the snapshot restored and those older than it are accounted for; one newer (another Mac's,
         // uploaded after this restore was asked for) is not, so it is still news at the next start
         s.Seen = s.Seen.Union(Readable(AndOlder(ListCloud(), entry.FileName)), StringComparer.OrdinalIgnoreCase).ToList();
         s.PendingRestore = null;
         SaveState(s);
-        return new SyncResult(true, $"Restored the world saved on {snap.Manifest.Device} at {Local(snap.Manifest.CreatedUtc)}. "
+        return new SyncResult(true, $"Restored the world saved on {snap.Manifest.Device} at {Local(snap.Manifest.CreatedUtc)}"
+                                  + (snap.Manifest.Format == Snapshot.V01Format ? ", converted from OpenDejenol 0.1" : "") + ". "
                                   + $"This Mac's saves as they were are in {backup}.", entry.FileName, backup);
     }
 
-    /// <summary>The verified files written in, each under a temporary name and renamed over the old; then the world files the snapshot lacks removed (they are in the backup).</summary>
-    private void Apply(VerifiedSnapshot snap)
+    /// <summary>The files written in by relative path, each under a temporary name and renamed over the old; then the world files they lack removed (they are in the backup).</summary>
+    private void Apply(IReadOnlyDictionary<string, byte[]> files)
     {
         Directory.CreateDirectory(SavesDir);
-        foreach (var (name, data) in snap.Files)
+        foreach (var (rel, data) in files)
         {
             // a fresh name each time, created new: never written through whatever might already be there
-            string dest = World.Named(name), temp = dest + "." + Guid.NewGuid().ToString("N")[..8] + ".icloud-restore.tmp";
-            BeforeRestoreWrite?.Invoke(name);
+            string dest = World.Relative(rel), temp = dest + "." + Guid.NewGuid().ToString("N")[..8] + ".icloud-restore.tmp";
+            BeforeRestoreWrite?.Invoke(rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write)) { fs.Write(data); fs.Flush(flushToDisk: true); }
             File.Move(temp, dest, overwrite: true);
         }
-        foreach (string p in World.TopFiles())
+        var keep = new HashSet<string>(files.Keys, StringComparer.OrdinalIgnoreCase);
+        foreach (var (rel, p) in WorldFiles())
         {
-            string name = Path.GetFileName(p);
-            if (!IsSynced(name) || snap.Files.ContainsKey(name)) continue;
-            BeforeRestoreDelete?.Invoke(name);
+            if (keep.Contains(rel)) continue;
+            BeforeRestoreDelete?.Invoke(rel);
             File.Delete(p);
         }
     }
 
     /// <summary>
-    /// A copy of every file at the top of the saves folder, synced or not, in a new
-    /// <c>&lt;saves&gt;-backup-yyyyMMdd-HHmmss</c> folder beside it (<c>saves-backup-*</c>, the name
-    /// .gitignore already keeps out of the repository). Each copy is read back and compared with its
+    /// A copy of the whole world - every synced file, by its relative path - in a new
+    /// <c>&lt;saves&gt;-backup-yyyyMMdd-HHmmss</c> folder beside the saves folder (<c>saves-backup-*</c>, the
+    /// name .gitignore already keeps out of the repository). Each copy is read back and compared with its
     /// original's hash; any difference throws, and the restore does not go on. Returns the folder.
     /// Backups are never deleted by the mod: they are the player's to keep or throw away.
+    ///
+    /// <b>The hook for the saves redesign's step 8</b> (docs/design/SAVES-0.2.md 8): there the before-restore
+    /// copy becomes the game's own event backup, <c>backups/before-restore-yyyyMMdd-HHmmss.zip</c>, kept
+    /// with the others (the last 10), and this folder beside the saves folder goes. This is the one place
+    /// that makes it, and <see cref="RollBack"/> the one that reads it back.
     /// </summary>
     public string Backup()
     {
@@ -678,17 +777,23 @@ public sealed class CloudSync
         string dir = Path.Combine(parent, stem);
         for (int n = 2; Directory.Exists(dir) || File.Exists(dir); n++) dir = Path.Combine(parent, stem + "-" + n.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(dir);
-        if (Directory.Exists(SavesDir))
-            foreach (string p in World.TopFiles())
-            {
-                string dest = Path.Combine(dir, Path.GetFileName(p));
-                byte[] data = File.ReadAllBytes(p);
-                File.WriteAllBytes(dest, data);
-                if (Snapshot.Sha256(File.ReadAllBytes(dest)) != Snapshot.Sha256(data))
-                    throw new IOException($"the backup's copy of {Path.GetFileName(p)} does not match the original");
-            }
+        foreach (var (rel, p) in WorldFiles())
+        {
+            string dest = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            byte[] data = File.ReadAllBytes(p);
+            File.WriteAllBytes(dest, data);
+            if (Snapshot.Sha256(File.ReadAllBytes(dest)) != Snapshot.Sha256(data))
+                throw new IOException($"the backup's copy of {rel} does not match the original");
+        }
         return dir;
     }
+
+    /// <summary>A backup's files (<see cref="Backup"/>) by relative path ('/'), synced ones only.</summary>
+    private static List<(string Rel, string Path)> BackupFiles(string backup) =>
+        Directory.GetFiles(backup, "*", SearchOption.AllDirectories)
+            .Select(p => (Path.GetRelativePath(backup, p).Replace('\\', '/'), p))
+            .Where(x => IsSynced(x.Item1)).ToList();
 
     /// <summary>
     /// Called with each file's name just before a restore writes it. For the checks only, which throw
@@ -732,25 +837,27 @@ public sealed class CloudSync
     private bool RollBack(string backup)
     {
         bool ok = true;
-        var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string p in Directory.GetFiles(backup))
+        var saved = BackupFiles(backup);
+        var kept = new HashSet<string>(saved.Select(x => x.Rel), StringComparer.OrdinalIgnoreCase);
+        foreach (var (rel, p) in saved)
         {
-            string name = Path.GetFileName(p);
-            kept.Add(name);
-            if (!IsSynced(name)) continue;
-            try { File.Copy(p, World.Named(name), overwrite: true); } catch { ok = false; }
+            try
+            {
+                string dest = World.Relative(rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(p, dest, overwrite: true);
+            }
+            catch { ok = false; }
         }
-        foreach (string p in World.TopFiles())
+        foreach (var (rel, p) in WorldFiles())
         {
-            string name = Path.GetFileName(p);
-            if (!IsSynced(name) || kept.Contains(name)) continue;
+            if (kept.Contains(rel)) continue;
             try { File.Delete(p); } catch { ok = false; }
         }
         if (!ok) return false;
         try
         {
-            var expected = Directory.GetFiles(backup).Where(p => IsSynced(Path.GetFileName(p)))
-                .Select(p => { var d = File.ReadAllBytes(p); return new SnapshotFile(Path.GetFileName(p), d.LongLength, Snapshot.Sha256(d)); });
+            var expected = saved.Select(x => { var d = File.ReadAllBytes(x.Path); return new SnapshotFile(x.Rel, d.LongLength, Snapshot.Sha256(d)); });
             return Snapshot.WorldHash(expected) == ReadLocal().WorldHash;
         }
         catch { return false; }
