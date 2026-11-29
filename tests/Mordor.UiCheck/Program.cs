@@ -2881,6 +2881,7 @@ failed += ContrastCheck.Run(game);
 failed += ThemeRegressionCheck.Run(game);
 failed += ResizeCheck.Run(game);
 failed += SavesTitleCheck.Run(game);
+failed += GameDataOptionsCheck.Run(game);
 failed += PictureTools.SelfTest();
 
 Environment.SetEnvironmentVariable("MORDOR_ART_CACHE", artWas);
