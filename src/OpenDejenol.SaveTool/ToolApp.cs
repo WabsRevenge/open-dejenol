@@ -26,6 +26,8 @@ public sealed class ToolApp : Application
         fluent.Palettes[ThemeVariant.Light] = new ColorPaletteResources { Accent = Accent };
         Styles.Add(fluent);
         RequestedThemeVariant = ThemeVariant.Dark;
+        // the pages beside Characters (ToolPages.Extra)
+        GameDataPages.Register();
     }
 
     /// <summary>Every window of the tool: the game's icon, its ground, its text in the theme's ink.</summary>

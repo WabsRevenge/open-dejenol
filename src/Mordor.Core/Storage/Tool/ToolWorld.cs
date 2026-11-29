@@ -99,6 +99,8 @@ public sealed class ToolWorld : IDisposable
     /// <summary>The world's theme (config/settings.ini [Appearance] Theme): Light, Dark or System.</summary>
     public string Theme => _snapshot.Theme();
     public WorldSnapshot Snapshot => _snapshot;
+    /// <summary>How the world was opened: the game folder the tool was given or finds (the Game data page makes copies from it), the backups.</summary>
+    public ToolOptions Options => _options;
     private SaveFolder Folder => new(Source);
 
     private ToolWorld(string source, ToolOptions options, WorldSnapshot snapshot)
@@ -288,12 +290,9 @@ public sealed class ToolWorld : IDisposable
 
         // the world kept first in a before-edit event backup (docs/design/SAVES-0.2.md 8), stamped by the
         // tool's clock in local time as every backup's name is; one that cannot be made stops the edit
-        string? backup;
-        try { backup = WorldBackups.TakeEvent(Source, WorldBackups.Events.Edit, _options.Clock().ToLocalTime())?.Path; }
-        catch (Exception e)
-        {
-            return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was changed: " + e.GetType().Name + ": " + e.Message);
-        }
+        var taken = ToolBackups.Take(Source, WorldBackups.Events.Edit, _options.Clock().ToLocalTime());
+        if (!taken.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was changed: " + taken.Error);
+        string? backup = taken.Path;
 
         // a torn last line is cut off by the append: its bytes are kept first, as the game keeps them (4.6)
         if (open.Torn is TornTail torn)

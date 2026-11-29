@@ -11,7 +11,7 @@ namespace OpenDejenol.SaveTool;
 
 /// <summary>
 /// A page of the main window beside Characters, for the editor's later parts (docs/design/SAVES-0.2.md
-/// 10.2): TODO(step 13) Parties, World, Mods, Backups; TODO(step 12) Game data. A page is made for
+/// 10.2): Game data (GameDataPages); TODO(step 13) Parties, World, Mods, Backups. A page is made for
 /// the world open, or not shown (null) for one it has nothing for.
 /// </summary>
 public static class ToolPages

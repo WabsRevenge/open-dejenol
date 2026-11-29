@@ -134,3 +134,28 @@ public static class WorldConverters
         _ => "no step: this direction is not one of the converter's",
     };
 }
+
+/// <summary>The event backup a write of the tool took first: its zip, or why none could be made.</summary>
+public sealed record BackupTaken(string? Path, string? Error)
+{
+    public bool Ok => Error == null;
+}
+
+/// <summary>
+/// The event backups the tool takes before it writes (docs/design/SAVES-0.2.md 8, 10.2): step 8's own
+/// <see cref="WorldBackups.TakeEvent"/>, <c>backups/before-&lt;what&gt;-&lt;stamp&gt;.zip</c>, checked whole
+/// against its manifest before it is in place and kept with the game's (the last 10 of each kind).
+/// </summary>
+public static class ToolBackups
+{
+    /// <summary>
+    /// The world in <paramref name="savesDir"/> kept before <paramref name="what"/> ("edit",
+    /// "gamedata-edit"), stamped <paramref name="now"/> (local time). An error, and then nothing may be
+    /// written, when it could not be made; a world with nothing in it to keep needs none (no path).
+    /// </summary>
+    public static BackupTaken Take(string savesDir, string what, DateTime now)
+    {
+        try { return new BackupTaken(WorldBackups.TakeEvent(savesDir, what, now)?.Path, null); }
+        catch (Exception e) { return new BackupTaken(null, $"{e.GetType().Name}: {e.Message}"); }
+    }
+}
