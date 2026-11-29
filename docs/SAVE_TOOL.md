@@ -5,15 +5,16 @@ OpenDejenol 0.2 keeps its saves in a new form (each character an append-only log
 Two programs come with the game to look after them, in the game's own folder:
 
 - **OpenDejenol Save Tool** (`OpenDejenol.SaveTool`), a window: open a world, see its characters,
-  rename one, clear a review, read a character's history, check the world, convert saves; edit it:
+  rename one, upgrade a 0.1 character's file, read a character's history, check the world, convert saves,
+  import the original game's saves into an empty saves folder; edit it:
   a character's fields, the parties, the world's files, with the mods' files and the backups shown;
   make, choose and edit copies of the game data.
 - **odj-save**, its command line: `convert`, `check`, `inspect`, `history`.
 
 **Status: steps 10a, 12 and 13 of the 0.2 saves work.** What is here: opening a world (with its
-lock), the character list, Rename, Clear Review, History, Check, `inspect`, the conversion's checks
+lock), the character list, Rename, Upgrade, History, Check, Import, `inspect`, the conversion's checks
 and rename prompts; the editor (below, "The editor"): a character's fields and raw JSON, Delete,
-Bring in, and the Parties, World, Mods and Backups pages; and the Game data page and its editors
+and the Parties, World, Mods and Backups pages; and the Game data page and its editors
 (below, "Game data"). Every conversion of docs/design/SAVES-0.2.md 10.3 is here (below, "Plug
 points"): 0.1 to 0.2, the original's DATA to 0.2 and to 0.1, and 0.2 to 0.1 and to the original -
 the last said plainly, each time, to be not yet tried in the original game itself.
@@ -39,17 +40,25 @@ the last said plainly, each time, to be not yet tried in the original game itsel
 
 ## The window
 
-The world open, what it is (a 0.2 world and the version that last wrote it; 0.1 saves; a newer
-version's), and its characters: **id, name, status, records, last saved**. The statuses are the
-game's (design 7.4): anything but OK keeps the game from loading or writing the character.
+The top row: **Open folder...**, **Check**, **Convert...**, **Import...**, **Game folder...**. The
+world open, what it is (a 0.2 world and the version that last wrote it; 0.1 saves; a newer
+version's), and the files of its `characters/`: **id, name, version, status, records, last saved**,
+with **Rename**, **Upgrade**, **Edit**, **Delete** and **History** for the one chosen. The version
+is `v0.2` for a character's log (`<id>.jsonl`) and `v0.1`, in red, for a 0.1 character's file
+(`<name>.json`). The statuses are the game's (the owner's call, 2026-11-29): while any character is
+not OK the game does not start, and says which in one box (docs/GAME_FILES.md, "Saves"). Every
+status but OK is in red; beside the list, a character that is not OK shows why, one line a reason,
+and an OK one shows nothing. A hidden file (a name starting with `.`, as macOS's Finder leaves in a
+folder it shows) and a write's `.tmp` are not listed.
 
 | Status | Means | Put right by |
 |---|---|---|
 | OK | | |
-| needs rename | the name breaks the name rules (an invisible character, a `"`, more than 30 characters...), is not stored cleaned, or is another character's ignoring case (both of a pair are listed) | Rename |
-| review | the converter set `Review`: the character's 0.1 file was shared with a world or mod file | look it over, then Clear Review |
-| unreadable | a file in `characters/` that is not a character's log | (by hand) |
-| corrupted log | the log does not replay: a hash, a `seq` gap, a bad line (CHARACTER_LOG.md, "Reading") | History shows where; the remedies come with step 10c |
+| v0.1 | a 0.1 character's file: one the conversion could not convert cleanly (design 7.4), or one copied in | Upgrade |
+| Name clash | a 0.2 character whose name breaks the name rules (an invisible character, a `"`, more than 30 characters...), is not stored cleaned, or is another 0.2 character's ignoring case (both of a pair are listed) | Rename |
+| Corrupt | a log that does not replay (a hash, a `seq` gap, a bad line; CHARACTER_LOG.md, "Reading"), or a file in `characters/` that is not a character | Delete (History shows where a log broke) |
+
+A log whose only fault is a torn last line is OK: the game sets the line aside (CHARACTER_LOG.md).
 
 **Read-only.** A zip, 0.1 saves, a newer version's world, and a world another program has open open
 read-only, with a banner saying why. While the tool has a world open read-write it holds
@@ -65,7 +74,28 @@ left alone). The rename is one record appended to the character's log, cause `ed
 detail `renamed`, after an event backup of the world (`backups/before-edit-<stamp>.zip`). A log that
 changed since the world was opened is not written: open it again.
 
-**Clear Review**: one record removing `Review`, detail `review cleared`, after the same backup.
+**Upgrade** (a v0.1 character, the world open read-write, the game folder chosen): its 0.1 file made
+a 0.2 log in place. The box asks for a new name only when its own will not do - the rename box's
+check, a 0.1 character's own name counting as new to the world - and says, when its file is named as
+a world or bundled mod file (`kaizen.json`), that "its file was shared with the Kaizen mod's file;
+its progress may have been overwritten". The character is read as 0.1 reads one and loaded by the
+game's loader; after an event backup (`before-edit`) it is written as a new log under a new id,
+whose one record has cause `converted from 0.1` and its 0.1 file's name as detail. A body it carries
+is carried by the id of the character of that name here, else put down. Once the new log reads back
+through the game's loader as the character, it takes the first blank roster slot (or one at the
+end, as a new character does, fn04ED), a guildmaster kept as a name only that is its name is its by
+id again, a new name goes to the old one's exact matches in the Hall of Records and the Library's
+finders, and only then is the 0.1 file removed. A party it was in is not made again. There is no
+"upgrade all".
+
+**Import...** (the folder open has no world yet: no character, nothing in `world/` or `mods/`; its
+marker, settings, logs and backups may be there; the game folder chosen): the original game's saves,
+a `DATA` folder with `MDATA4.MDR` (or the Mordor folder holding it), brought in whole. The convert box
+does it, the names the 0.2 world cannot hold asked for in it as for a conversion; the original-to-0.2
+converter (below, "Plug points"; each first record `imported from the original`) writes into
+`.importing/` inside the folder and reads it back there, then `world/`, `mods/`, `characters/`, the
+report (into `logs/`) and `saves-format.json`, last, are moved in. The DATA folder is only read. No
+backup is taken: there is no world to keep. In a folder that has a world, Import... is off.
 
 **History.** Every record of a character's log, newest first: seq, time (UTC), cause, detail, and for
 the one chosen each field it changed, old value and new (`Stats[Int]: 11 -> 12`; for an array of the
@@ -93,7 +123,7 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
 - **The world open read-write**, its `world.lock` held by the tool. A zip, 0.1 saves, a newer
   version's world, one opened read-only and one a game has open refuse every change.
 - **An event backup first**, step 8's own (`Storage.WorldBackups.TakeEvent` through `ToolBackups`; `backups/before-edit-<stamp>.zip`;
-  `before-delete-`, `before-import-`), checked whole against its manifest before anything is written; the last 10 of each kind kept. No backup,
+  `before-delete-`), checked whole against its manifest before anything is written; the last 10 of each kind kept. No backup,
   no change.
 - **A character's edit is one record** appended to its log by `CharacterLog` (never a rewrite), cause
   `edited in Save Tool`, detail the parts edited in this order: `stats, gold, guilds, pack, bank,
@@ -107,8 +137,8 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
   parts that changed go into the record, so nothing else moves. Each changed value is held to the
   game's rule for it (below); a value the game itself left outside a rule does not block an edit of
   something else. The result must load through the game's loader again before it is written.
-- **Held-back characters** (corrupted log, needs rename, review) are not edited: Rename, Clear Review
-  or the log's remedies come first. An unreadable file or a corrupted log is not deleted either.
+- **A character that is not OK** (v0.1, Name clash, Corrupt) is not edited: Upgrade or Rename come
+  first. Any of them can be deleted.
 - **The game data**: items, monsters, guilds and levels are picked by name from the game's own tables,
   read (only read) from the game folder chosen with **Game folder...** (remembered in `savetool.ini`
   beside the per-user saves folder, never in a world; else the folder the game would find), and from
@@ -135,15 +165,9 @@ refusal when one is refused.
 backup: every guild the character holds by id loses its master and the seeded master is put back
 (`Guildmasters.Seed`, which writes the guild log's line); the log removed; its roster slot blanked, not
 removed; the party it leads forgotten. A party it is only a member of keeps naming it, as in the game
-(the autoload says it cannot find it). Mods are not told (the game's `CharacterDeleted`).
-
-**Bring in...**: a character from another world: a 0.2 world (a folder, a converted one) or 0.1
-saves (a folder, `0.1-files/`, or stray files; their races and guilds from the game data). A zip is extracted to a folder first. The
-source is only read. The name is checked against this world's as it is typed; the id is kept unless
-this world has it, else a new one is drawn; the game's loader must take it with this world's game data;
-a character carrying a body is refused (the body stays in its own world). It is written after a
-`before-import` backup as a new log whose first line has cause `edited in Save Tool` (none of the approved causes is closer: `imported from the original` is the original game's import only), detail
-`brought in from another world: ` and where from, and given the first blank roster slot, or one at the end, as a new character is (fn04ED).
+(the autoload says it cannot find it). Mods are not told (the game's `CharacterDeleted`). A Corrupt
+file or a v0.1 one is deleted the same way: its file removed, and what the world holds by its id let
+go of as above; nothing is read from it.
 
 ### Parties, World, Mods, Backups
 
@@ -274,7 +298,7 @@ later steps plug in there:
 
 | Step | What | Where |
 |---|---|---|
-| 6b | characters as `characters/<id>.jsonl` | already what the tool reads and writes (`CharacterLog`); the 6a interim `characters/<name>.json` files list as unreadable |
+| 6b | characters as `characters/<id>.jsonl` | already what the tool reads and writes (`CharacterLog`); a `characters/<name>.json` file is a 0.1 character's (v0.1, for Upgrade) |
 | 7 | 0.1 to 0.2 (and in place, with a null `Destination`) | in: `BuiltInConverters`, step 7's `Converter` (new names by 0.1 file through `ConverterOptions.Renames`) |
 | 8 | event backups (and the older history from the daily backups) | every write takes step 8's own `Storage.WorldBackups.TakeEvent` (`before-edit`) directly, checked whole before the write; the history reads the records before a compaction from the daily backup its compacted line names (`CharacterHistory.WithBackups`) |
 | 10b | the original's DATA to 0.2 and to 0.1 | in: `BuiltInConverters`, step 11's `OriginalReader` then step 7's `Converter.ConvertWorld` (first lines "imported from the original") or `V01Writer`; a DATA folder told by `WorldKind.Original` |
@@ -318,12 +342,13 @@ a second one); the game's menu starts it.
 `tests/OpenDejenol.SaveTool.Check`, run by `tools/check.sh` and under `dotnet test`; it needs no game
 folder. It makes a 0.2 world with the game's own writers and checks the library (the statuses, the
 rename's refusals, uniqueness across case and NFC, the record it appends, the references, the backup,
-the torn tail kept, Clear Review, the lock both ways, the check's findings, the history and its bug
+the torn tail kept, the four statuses, the lock both ways, the check's findings, the history and its bug
 report), checks the editor on a world of characters made by `Character.Create` and every world file
 (each edit read back through the game's own loaders: the value changed and nothing else, one record
 with its cause and detail, the backup taken first and holding the world as it was; each of the game's
 rules refusing with nothing written; held-back characters, read-only, the lock, no game data; delete
-and bring in), the Game data page and its editors on the FixtureGame (copies made, chosen and
+a corrupt file deleted; Upgrade with and without a new name, the shared file's warning; Import into
+a folder with no world and its refusal), the Game data page and its editors on the FixtureGame (copies made, chosen and
 deleted; a field of each table edited, saved and read back by the game's own `MdrLoader` with every
 other byte the same; the refusals; races and guilds saved together; a save over a file saved
 meanwhile refused; the game folder's files the same from start to end; `--only gamedata` alone),

@@ -3899,7 +3899,7 @@ in the original's "Sorry!" box. **Live** (step 6b of the 0.2 saves work): Create
 name with `NameRules.Clean` and refuses in `NameRules.Box`'s boxes, the name box swallows a typed `"`
 as the original's does, and a name is taken when any character in the saves folder has the same one
 (`NameRules.Same`), one not loaded included. A stored name the rules would not store as it is (a file
-made or edited by hand) is held back, not loaded or written, until the Save Tool renames it. Checked
+made or edited by hand) stops the game at its start, named in one box, until the Save Tool renames it. Checked
 by the scripted playthrough (the refusals word for word at Create) and `selfcheck`.
 
 **Guildmasters by id from 0.2 - DEVIATION, decided for 0.2 (2026-11-28).** The original knows a
@@ -3934,7 +3934,7 @@ are unchanged, but for one: a remembered member whose character has been deleted
 this from step 6a of the 0.2 saves work (deleting a leader removes its party, `Party.Forget`);
 `selfcheck` (the world's files section).
 
-**0.1 saves converted at the first start of 0.2; characters held back for the Save Tool - port
+**0.1 saves converted at the first start of 0.2; characters it cannot play stop the start - port
 necessity (0.2, step 7 of the saves work).** The original has one save layout and nothing to convert.
 The port's 0.2 keeps saves in a new form (docs/GAME_FILES.md, "Saves"), so a 0.1 saves folder is
 converted at the title, without asking, before anything is read for play, and one box says the saves
@@ -3942,10 +3942,13 @@ were upgraded (0.2 cannot play 0.1 files, so there is nothing to choose). The co
 0.1 file, unchanged, in `0.1-files/`. A 0.2 folder with 0.1 files beside it is played by neither:
 the title says so and closes, nothing changed. A character whose name the rules of 0.2 refuse (above), two characters
 whose names differ only in case, and a character whose 0.1 file was also a world or mod file's are
-converted but held back - never loaded, never written, left out of the menus - until they are
-renamed or looked at in the Save Tool; one box at the main menu names them. None of it changes a
-rule of play. `selfcheck` (the converter section) and the window checks (the title on a 0.1
-folder).
+not converted (changed 2026-11-29, the owner's call; before, they were converted and held back):
+each stays its 0.1 file in `characters/`, for the Save Tool's Upgrade. While `characters/` holds a
+0.1 file, a name clash or a corrupted file, the game does not start: one box at the title names
+them and says to open the Save Tool, and the game closes, writing nothing. A body carried from
+another world (its id no character of this one) is not carried. None of it changes a rule of play.
+`selfcheck` (the converter section) and the window checks (the title on a 0.1 folder, and on a 0.2
+folder with a 0.1 character's file in `characters/`).
 
 Left unsettled: what a dead character in town may do. The original city form has no dead check at
 all (its Dungeon button just sets level 1), and the rest lives in routines not yet traced, so the

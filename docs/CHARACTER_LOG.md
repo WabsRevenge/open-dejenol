@@ -148,9 +148,10 @@ replayed to the expected hash, then renamed over the file. Nothing else rewrites
   and the save journal (`TORN`, and on the `LOAD` line), and the next save cuts it off.
 - **A corrupted log** is not loaded or written: crash.log, the journal (`HELD-BACK`) and a box at the
   main menu say so, and the menus leave the character out. So is a character whose stored name the
-  name rules would not store as it is, two whose names are the same ignoring case, and one marked for
-  review (the box: "N characters need a new name before they can be played: ..."). Their names stay
-  taken for a new character.
+  name rules would not store as it is, and two whose names are the same ignoring case (crash.log and
+  the journal say so). Their names stay taken for a new character. The game does not start at all
+  while `characters/` holds one of them, or a 0.1 character's file: the title names them in one box,
+  for the Save Tool (docs/GAME_FILES.md, "Saves"). A torn tail does not stop it.
 - **The save journal** writes no line for a character's save; its `LOAD` and `UNLOAD` lines carry the
   log's id, `seq` and hash, and a load is judged against what the journal last knew of the log.
 

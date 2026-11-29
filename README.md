@@ -71,9 +71,11 @@ For `M1FULL.zip`, select the original ZIP directly. There is no need to extract 
 ### The Save Tool
 
 From 0.2, every package also has the **OpenDejenol Save Tool**, a program of its own beside the
-game: it lists your characters, renames one, shows a character's
-history save by save, checks your saves and converts them between versions. `odj-save` is the same
-from the command line. See [docs/SAVE_TOOL.md](docs/SAVE_TOOL.md).
+game: it lists your characters, renames one, upgrades a 0.1 character's file, shows a character's
+history save by save, checks your saves, converts them between versions, and imports the original
+game's saves into an empty saves folder. `odj-save` converts, checks and inspects from the command
+line. The game does not start while a character needs fixing in it, and says which. See
+[docs/SAVE_TOOL.md](docs/SAVE_TOOL.md).
 
 ## Building from source
 

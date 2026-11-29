@@ -318,10 +318,25 @@ is written at its forty slots, an empty one `null`, as the pack is. The last goo
   numbering, a first line that will not read, a file changed by hand - is never loaded and never
   written. The player is told in a box at the main menu, crash.log has why, and the menus' lists
   (Load, Exchange, the morgue, Ask to Join, a party's autoload) leave it out.
-- **Held back for the Save Tool**: a stored name the name rules (below) would not store as it is, two
-  characters whose names are the same ignoring case (both), or one marked for review - listed in one
-  box at the main menu ("2 characters need a new name before they can be played: Bob, bob. Open the
-  OpenDejenol Save Tool to rename them."), never loaded or written. Their names stay taken.
+- **The start stops on a character it cannot play** (the owner's call, 2026-11-29): while
+  `characters/` holds a 0.1 character's file (`<name>.json`), a 0.2 character whose stored name the
+  name rules (below) would not store as it is or whose name another 0.2 character has ignoring case
+  (both of a pair), or a corrupted log or other file that is no character, the game is refused at the
+  start like a 0.1 folder (no journal, no mods, no write) and the title shows one box naming each with
+  its status in the Save Tool's words - "These characters need to be fixed before OpenDejenol can
+  start: Sa"ra (v0.1), Bob (Name clash), bob (Name clash). Open the OpenDejenol Save Tool to fix
+  them, then start OpenDejenol again. OpenDejenol will close now." - and closes. A log with only a
+  torn last line does not stop it, nor does a hidden file (a name starting with `.`, as macOS's Finder
+  leaves). The same listing as the tool's (`CharacterFiles.StartProblems`, `ToolCharacter.ListAll`).
+  A name clash found while the game runs (a file copied in meanwhile) is held back, never loaded or
+  written, and said in crash.log. Their names stay taken.
+- **A character copied in** from another world: a 0.2 log whose name is free here simply plays (it
+  goes to the end of the roster, as one the roster has no record of); one whose name is taken is a
+  name clash, and a 0.1 file a v0.1 character (above), for the Save Tool. Copying over an existing
+  character's own file is the player's to do. A body a character carries whose id is no character of
+  this world (one carried in from another world) is not carried: the character loads carrying
+  nothing, with no box. A 0.1 file at the top of the saves folder is the "both formats" refusal
+  below.
 - **Changed under the game** (a sync client, a second copy, a hand edit while it runs): a log not the
   length the game left it is not written again that run; the save is refused and said.
 
@@ -458,24 +473,23 @@ characters, where the 0.1 files and the backup are, the files that could not be 
 the player may delete it once they no longer want it. The guild log's spare copy (`MDATA9B.MDR`),
 its print (`GUILDLOG.TXT`) and `dungeon.json.old` are kept there and not carried into the world.
 
-**Characters held back** (7.4). They are converted all the same, with an id, a slot and a log, so
-nothing is left in a form the game will not read again; but the game never loads or writes them,
-and the menus leave them out, until they are seen to in the OpenDejenol Save Tool:
+**Characters not converted cleanly stay 0.1** (7.4; the owner's call, 2026-11-29). They are not
+converted: each one's 0.1 file goes into `characters/` as it is, byte for byte (`Sara.json`; a zip's
+case twin as `bob-2.json`), for the Save Tool's Upgrade, and the start then stops on them (above).
+They have no id in the converted world, so the world's references to them are dropped, each said in
+the report: a roster slot left blank, a party they lead dropped and they out of the others, a body
+carried put down, a guildmaster kept as a name only (the Upgrade gives that one back by id).
 
 | Case | |
 |---|---|
-| a name the rules refuse: a `"` pasted in, a control, a zero-width or bidi character | needs a new name: "has a character names may not have" |
-| a name longer than 30 characters (or 120 bytes) | needs a new name: "is longer than 30 characters" |
-| two names the same ignoring case (`Bob` and `bob`, from a Linux folder) | both need a new name, named together |
-| a character in a world or bundled mod's file (`kaizen.json`) | marked for review (`Character.Review`): "this character's file was shared with the Kaizen mod's file; its progress may have been overwritten". If the mod's data won the file, the character comes from its `last-good/` copy, marked the same way |
+| a name the rules refuse: a `"` pasted in, a control, a zero-width or bidi character | kept as its 0.1 file: "has a character names may not have" |
+| a name longer than 30 characters (or 120 bytes) | kept as its 0.1 file: "is longer than 30 characters" |
+| two names the same ignoring case (`Bob` and `bob`, from a Linux folder) | both kept as their 0.1 files, named together |
+| a character in a world or bundled mod's file (`kaizen.json`) | kept as its 0.1 file: "its file was shared with the Kaizen mod's file; its progress may have been overwritten". If the mod's data won the file, the character's `last-good/` copy is the one kept |
 | a file that does not read as a character (cut short, a race or guild the game's tables lack) | not converted; kept in `0.1-files/` and listed |
 
-A name the rules keep is stored as they store it (NFC, trimmed). At every start the main menu shows
-one box while any character is held back - "3 characters need a new name before they can be
-played: Sa"ra, Ze<U+200B>ro, Abcdefghijklmnopqrstuvwxyzabcde. Open the OpenDejenol Save Tool to
-rename them.", and the like for the ones to be looked at ("1 character needs to be looked at before
-it can be played: kaizen. Open the OpenDejenol Save Tool to review it.") and for a log that does not
-replay. A character that does not show (a zero-width space) is written as its code.
+A name the rules keep is stored as they store it (NFC, trimmed). A character that does not show (a
+zero-width space) is written in the boxes and the report as its code (`Ze<U+200B>ro`).
 
 **0.1 and 0.2 saves together** (7.5). A 0.1 game from before 0.1.7, or files copied in by hand, can
 put 0.1 progress files beside a 0.2 world. The game cannot tell which the player means to play, so it
@@ -483,7 +497,7 @@ plays neither: like a 0.1 folder it is refused at the start (no journal, no mods
 title says so and closes (owner's call, 2026-11-29): "Your saves folder has saves in both the 0.1
 format and the 0.2 format, and OpenDejenol cannot tell which to play. 0.1 files: ... Saves folder:
 ... Move the 0.1 files out of the saves folder (or delete them) to keep playing the 0.2 saves, then
-start OpenDejenol again. The Save Tool can bring their characters into your 0.2 saves. Nothing has
+start OpenDejenol again. A single character's file goes in the saves folder's characters folder. Nothing has
 been changed. OpenDejenol will close now." The files are never read, moved or written. `mods.log`
 and `saves-journal.log`, which a refused 0.1 start may still write, are not counted.
 
@@ -492,14 +506,15 @@ Tool and its CLI): a 0.1 folder or a zip of one - a zip from Linux may hold `Bob
 `bob.json` - converted into a folder that is not there or is empty, never over anything: the same
 files as above, read back and compared, and removed again if they do not compare. The source is
 only read. The report (`ConversionReport`) has the counts, every character and what became of it,
-the renames and reviews needed with their reasons, what was not converted and why, and the read's
+those kept as their 0.1 files with their reasons, what was not converted and why, and the read's
 notes.
 
 (`selfcheck`, the converter section: both fixtures converted from their zips and read back equal;
 the 0.1.8 fixture in place, every 0.1 file found byte for byte in `0.1-files/` and in the backup; a
 crash injected after every step and every move, each folder ending as an uninterrupted conversion
 leaves it. The window checks open the title on the 0.1.8 fixture: it is converted without asking,
-the one box says so, and the menu names the held-back characters; and on a 0.2 folder with a 0.1
+the one box says so, and the start then stops on the characters kept as 0.1 files, naming them; on a
+0.2 folder with a 0.1 character's file in characters/: the box, the game closing, nothing changed; and on a 0.2 folder with a 0.1
 file beside it: the box, the game closing, nothing changed.)
 
 ### Character names (`NameRules`, from 0.2)
@@ -509,8 +524,8 @@ The rules a character's name is held to from 0.2 (docs/design/SAVES-0.2.md, sect
 load-time check share. **Live in character creation:** Create cleans the name and refuses it in
 its box (`NameRules.Box`) before anything else, the name box swallows a typed `"` as the original's
 `txtName_KeyPress` does (a pasted one is refused), and a name is taken when any character in
-`characters/` has the same one (below) - one held back or with a corrupted log too. The load-time
-check holds back a stored name it would not store as it is (above).
+`characters/` has the same one (below) - a name clash or a corrupted log too. The load-time
+check holds back a stored name it would not store as it is, and the start stops on it (above).
 
 `NameRules.Clean(raw)` gives the name to store and, if it is refused, why (`NameProblem`):
 
@@ -919,11 +934,11 @@ one with neither `cityw1.png` nor `CITYW1.BMP` gets the program's own city pictu
 ## Importing the original's saves
 
 A player who has played the original can bring the game across: **Options, File Backups, "Import
-Original Saves..."** (from the main menu only, as Backup and Restore are). After choosing a game folder
-with **Locate Mordor**, the port offers this import when that folder contains `MDATA4.MDR` and the
-saves folder has no characters. It reads the original's `DATA` folder - or the game's folder with
-`DATA` inside it, as `BasePath + "DATA\"` (gc1C74) - and writes the port's JSON into the saves folder
-in use.
+Original Saves..."** (from the main menu only, as Backup and Restore are). The game no longer offers
+it at its first start (the owner's call, 2026-11-29): bringing the original's saves into a new saves
+folder whole is the Save Tool's **Import...** ([SAVE_TOOL.md](SAVE_TOOL.md)). It reads the original's
+`DATA` folder - or the game's folder with `DATA` inside it, as `BasePath + "DATA\"` (gc1C74) - and
+writes the port's JSON into the saves folder in use.
 
 Code: `src/Mordor.Core/Import/VbLayout.cs` (the record types and each file's `Len`),
 `src/Mordor.Core/Import/OriginalSaves.cs` (reading, field by field into the port's model),
@@ -1135,7 +1150,7 @@ the deepest level, then the tallies), `library.json`, `records.json`, `store.jso
 and a carried body by the characters' current names. The world files are byte for byte what 0.1.8
 writes for the same world; a character is 0.1.8's file without the read-only members 0.1.8 also wrote
 and never read back (`V01Writer.ComputedMembers`: `Title`, `RaceDef`, `AilmentText`, ...) and without
-0.2's `Id`, `Format`, `Review` and `CarryingCharacterId`.
+0.2's `Id`, `Format` and `CarryingCharacterId`.
 
 **Names 0.1 cannot hold** (one file a name):
 
@@ -1201,7 +1216,7 @@ back to the bytes they were.
 |---|---|---|
 | ids | not carried: 0.1 refers by name | not carried: by name and record |
 | mods | their data not carried (0.1 mods start empty) | not carried; the characters' `Mods` tag dropped |
-| `Review` flags | dropped, said | dropped, said |
+| a 0.1 character's file in `characters/` (not yet upgraded) | not carried (it is not part of the world until the Save Tool upgrades it) | not carried |
 | settings, logs, last-good, backups, the player's files | not carried (the source keeps them) | not carried |
 | a character that did not read | not written, said | not written, said |
 | a carried body | kept when it is a character of the world, by name; else put down | put down (the original keeps it by morgue-list place and puts it down at the next load, fn04CD) |
