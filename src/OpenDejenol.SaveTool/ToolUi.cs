@@ -72,7 +72,7 @@ internal static class ToolUi
         return w.ShowDialog<bool>(owner);
     }
 
-    /// <summary>A page of text, read-only and selectable, in the fixed-width face: a character as at a record.</summary>
+    /// <summary>A page of text, read-only and selectable, in the fixed-width face: a character as-of a record.</summary>
     public static Window TextPage(string title, string text)
     {
         var w = new Window { Title = title, Width = 640, Height = 560, WindowStartupLocation = WindowStartupLocation.CenterOwner };

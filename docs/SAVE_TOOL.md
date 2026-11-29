@@ -70,7 +70,7 @@ changed since the world was opened is not written: open it again.
 **History.** Every record of a character's log, newest first: seq, time (UTC), cause, detail, and for
 the one chosen each field it changed, old value and new (`Stats[Int]: 11 -> 12`; for an array of the
 same length only the elements that differ, `Pack[2]: null -> {"ItemId":9}`). **Show the character
-as at this record** shows the whole character after it. **Show file (`<id>.jsonl`)** opens the system's
+as-of this record** shows the whole character after it. **Show file (`<id>.jsonl`)** opens the system's
 file manager on the log file - chosen in Explorer and Finder, its folder on Linux - to open in a text
 editor or attach to a bug report (the owner's call, 2026-11-29: it replaced a "Save for a bug report"
 zip). After a daily compaction the file is one line naming the backup that holds the older records.
