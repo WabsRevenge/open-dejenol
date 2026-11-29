@@ -269,7 +269,7 @@ code puts a saves-folder path together (a `selfcheck` scan of `src/` fails if an
 ```
 S/saves-format.json          the marker: {"Format":2,"WrittenBy":"<version>"} (SaveFormat)
 S/world.lock                 present while a game has the world open (below)
-S/characters/<name>.json     one character each, the name under the one file-name rule
+S/characters/<id>.jsonl      one character each: its append-only log (below)
 S/world/roster.bin           the record order (MDATA4's), each slot a character's id or blank
 S/world/parties.bin          the remembered parties (MDATA12), by the leader's id
 S/world/world.bin            the deepest level anyone has reached (MDATA8 record 2)
@@ -284,8 +284,7 @@ S/world/guildlog.bin         the guild log (MDATA9); guildlog-before-clean.bin, 
 S/mods/<mod id>/             each mod's own files (IModContext.DataDirectory)
 S/config/settings.ini        the Options, window places, mods switched on: this machine's
 S/logs/                      saves-journal.log, mods.log, crash.log
-S/recovery/damaged/          world files and characters that would not read, kept for a bug report
-S/recovery/last-good/        each character's last good copy
+S/recovery/damaged/          world files that would not read, and character logs' torn last lines
 S/backups/                   the import's copy of the world before it writes; Options' Backup starts here
 S/exports/GUILDLOG.TXT       the guild log clean's print
 ```
@@ -297,19 +296,40 @@ and the one it replaced stays as `<file>.prev`, so a crash part way through leav
 the save before it too. The automap and the dungeon write only the levels that changed since their
 files were written.
 
-**Characters, for now.** A character is still the JSON the port has always written, now in
-`characters/` and carrying its id (`"Id"`, twelve characters of lower-case Crockford base32): given
-at creation, and to a file that has none the first time it is read or saved in a run, the same for
-the rest of the run, written at its next save (`Storage.WorldIds`). The roster, the parties and the
-guildmasters refer to characters by that id; a name is for display only (docs/FIDELITY.md,
-"Guildmasters by id", "Remembered parties by id"). A later step makes each character the
-append-only log `characters/<id>.jsonl` ([CHARACTER_LOG.md](CHARACTER_LOG.md)), and retires
-`recovery/last-good/`.
+**Characters: an append-only log each.** A character is `characters/<id>.jsonl`, named by its id
+(twelve characters of lower-case Crockford base32, drawn at creation and never changed): its first
+line is the whole character, with `"Format":2` and the id, and every save after it appends one line
+with only what changed and why - its cause, one of `SaveCause`'s approved phrases ("fight won",
+"item used", "level up", ...), and a detail (the item, the spell, who raised them). A save that
+changes nothing appends nothing. Every line carries the hash of the whole character after it, so
+loading replays and checks the lot ([CHARACTER_LOG.md](CHARACTER_LOG.md); `Storage.CharacterFiles`).
+The name lives only in the log; the roster, the parties, a carried body and the guildmasters refer
+to characters by id (docs/FIDELITY.md, "Guildmasters by id", "Remembered parties by id"). The Bank
+is written at its forty slots, an empty one `null`, as the pack is. The last good copies 0.1 kept
+(`recovery/last-good/`) are retired: a crash costs at most the record being written.
+
+- **A torn last line** (the game killed part way through a save) is dropped: its bytes are kept in
+  `recovery/damaged/<id>-<stamp>.tail`, crash.log and the journal say so, and the character loads as
+  at the record before; the next save cuts the file back. No box: nothing else is lost.
+- **A corrupted log** - anything else wrong in it: a record whose hash does not match, a gap in the
+  numbering, a first line that will not read, a file changed by hand - is never loaded and never
+  written. The player is told in a box at the main menu, crash.log has why, and the menus' lists
+  (Load, Exchange, the morgue, Ask to Join, a party's autoload) leave it out.
+- **Held back for the Save Tool**: a stored name the name rules (below) would not store as it is, two
+  characters whose names are the same ignoring case (both), or one marked for review - listed in one
+  box at the main menu ("2 characters need a new name before they can be played: Bob, bob. Open the
+  OpenDejenol Save Tool to rename them."), never loaded or written. Their names stay taken.
+- **Changed under the game** (a sync client, a second copy, a hand edit while it runs): a log not the
+  length the game left it is not written again that run; the save is refused and said.
+
+Checked in `selfcheck` (safe saving and the character logs in play; why a character is saved) and
+by the scripted playthrough, whose two characters' logs must replay to the characters as the game
+last had them, with the causes of what was done.
 
 **A world file that will not read** - its magic, length or checksum wrong, or a payload that does
 not parse - is moved to `recovery/damaged/` with a time stamp (`world-library-20261128-120355.bin`;
-its `.prev` copied beside it), the player is told in a box at the main menu, as for a damaged
-character, and crash.log has why. For the rest of the run nothing writes that file: whatever the
+its `.prev` copied beside it), the player is told in a box at the main menu, as for a corrupted
+character log, and crash.log has why. For the rest of the run nothing writes that file: whatever the
 game goes on to change in it, the save is not made, so an empty one never replaces what was there
 (the 0.1 automap, Hall, guildmasters, roster and pens answered a bad file with an empty one, which
 the next save wrote over it). The next start finds no file there and begins it afresh; what it
@@ -342,9 +362,11 @@ open the title on the permanent 0.1.8 fixture and compare every file before and 
 
 The rules a character's name is held to from 0.2 (docs/design/SAVES-0.2.md, section 6), in
 `Mordor.Core.NameRules`, which character creation, the tool's rename, the converter and the
-load-time check are to share. **Not wired in yet:** creation still applies only the original's two
-refusals (below) until the game moves to the 0.2 layout, and that step also makes the name box
-swallow `"` as the original's does.
+load-time check share. **Live in character creation:** Create cleans the name and refuses it in
+its box (`NameRules.Box`) before anything else, the name box swallows a typed `"` as the original's
+`txtName_KeyPress` does (a pasted one is refused), and a name is taken when any character in
+`characters/` has the same one (below) - one held back or with a corrupted log too. The load-time
+check holds back a stored name it would not store as it is (above).
 
 `NameRules.Clean(raw)` gives the name to store and, if it is refused, why (`NameProblem`):
 
@@ -373,7 +395,7 @@ look-alikes (a Latin `a` and a Cyrillic `а` are two different names): the playe
 
 **One name, one character.** `NameRules.Key(name)` is the name's NFC form, trimmed, in
 `ToUpperInvariant` - the simple, culture-invariant case mapping `OrdinalIgnoreCase` uses - and
-`NameRules.Same(a, b)` compares two keys. `Bob` and `BOB`, `Ébène` and `ÉBÈNE` are one name, on
+`NameRules.Same(a, b)` compares two keys. `Bob` and `BOB`, `Ébène` and `ÉBÈNE` are one name (Create refuses the second: "NAME ALREADY EXISTS!"), on
 every system and under every culture (a Turkish culture's capital of `i` does not count);
 `Straße` and `STRASSE` are two, since ß has no one-letter capital in that mapping - accepted.
 The normalisation and the categories are .NET's own, from the system (ICU on Linux and macOS,
@@ -397,7 +419,7 @@ the folder is made if need be, a place that refuses is passed over, and nothing 
 | a mod's data (`dpsmeter.json`, `kaizen.json`, `cartographer.json`) | the saves folder's `mods/<mod id>/` | as above |
 | `settings.ini` (the Options, window places, mods switched on) | the saves folder's `config/` | as above |
 | `mods.log`, `saves-journal.log` (below) | the saves folder's `logs/` | - (a line that cannot be written is dropped) |
-| damaged files, last good copies; the import's backups; `GUILDLOG.TXT` | the saves folder's `recovery/`; `backups/`; `exports/` | as above |
+| damaged world files and torn log lines; the import's backups; `GUILDLOG.TXT` | the saves folder's `recovery/`; `backups/`; `exports/` | as above |
 | `crash.log` | the saves folder's `logs/`, once it is a 0.2 world (its marker says Format 2); before that, and for a folder this version does not write into (a 0.1 one), `%APPDATA%\OpenDejenol` | `%APPDATA%\OpenDejenol`, then `%TEMP%\mordor-crash.log` |
 | `CHARSTAT.TXT` (Shift-F6) | beside the saves folder when the saves are not the per-user ones - `Desktop\mordor\CHARSTAT.TXT`, where the port has always put it - else the game folder, the original's "Root Mordor directory" | the game folder, then `%APPDATA%\OpenDejenol` |
 | the pictures and the help | `%LOCALAPPDATA%\OpenDejenol\cache` (below) | - |
@@ -440,24 +462,29 @@ brackets (two copies of the game on one folder show as two ids), then:
 - `CLOSE`: how the program ended - Exit at the main menu, the session ended, the program shut
   down, SIGTERM (Linux, macOS), a crash (the crash log has it). The last line of a run.
 - `LOAD`: a character taken into play and how (Load Character, Preload, Create, Run, Ask to Join,
-  with the party); the file as it is on disk (`characters/Hob.json`), its size and short SHA-256; the character
-  (guild and level, experience, gold, the six statistics, where); and the file against the
-  journal's last write of it: `same as written`, `CHANGED since this program wrote it` (something
-  else wrote it), `OLDER than the last write` (an earlier copy put back), or `no write recorded`.
-  Another file whose name differs only in case (possible on Linux) is said too.
+  with the party); its log (`characters/k7m2q9x4h1za.jsonl`), its id, and the `seq` and hash it
+  ends at; the character (guild and level, experience, gold, the six statistics, where); and the log
+  against what the journal last knew of it (its last LOAD, UNLOAD or this run's save of it): `as the
+  journal last knew it`, `OLDER` (a lower `seq`: an earlier copy put back), `CHANGED` (the same `seq`
+  and another hash: something else wrote it), `NEWER` (written on by something else), or `not in the
+  journal before`; and a torn last line set aside, if there was one.
 - `UNLOAD`: a character let go of and how (Unload Character, Leave, death, separated by a chute,
-  the party breaking up at exit), and whether it was saved as it happened.
-- `WRITE`, `WRITE-FAILED`, `DELETE`, `RENAME`, `SET-ASIDE`: every file of the world written through
-  `SafeFile` - the marker, `characters/` and `world/`; not this machine's (`config/`, `logs/`,
-  `recovery/`, the lock), nor the mods' (`mods/`) - with its size, short
-  hash, the reason (autosave, arrival in town, Exit to Main Menu, ...) and the calls that saved it,
-  and for a character the snapshot above; a failed write with its error; a world file that would
-  not read, set aside to `recovery/damaged/`.
+  the party breaking up at exit), its log's id, `seq` and hash, and whether it was saved as it
+  happened.
+- A character's save writes **no line**: its log has the record, with its `seq`, time, cause and
+  hash. `WRITE-FAILED` and `WRITE-REFUSED` say a character's save that could not be written, or that
+  was refused (its log changed by something else, or held back); `TORN` a log's torn last line set
+  aside, and where; `HELD-BACK` a log not loaded or written (corrupted, or waiting for the Save Tool).
+- `WRITE`, `WRITE-FAILED`, `DELETE`, `SET-ASIDE`: every world file written through `SafeFile` - the
+  marker and `world/`; not this machine's (`config/`, `logs/`, `recovery/`, the lock), nor the mods'
+  (`mods/`) - with its size, short hash, the reason (the save's cause: fight won, arrival in town,
+  exit to main menu, ...) and the calls that saved it; a failed write with its error; a character
+  deleted; a world file that would not read, set aside to `recovery/damaged/`.
 
 File names are relative to the saves folder, `/` between the parts (`world/automap/01.bin`), and no
 line holds the home folder's path. Over about
 1 MB the oldest half is dropped. Nothing in it is ever read back by the game but the journal
-itself (for the verdicts), and a journal that cannot be written - read-only, a folder in its
+itself (the LOAD and UNLOAD lines, for the verdicts), and a journal that cannot be written - read-only, a folder in its
 place - loses its lines and nothing else. Checked in `selfcheck` (the save journal section) and at
 the end of the playthrough (`Mordor.UiCheck --playthrough`).
 

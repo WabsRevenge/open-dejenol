@@ -6,9 +6,9 @@ exactly what is in it, enough to write a reader from it. The code is `src/Mordor
 the checks are `selfcheck`'s "0.2 character log" section. The world's other files are binary and
 are described in [SAVE_FORMAT.md](SAVE_FORMAT.md).
 
-**Status: not yet written by the game.** The log, its reader and its writer exist and are checked,
-but the game still saves the 0.1 JSON files ([GAME_FILES.md](GAME_FILES.md), "Files the port
-writes") until the 0.2 layout is switched on.
+**Status: live.** The game writes every character as its log (`Storage.CharacterFiles`, on this
+library): the first line at creation, one record per save that changes something, each with its
+cause. Compaction is not wired in yet (it comes with the daily backups).
 
 ## The file
 
@@ -121,11 +121,49 @@ and hash, and the file's length as it left it.
 A new log, and a compacted one, is written whole: to `<id>.jsonl.tmp`, flushed, read back and
 replayed to the expected hash, then renamed over the file. Nothing else rewrites a log.
 
+## In the game
+
+`Storage.CharacterFiles` is the only code that reads or writes a character for play
+(`Character.Load`, `Character.Save`), on this library:
+
+- **Creation** writes the first line, cause `created`; the file is named by the id drawn then.
+- **Every save** says why: `Character.Save(savesDir, cause, detail)`, `Party.SaveAll` and
+  `TrySaveAll` take a cause, which must be one of `SaveCause.All`, the phrases the owner approved
+  (docs/design/SAVES-0.2.md 4.5): `fight won`, `monster killed`, `chest opened`, `chest teleport`,
+  `item used`, `spell cast`, `stairs`, `chute`, `teleported`, `died`, `entered area`, `area
+  reloaded`, `waited`, `command`, `equipped`, `items moved`, `body picked up`, `body dropped`,
+  `companion let go`, `companion named`, `joined party`, `gave`, `party changed`, `party options`,
+  `exit to main menu`, `entered dungeon`, `arrival in town`, `level up`, `store`, `morgue`, `raised`,
+  `body delivered`, `rescued`, `exchange`, `guild`, `raised by`, `created`, `converted from 0.1`,
+  `imported from the original`, `edited in Save Tool`, `compacted`. A save with none, or another,
+  throws. The detail tells saves of one cause apart: the item, the spell, who raised them, the
+  service ("Bank", "Seer", "Confinement"), "by a mod", "Exit Mordor" for a session's end. A save of
+  the whole party gives every member the same cause and detail, and appends only to the logs that
+  changed.
+- **The log stays open** for the run: a character read from it carries it, and its saves append to
+  it. A log the game had open that something else changed since (its length is not the one the game
+  left) is not written again that run; nor is one the game let go of (the world's files replaced by
+  a restore or an import, the character deleted).
+- **A torn tail** found at a load goes to `recovery/damaged/<id>-<stamp>.tail`, is said in crash.log
+  and the save journal (`TORN`, and on the `LOAD` line), and the next save cuts it off.
+- **A corrupted log** is not loaded or written: crash.log, the journal (`HELD-BACK`) and a box at the
+  main menu say so, and the menus leave the character out. So is a character whose stored name the
+  name rules would not store as it is, two whose names are the same ignoring case, and one marked for
+  review (the box: "N characters need a new name before they can be played: ..."). Their names stay
+  taken for a new character.
+- **The save journal** writes no line for a character's save; its `LOAD` and `UNLOAD` lines carry the
+  log's id, `seq` and hash, and a load is judged against what the journal last knew of the log.
+
+What the game writes is the character's JSON as `System.Text.Json` makes it, without `Id` and
+`Format` (the first line's own members) and without null members: the pack and the Bank at their
+forty slots each, an empty one `null`; `ItemsSeen` in order; the body carried by its id
+(`CarryingCharacterId`), never its name.
+
 ## Compaction
 
 A log of more than one line is rewritten as one first line: the whole character, the last `seq` and
 `hash`, cause `compacted`, and `history` naming the backup that holds the records before it. The
-game does it after each daily backup and at a 5 MB safety cap (not yet wired in).
+game is to do it after each daily backup and at a 5 MB safety cap (with the backups, not yet wired in).
 
 ## Sizes
 
@@ -148,3 +186,11 @@ kinds of save in made-up shares:
 The first line is about 15 KB. The session comes to 526 B a record on average and 918 KB for the
 party in all, 214 KB a character besides its first line; zipped (as in a backup) 10% of that. A
 log replays at about 13,000 records a second.
+
+**In the game.** The scripted playthrough (`Mordor.UiCheck --playthrough`: two characters made,
+a guild joined, gear bought and put on, two fights, two levels made, a spell put in a buffer, out
+to the main menu) prints its two logs' sizes. On the invented fixture game they come to about 13
+and 15 KB: a first line of 2.9 KB (a new character, its pack and Bank mostly empty), then 22 and 26
+records of about 480 B on average - an arrival in town or a party change about 150 B, a step into a
+new area 500 to 800 B (its `Explored` list), an item equipped or a level made up to 1.1 KB (the
+pack whole), a guild joined 1.8 KB (the guilds and the spells known).

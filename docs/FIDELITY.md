@@ -3895,8 +3895,12 @@ joiners allowed), at least one visible character, at most 30 user-perceived char
 UTF-8 bytes, and one name per character in any case of its letters. The port's names are Unicode
 and saved as such, where the original's were bytes in the ANSI code page; the rules keep a name
 showable, storable and unambiguous in every save format. The new refusals' boxes are the port's,
-in the original's "Sorry!" box. Step 1 of the 0.2 saves work: `NameRules` and its checks are in, the
-creation window is not changed yet (step 6), so for now it still refuses only as above.
+in the original's "Sorry!" box. **Live** (step 6b of the 0.2 saves work): Create a Character cleans the
+name with `NameRules.Clean` and refuses in `NameRules.Box`'s boxes, the name box swallows a typed `"`
+as the original's does, and a name is taken when any character in the saves folder has the same one
+(`NameRules.Same`), one not loaded included. A stored name the rules would not store as it is (a file
+made or edited by hand) is held back, not loaded or written, until the Save Tool renames it. Checked
+by the scripted playthrough (the refusals word for word at Create) and `selfcheck`.
 
 **Guildmasters by id from 0.2 - DEVIATION, decided for 0.2 (2026-11-28).** The original knows a
 guild's master only by the name on its MDATA7 record, and compares it with the character's: the
