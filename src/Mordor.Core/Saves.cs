@@ -68,7 +68,7 @@ public static class Saves
         return HasAnything(LegacyDirFor(gameDir)) ? "beside the game folder" : "per-user";
     }
 
-    /// <summary>A name no new character may take: a saved file has it, in any case (<see cref="SaveFolder.NameTaken"/>).</summary>
+    /// <summary>A name no new character may take: a character in <c>characters/</c> has the same name, loaded or not (<see cref="SaveFolder.NameTaken"/>).</summary>
     public static bool NameTaken(string savesDir, string name) => new SaveFolder(savesDir).NameTaken(name);
 
     /// <summary>The folder is there and has a file or folder in it.</summary>

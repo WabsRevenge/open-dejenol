@@ -190,8 +190,8 @@ public partial class CityWindow : Window
             // a session ended while the party is below: the dungeon is left first, which saves
             // the trip and the layout its children are in; the town's own are not on the frame
             bool saved;
-            if (_below != null) { _below.Close(); saved = Save(); }
-            else { SaveWindowLayout(); saved = Save(); }
+            if (_below != null) { _below.Close(); saved = Save(SaveCause.ExitToMainMenu); }
+            else { SaveWindowLayout(); saved = Save(SaveCause.ExitToMainMenu); }
             // a mod hears that the game's saves are all on disk (docs/MODDING.md, Saved; API
             // version 17), only when they are; with none listening, nothing
             if (saved) Mordor.Modding.ModHost.Active.SavePointReached(Mordor.Modding.SavePointKind.GameEnded);
@@ -272,7 +272,7 @@ public partial class CityWindow : Window
                 // members, without the menu's load and refusals, to see the screen
                 case "exchange":
                     if (_party.Size >= 2)
-                        _ = new ExchangeWindow(_party.Members[0], _party.Members[1], Lookup, _ => Save()).ShowDialog(this);
+                        _ = new ExchangeWindow(_party.Members[0], _party.Members[1], Lookup, _ => Save(SaveCause.Exchange)).ShowDialog(this);
                     break;
                 case "guildlog": ShowGuildLog(_ch.Guild.Guild); break;
                 case "guilds": case "levelup": ShowGuild(null, null!); break;
@@ -541,7 +541,7 @@ public partial class CityWindow : Window
                     _party.PoolGold();
                     Log(Party.PoolCompleted(_ch));
                 }
-                Save(); RefreshSummary();
+                Save(SaveCause.Command, "pool gold"); RefreshSummary();
                 e.Handled = true; return;
             }
         }
@@ -718,7 +718,7 @@ public partial class CityWindow : Window
             pens.Replenish(_monsters, days, new Random(), deepest);
             pens.Save(SavesDir);
         }
-        Save();
+        Save(SaveCause.ArrivalInTown);
         return lines;
     }
 
@@ -794,7 +794,7 @@ public partial class CityWindow : Window
             Dragging.Target(row, DragKind.Character, p =>
             {
                 string? leader = _party.Swap(p.Index, slot);
-                Save();
+                Save(SaveCause.PartyChanged);
                 RefreshParty();
                 RefreshSummary();
                 if (!string.IsNullOrEmpty(leader)) Log(leader);
@@ -812,7 +812,7 @@ public partial class CityWindow : Window
                     if (_ch.Pack[p.Index] is not InventorySlot sl || sl.ItemId == 0) return;
                     var it = Lookup(sl.ItemId);
                     if (Party.GiveItem(_ch, to, sl, it, Lookup, Log, FiledFor(to)) is string no) { GiveRefused(to, no); return; }
-                    Save();
+                    Save(SaveCause.Gave, it?.Name);
                     RefreshPack();
                     RefreshParty();
                     // an empty slot sets p049C = False and says nothing (MAINMOD2.BAS:2969-2970) - the
@@ -837,7 +837,7 @@ public partial class CityWindow : Window
                     else Log(no);
                     return;
                 }
-                Save();
+                Save(SaveCause.Gave, "from the Bank");
                 _bankRefresh?.Invoke();      // frmCityBank!lblCall = "UPDATE" (MAINMOD2.BAS:2998)
                 RefreshPack();
                 RefreshParty();
@@ -907,7 +907,7 @@ public partial class CityWindow : Window
     /// </summary>
     private void OnPartyOptions(object? s, Avalonia.Interactivity.RoutedEventArgs e) =>
         // fn0EEF() is False in town, so the refusal branch has nothing to test here
-        PartyOptionsDialog.Show(this, _party, () => { Save(); RefreshParty(); });
+        PartyOptionsDialog.Show(this, _party, () => { Save(SaveCause.PartyOptions); RefreshParty(); });
 
     /// <summary>Leave, cmdCommand(2): sub159D (FRMGROUP.BAS:43-44), always shown.</summary>
     private void OnPartyLeave(object? s, Avalonia.Interactivity.RoutedEventArgs e) => AskToLeave();
@@ -947,18 +947,17 @@ public partial class CityWindow : Window
         // (MULTIMOD.BAS:454-458), before the dead are turned away - and a refusal from here on
         // unloads them with those flags saved (mdrcharUnload, MAINMOD.BAS:419-423)
         Party.ShareLostFlags(_party.Members[0], who);
-        string whoFile = Folder.CharacterFile(who.Name);
         // MAINMOD2.BAS:3478-3499, once loaded. There are no monsters in town, so the combat
         // refusal cannot fire here; the body in your arms can, and then a raise waiting on them
         // is offered (fn16B5) or they are simply dead.
         if (who.IsDead)
         {
-            if (_ch.CarryingCharacter != "" && _ch.CarryingCharacter.TrimEnd() == who.Name.TrimEnd())
-            { Log("Drop the character before you raise them!"); who.Save(whoFile); return; }
+            if (_ch.IsCarryingCharacter(who))
+            { Log("Drop the character before you raise them!"); who.Save(SavesDir, SaveCause.JoinedParty, "refused"); return; }
             if (!PendingRaise.IsPending(who))
             {
                 Log($"\"{who.Name.TrimEnd()}\" is Dead!  Cast a Resurrect spell on the character to have them re-join!");
-                who.Save(whoFile);
+                who.Save(SavesDir, SaveCause.JoinedParty, "refused");
                 return;
             }
             if (!await OfferPendingRaise(who, alone: false)) return;
@@ -975,7 +974,7 @@ public partial class CityWindow : Window
         foreach (string line in CompanionCarry.Run(who, who == _party.Selected, c => c.Def(_monsters))) Log(line);
         // and then "frmParty!lblCall = "UPDATE"" (MULTIMOD.BAS:382): anyone at nought leaves (FRMGROUP.BAS:321-346)
         PruneTheDead();
-        Save();
+        Save(SaveCause.JoinedParty, who.Name);
         RefreshSummary();
     }
 
@@ -1000,7 +999,7 @@ public partial class CityWindow : Window
         panel.OptionsChanged += () => { Tools.IsVisible = !_options.NoToolbar; Audio.Apply(_options); };
         await OriginalBox.ShowOver(panel, this);
         ApplyWindowLayout();
-        Save();
+        Save(SaveCause.Command, "Control Panel");
         RefreshSummary();
         Focus();
         // Form_Unload, however the panel is shut: "If Chars(m008C).DeathState Then sub0930 m008C", m008C = 0
@@ -1072,7 +1071,7 @@ public partial class CityWindow : Window
         SaveJournal.Unloaded(who, "Leave", saved: null);
         // sub1776's "frmParty!lblCall = "UPDATE"" (MULTIMOD.BAS:755, 701-702): anyone at nought leaves too
         PruneTheDead();
-        Save();
+        Save(SaveCause.PartyChanged, "left the party");
         RefreshSummary();
     }
 
@@ -1139,14 +1138,15 @@ public partial class CityWindow : Window
     }
 
     /// <summary>
-    /// The party saved, and whether every member was written. A failure is not fatal - play goes on,
-    /// as ever - but it is no save point: a mod is told <c>Saved</c> only after one that worked.
+    /// The party saved for <paramref name="cause"/> (<see cref="SaveCause"/>) with its <paramref name="detail"/>,
+    /// and whether every member was written. A failure is not fatal - play goes on, as ever - but it
+    /// is no save point: a mod is told <c>Saved</c> only after one that worked.
     /// </summary>
-    private bool Save()
+    private bool Save(string cause, string? detail = null)
     {
         try
         {
-            return _party.TrySaveAll(Saves.DirFor(_gameDir));
+            return _party.TrySaveAll(Saves.DirFor(_gameDir), cause, detail);
         }
         catch { return false; /* non-fatal */ }
     }
@@ -1188,7 +1188,7 @@ public partial class CityWindow : Window
         if (_ch.Purse >= cost) return;
         if (Mordor.Modding.ModHost.Active.CoverShortfall(_party, _ch, cost) is not { } lines) return;
         foreach (string line in lines) Log(line);
-        Save();
+        Save(SaveCause.Command, "by a mod");
         RefreshSummary();
         _bankRefresh?.Invoke();
     }
@@ -1405,7 +1405,7 @@ public partial class CityWindow : Window
         _makeTested = false;   // cmdJoin redraws through sub2962 alone
         // "frmCharStat3!cmbClass.Clear" then sub1658 (FRMCTYG.BAS:163-164): the first class again
         SpellPage.Clear(ClassBox);
-        Save(); RefreshSummary(); ShowGuild(null, null!);
+        Save(SaveCause.Guild, def.Name); RefreshSummary(); ShowGuild(null, null!);
     }
 
     /// <summary>
@@ -1498,7 +1498,7 @@ public partial class CityWindow : Window
                 ? GuildLog.Wrote.QuestForMonster(_ch.Name, _monsters.FirstOrDefault(m => m.Id == _ch.Guild.QuestTarget)?.Name ?? "monster")
                 : GuildLog.Wrote.QuestForItem(_ch.Name, Lookup(_ch.Guild.QuestTarget)?.Name ?? "item"));
         _makeTested = true;   // the end of a level tests them again (418-423)
-        RefreshSummary(); Save(); ShowGuild(null, null!);
+        RefreshSummary(); Save(SaveCause.LevelUp, $"{_ch.Name.TrimEnd()}, {_ch.Guild.Guild}"); ShowGuild(null, null!);
     }
 
     /// <summary>
@@ -1518,7 +1518,7 @@ public partial class CityWindow : Window
         var slots = SwapCommand.Parse(typed);
         if (slots == null) return;
         if (!_ch.SwapSlots(slots.Value.A, slots.Value.B, buffersFollow: false)) return;   // no M59B0 remap (MAINMOD2.BAS:3432-3442)
-        Save();
+        Save(SaveCause.ItemsMoved, "swap");
         RefreshPack();
         Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch));
         Log(SwapCommand.Done);
@@ -1533,7 +1533,7 @@ public partial class CityWindow : Window
     {
         bool gave = await GiveFlow.Run(this, _party.Members, _ch, Lookup, FiledFor, Log, Tell);
         if (!gave) return;
-        Save(); RefreshPack(); RefreshSummary();
+        Save(SaveCause.Gave); RefreshPack(); RefreshSummary();
     }
 
     /// <summary>
@@ -1578,9 +1578,9 @@ public partial class CityWindow : Window
 
         string? dropped = PutDownWhatIsCarried();
         if (dropped != null) Log(dropped);                 // sub085B, the Messages window, both lines
-        _ch.CarryingCharacter = who.Name;
+        _ch.Carry(who);
         _ch.CarryingCompanion = -1;
-        Save();
+        Save(SaveCause.BodyPickedUp, who.Name);
         Log(Interact.NowCarrying(_ch, who.Name));
         RefreshCompanions();
     }
@@ -1592,7 +1592,7 @@ public partial class CityWindow : Window
     private List<Character> BodiesInTheCity() =>
         Character.LoadAllFrom(SavesDir)
             .Where(c => c.IsDead && c.Name != _ch.Name && c.DungeonLevel == 0
-                        && _party.Members.All(m => m.CarryingCharacter != c.Name))
+                        && _party.Members.All(m => !m.IsCarryingCharacter(c)))
             .ToList();
 
     /// <summary>
@@ -1605,9 +1605,9 @@ public partial class CityWindow : Window
         int pick = await NamePicker.Ask(this, "Pickup Character", "Character's Name?",
                                         here.Select(c => c.Name.TrimEnd()).ToList(), Interact.NobodyFor("PICKUP"));
         if (pick < 0) return;
-        _ch.CarryingCharacter = here[pick].Name;
+        _ch.Carry(here[pick]);
         _ch.CarryingCompanion = -1;
-        Save();
+        Save(SaveCause.BodyPickedUp);
         RefreshCompanions();
     }
 
@@ -1619,7 +1619,7 @@ public partial class CityWindow : Window
     {
         if (_ch.Paralysed) return;   // "If Chars(Me).Ailments(mc01EC) = 0" in fn1521 (MAINMOD2.BAS:3690)
         if (PutDownWhatIsCarried() is not string said) return;
-        Save();
+        Save(SaveCause.BodyDropped);
         if (said != "") Log(said);
         RefreshCompanions();
     }
@@ -1908,7 +1908,7 @@ public partial class CityWindow : Window
         var off = _ch.ForfeitQuest(Lookup, _rng);
         GuildLog.Append(SavesDir, guildIndex, GuildLog.Wrote.Demoted(_ch.Name, cost, _ch.Sex));
         _makeTested = false;   // sub29BD redraws through sub2962 alone (956)
-        RefreshSummary(); Save(); ShowGuild(null, null!);
+        RefreshSummary(); Save(SaveCause.Guild, "quest forfeited"); ShowGuild(null, null!);
         // sub29BD ends on a box headed "Demotion Complete" (FRMCTYG.BAS:963)
         await Tell("Demotion Complete", $"You have been demoted to level {_ch.Guild.Level}."
                    + (off.Count > 0 ? "\n\nOne or more items were unequipped when you were demoted..." : ""));
@@ -2142,7 +2142,7 @@ public partial class CityWindow : Window
             { Log("Cannot put equipped items in the bank!"); return; }
             if (!_ch.DepositToVault(slot)) { await Tell("Out of room!", "There is no more room left for another item!"); return; }
             // silent, and the buffers are left pointing where they were (201-203)
-            Save(); Refresh(); RefreshCharacterWindow();
+            Save(SaveCause.ItemsMoved, "Bank"); Refresh(); RefreshCharacterWindow();
         }
         Dragging.Target(vault, DragKind.Item, async p => await Deposit(p.Index));
         // the line pressed on, not SelectedIndex: with Shift/Ctrl selection that is the anchor
@@ -2173,7 +2173,7 @@ public partial class CityWindow : Window
         // a mod's Bank commands (ctx.UI.AddBankCommand), right-aligned on the "Deposit/Withdraw
         // Items" caption's line; with none, nothing is added. A mod setting changing redraws the list.
         if (ModSlots.BankCommands(() => new Mordor.Modding.BankCommandContext(_ch, Log, Lookup),
-                                  () => { Save(); Refresh(); RefreshCharacterWindow(); _storeUpdate?.Invoke(); }, form.Fonts) is { } modRow)
+                                  () => { Save(SaveCause.ItemsMoved, "Bank, by a mod"); Refresh(); RefreshCharacterWindow(); _storeUpdate?.Invoke(); }, form.Fonts) is { } modRow)
             FormPage.Place(root, new Panel { Children = { modRow } }, BankModCommands);
         if (Mordor.Modding.ModHost.Active.Live.Any())
         {
@@ -2194,7 +2194,7 @@ public partial class CityWindow : Window
             var said = Party.BankTyped(_ch, box.Text ?? "", deposit);
             if (said == Party.BankAnswer.Beep) Audio.Beep();
             if (said != Party.BankAnswer.Ignored) box.Text = "";
-            RefreshSummary(); Save(); Refresh();
+            RefreshSummary(); Save(SaveCause.ItemsMoved, "Bank"); Refresh();
         }
         depositBox.KeyDown += (_, k) => { if (k.Key == Avalonia.Input.Key.Enter) { Submit(depositBox, true); k.Handled = true; } };
         withdrawBox.KeyDown += (_, k) => { if (k.Key == Avalonia.Input.Key.Enter) { Submit(withdrawBox, false); k.Handled = true; } };
@@ -2208,19 +2208,19 @@ public partial class CityWindow : Window
         pool.Click += (_, _) =>
         {
             Party.PoolToBank(_party.Members, _ch);   // all or nothing on an Overflow: FRMCITYB has no handler here
-            RefreshSummary(); Save(); Refresh();
+            RefreshSummary(); Save(SaveCause.ItemsMoved, "Bank"); Refresh();
             _guildUpdate?.Invoke();   // "If fn03BD(frmCityGuild) Then frmCityGuild!lblCall.Caption = "UPDATE"" (FRMCITYB.BAS:64)
         };
         partyDep.Click += (_, _) =>
         {
             Party.PartyDeposit(_party.Members);
-            RefreshSummary(); Save(); Refresh();
+            RefreshSummary(); Save(SaveCause.ItemsMoved, "Bank"); Refresh();
             _guildUpdate?.Invoke();   // "If fn03BD(frmCityGuild) Then frmCityGuild!lblCall.Caption = "UPDATE"" (FRMCITYB.BAS:64)
         };
         poolAll.Click += (_, _) =>
         {
             Party.PoolAndDeposit(_party.Members, _ch);
-            RefreshSummary(); Save(); Refresh();
+            RefreshSummary(); Save(SaveCause.ItemsMoved, "Bank"); Refresh();
             _guildUpdate?.Invoke();   // "If fn03BD(frmCityGuild) Then frmCityGuild!lblCall.Caption = "UPDATE"" (FRMCITYB.BAS:64)
         };
 
@@ -2270,7 +2270,7 @@ public partial class CityWindow : Window
             }
         }
         SpellBuffers.PackSlotEmptied(_ch, onto);
-        Save();
+        Save(SaveCause.ItemsMoved, "Bank");
         RefreshCharacterWindow();
         _bankRefresh?.Invoke();
         _storeUpdate?.Invoke();
@@ -2319,7 +2319,7 @@ public partial class CityWindow : Window
         btn.IsEnabled = true;                                                          // 192
         // a mod hears of the arrival, as it does for the dungeon's wait (docs/MODDING.md)
         var (_, deadLine) = Mordor.Modding.ModHost.Active.ArrivedInTown(_party, _ch, Mordor.Modding.TownArrivalKind.Rescued);
-        RefreshSummary(); Save();                                                      // mdrcharStats True, 50 (190)
+        RefreshSummary(); Save(SaveCause.Rescued);                                                      // mdrcharStats True, 50 (190)
         // sub0930 Me (194): its head, its screen and its boxes again, now for a body at level 0
         ArriveDeadSub0930();
         if (deadLine != null) Log(deadLine);
@@ -2338,7 +2338,7 @@ public partial class CityWindow : Window
     {
         (whom ?? _ch).Sub0930Head(Lookup);   // sub0930 pv04B4: Me arriving, Chars(0) from the Control Panel
         RefreshSummary();
-        Save();
+        Save(SaveCause.Died);
         // "If UBound(Chars) > False Then frmParty!lblCall = "UPDATE": Exit Sub" (MAINMOD2.BAS:3035-3038):
         // the screen and its boxes are for a character alone
         // "frmParty!lblCall = "UPDATE"" (3036): in company anyone at nought leaves - this one too, if
@@ -2397,7 +2397,7 @@ public partial class CityWindow : Window
             RefreshSummary();
 
             // the outcome goes to the Messages window (sub085B, 157-178)
-            if (!Rescue.RescuersReturn(_rng, gl)) { Log(Rescue.NeverReturned); Save(); return; }
+            if (!Rescue.RescuersReturn(_rng, gl)) { Log(Rescue.NeverReturned); Save(SaveCause.Rescued, "the rescuers never returned"); return; }
 
             bool near = Rescue.CloseEnough(gx, gy, gl, target.X + 1, target.Y + 1, target.DungeonLevel);   // stored from 0, typed from 1
             var (message, back) = Rescue.Report(target, near);
@@ -2405,9 +2405,9 @@ public partial class CityWindow : Window
             if (back)
             {
                 target.DungeonLevel = 0;
-                target.Save(Folder.CharacterFile(target.Name));
+                target.Save(SavesDir, SaveCause.Rescued);
             }
-            Save();
+            Save(SaveCause.Rescued);
             ShowMorgue(null, null!);
         };
         return go;
@@ -2533,7 +2533,7 @@ public partial class CityWindow : Window
                     else said.Add(line);
                 }
                 msg.Text = string.Join("  ", said);
-                if (!outcome.Raised) { RefreshSummary(); Save(); return; }
+                if (!outcome.Raised) { RefreshSummary(); Save(SaveCause.Raised, "failed"); return; }
 
                 // no cure here: the own-body raise (MAINMOD2.BAS:3087-3118) touches no ailment. sub048C
                 // ran as the body arrived (ArriveDeadSub0930) and the city arrival that follows rests
@@ -2575,14 +2575,14 @@ public partial class CityWindow : Window
     {
         // frmDungeonMain unloaded: the dead screen's own window, whichever is at hand
         if (OpenServiceFor(GameWindow.Dungeon) is Svc deadScreen) InServiceWindow(deadScreen, () => CloseService(null, null!));
-        Save();
+        Save(SaveCause.Raised);
         if (_ch.DungeonLevel > 0) { EnterDungeon(null, null!); return; }
         Host.Active = _cityChild;
         // and that Form_Load tells the map "UPDATE" and minimises it (FRMCTYM.BAS:149-156): the dead
         // screen had left it open, still showing the body's level and square
         CityFormLoadTellsAutomap();
         var rested = RestOnArrival();
-        RefreshSummary(); Save();
+        RefreshSummary(); Save(SaveCause.ArrivalInTown);
         foreach (var line in rested) Log(line);
     }
 
@@ -2608,7 +2608,7 @@ public partial class CityWindow : Window
                 return;
             }
             PendingRaise.Forget(_ch);
-            Save();
+            Save(SaveCause.Raised, "declined");
         }
         if (!_ch.IsDead || _ch.DungeonLevel != 0) return;
         if (_ch.CauseOfDeath == Rules.DeathRock)
@@ -2630,9 +2630,8 @@ public partial class CityWindow : Window
     private async System.Threading.Tasks.Task<bool> OfferPendingRaise(Character who, bool alone)
     {
         PendingRaise.Prepare(who);
-        string file = Folder.CharacterFile(who.Name);
         Audio.Beep();                                       // fn16B5's Beep (MAINMOD2.BAS:336)
-        if (!await Confirm(PendingRaise.OfferTitle, PendingRaise.Offer(who, alone))) { who.Save(file); return false; }
+        if (!await Confirm(PendingRaise.OfferTitle, PendingRaise.Offer(who, alone))) { who.Save(SavesDir, SaveCause.Raised, "declined"); return false; }
         var outcome = PendingRaise.Accept(_rng, who, RaceData.ByName(who.Race), Lookup, alone, out string by);
         foreach (string line in outcome.Lines)
         {
@@ -2642,10 +2641,10 @@ public partial class CityWindow : Window
             if (PendingRaise.BoxTitleFor(line) is string title) await Tell(title, line);
             else Log(line);
         }
-        if (!outcome.Raised) { who.Save(file); RefreshSummary(); return false; }
+        if (!outcome.Raised) { who.Save(SavesDir, SaveCause.Raised, "failed"); RefreshSummary(); return false; }
         // sub0578 - the guild's line (MAINMOD2.BAS:373)
         GuildLog.Append(SavesDir, GuildData.IndexOf(who.Guild.Guild), GuildLog.Wrote.Resurrected(who.Name, by));
-        who.Save(file);
+        who.Save(SavesDir, SaveCause.Raised);
         RefreshSummary();
         return true;
     }
@@ -2711,8 +2710,8 @@ public partial class CityWindow : Window
             if (!CharPay(cost)) { await Tell("SORRY!", Morgue.NotEnoughGold); return; }
             // sub0A7C l002C, morgueRaiseChance(l002C, -1), 23 (FRMMORG.BAS:86)
             PendingRaise.Initiate(body, _ch, Morgue.RaiseChance(body.Stats[(int)Stat.Con], body.CauseOfDeath), Raising.ByMorgue);
-            body.Save(Folder.CharacterFile(body.Name));
-            Save();
+            body.Save(SavesDir, SaveCause.RaisedBy, _ch.Name);
+            Save(SaveCause.Morgue);
             RefreshSummary();
             await Tell("DONE!", Morgue.TakenCareOf);
         };
@@ -2765,7 +2764,7 @@ public partial class CityWindow : Window
             _ch.CarryingCharacter = "";
             RefreshCompanions();
             raiseComp.IsVisible = false;
-            Save();
+            Save(SaveCause.Morgue);
         };
 
         exit.Click += (_, _) => { _morgueUpdate = null; CloseService(null, null!); };
@@ -2820,7 +2819,7 @@ public partial class CityWindow : Window
             if (!await Confirm(title, offer)) return;
             // charPay (MAINMOD2.BAS:693-709): the bank makes up what the purse lacks
             if (!CharPay(fee)) { await Tell(title, Seer.NotEnoughGold); return; }
-            RefreshSummary(); Save();
+            RefreshSummary(); Save(SaveCause.Command, "Seer");
 
             // the search can come to nothing, and the deeper the quarry the likelier that is
             if (Seer.SearchFailsEarly(_rng, level))
@@ -2880,7 +2879,7 @@ public partial class CityWindow : Window
             CharPay(fee);
 
             RefreshSummary();
-            Save();
+            Save(SaveCause.Command, "Seer");
             await Tell("Seer", Seer.LocateCharacter(new Random(), who.Name.Trim(), who.DungeonLevel,
                                                     who.X + 1, who.Y + 1, who.IsDead));
         }
@@ -2995,7 +2994,7 @@ public partial class CityWindow : Window
         Host.Active = _cityChild;   // "frmCityMain.Show" is what brings you back (MAINMOD2.BAS:3958)
         // q's "Exit to Main Menu?" ends the game loop and shows frmMenu, the title, with nothing
         // in the city in between (MAINMOD2.BAS:6316-6331): no rest, the character left where they stood
-        if (win.ExitedToMainMenu) { Save(); Close(); return; }
+        if (win.ExitedToMainMenu) { Save(SaveCause.ExitToMainMenu); Close(); return; }
         // a session end answered Yes from the dungeon has already unloaded the party
         if (OriginalBox.Ending) return;
         Audio.Music(MusicTrack.City);
@@ -3014,7 +3013,7 @@ public partial class CityWindow : Window
         // a mod may have the town do the Bank's Party Deposit or Party Pool as the party walks in (docs/MODDING.md);
         // with none, nothing is asked and nothing moves
         var (deposited, depositLine) = Mordor.Modding.ModHost.Active.ArrivedInTown(_party, _ch, Mordor.Modding.TownArrivalKind.Walked);
-        RefreshSummary(); bool saved = Save();
+        RefreshSummary(); bool saved = Save(SaveCause.ArrivalInTown);
         // and, the arrival saved, that the saves are on disk (docs/MODDING.md, Saved; API version 17) -
         // only when the save worked: a mod told otherwise would act on saves that are not there
         if (saved) Mordor.Modding.ModHost.Active.SavePointReached(Mordor.Modding.SavePointKind.ArrivedInTown);
@@ -3050,7 +3049,7 @@ public partial class CityWindow : Window
         if (s != null && DeadScreenOwed) { ShowDead(); return; }
         if (!await Confirm("EXIT", "Exit to Main Menu?")) return;
         using var journal = SaveJournal.Because("Exit to Main Menu");
-        Save();
+        Save(SaveCause.ExitToMainMenu);
         await PartyUnload.Run(this, _party, SavesDir, Log);
         Close();
     }
@@ -3263,7 +3262,7 @@ public partial class CityWindow : Window
             c.BindingLevel = to;
             // :84-90 only copies the new level into gv1EBC; nothing is repainted, and the port's
             // Misc page reads the companion itself the next time it is painted
-            RefreshSummary(); Save();
+            RefreshSummary(); Save(SaveCause.Store, "Confinement");
             txtBind.Text = "";
             lblBindCost.Text = "";
             cmdBind.IsEnabled = false;
@@ -3358,7 +3357,7 @@ public partial class CityWindow : Window
             c.IdLevel -= 1;
             FileLibraryRecord(def, c.IdLevel);
             ShowPage(c, i, def);
-            RefreshSummary(); Save();
+            RefreshSummary(); Save(SaveCause.Store, "Confinement");
             IdEnter();
         };
 
@@ -3377,7 +3376,7 @@ public partial class CityWindow : Window
                 c.Alignment = want;
                 // :262-269: the Misc page is repainted when it is showing this companion
                 if (_confinementInfoSlot == i && _charPanel.Selected == CharTab.Misc) ShowPage(c, i, def, reopen: false);
-                RefreshSummary(); Save();
+                RefreshSummary(); Save(SaveCause.Store, "Confinement");
                 IdEnter();
             };
         }
@@ -3693,7 +3692,7 @@ public partial class CityWindow : Window
                 lblCost.Text = n + gneTags[chosenAlign + 1] + " Cost";
                 lblSelectedCompCost.Text = " " + CharStatFile.FormatNumber(ModItemCost(def, align));
             }
-            RefreshSummary(); Save();
+            RefreshSummary(); Save(SaveCause.Store, "Confinement");
             Log($"Companion #{slot + 1} is now your {def.Name}.");   // sub085B, :172
         };
 
@@ -3728,7 +3727,7 @@ public partial class CityWindow : Window
                 // pointing at the hole
                 _ch.Companions.Release(i);
                 _ch.Companions.BlankEmptyNames();   // then mdrcharShowCompanions Me (FRMCITYC.BAS:294)
-                RefreshSummary(); Save();
+                RefreshSummary(); Save(SaveCause.Store, "Confinement");
                 ClearId();
             }
             pen.Save(SavesDir);

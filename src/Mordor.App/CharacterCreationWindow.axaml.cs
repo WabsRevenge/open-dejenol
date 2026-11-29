@@ -40,6 +40,21 @@ public partial class CharacterCreationWindow : Window
         SexBox.ItemsSource = new[] { "Male", "Female" };
         SexBox.SelectedIndex = 0;
         RaceBox.SelectedIndex = 0; // triggers OnRaceChanged -> Roll
+        // txtName_KeyPress (CHARCREA.BAS:416-423) swallows the " key; a " pasted in is refused at Save
+        // by the name rules (NameRules.Clean), with its own box
+        NameBox.AddHandler(TextInputEvent, OnNameTyped, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>
+    /// txtName_KeyPress: "If KeyAscii = 34 Then KeyAscii = 0" (CHARCREA.BAS:416-423), the " typed into
+    /// the name box goes nowhere. Typed text only: a paste is not a key press, and goes in whole.
+    /// </summary>
+    private void OnNameTyped(object? sender, Avalonia.Input.TextInputEventArgs e)
+    {
+        if (e.Text is not { } typed || !typed.Contains('"')) return;
+        e.Handled = true;
+        string rest = typed.Replace("\"", "");
+        if (rest.Length > 0) NameBox.SelectedText = rest;
     }
 
     private void OnRaceChanged(object? sender, SelectionChangedEventArgs e)
@@ -165,16 +180,23 @@ public partial class CharacterCreationWindow : Window
     {
         // cmdSave_Click (CHARCREA.BAS:128-176): each refusal is a box, in this order, and the port's
         // "Enter a name.", "Choose an alignment." and "A character called X already exists. Only one
-        // may hold a name." are gone
+        // may hold a name." are gone. The name goes through the name rules (NameRules.Clean,
+        // docs/design/SAVES-0.2.md 6): the original's two refusals - no name, a '|' - in its own
+        // boxes, and the port's for what the original's field could not hold, in its "Sorry!" box
         ErrorText.Text = "";
-        string name = (NameBox.Text ?? "").Trim();
-        if (name.Length == 0) { await OriginalBox.Tell(this, "NO NAME!", "No Name Defined!"); return; }
-        if (name.Contains('|')) { await OriginalBox.Tell(this, "Sorry!", "The character '|' is not allowed in a Character name."); return; }
+        var (name, problem) = NameRules.Clean(NameBox.Text);
+        if (problem != NameProblem.None)
+        {
+            var (title, text) = NameRules.Box(problem);
+            await OriginalBox.Tell(this, title, text);
+            return;
+        }
         if (SexBox.SelectedIndex < 0) { await OriginalBox.Tell(this, "NO SEX!", "No Sex Defined!"); return; }
         if (AlignBox.SelectedIndex < 0) { await OriginalBox.Tell(this, "NO ALIGNMENT!", "No Alignment Defined!"); return; }
 
         string saveDir = Saves.DirFor(_gameDir);
-        // taken in any case of its letters: Linux and a browser tell Bob.json and bob.json apart (Saves.NameTaken)
+        // the same name ignoring case and normal form, against every character in characters/ - one
+        // held back for the Save Tool or with a corrupted log too (Saves.NameTaken)
         if (Saves.NameTaken(saveDir, name))
         {
             await OriginalBox.Tell(this, "NAME ALREADY EXISTS!", $"Name \"{NameBox.Text}\" already exists!\nTry another.");
@@ -207,9 +229,9 @@ public partial class CharacterCreationWindow : Window
             using var journal = SaveJournal.Because("Create a Character");
             System.IO.Directory.CreateDirectory(saveDir);
             // a new character's id, never changed afterwards (docs/design/SAVES-0.2.md 3.1): what the roster,
-            // the parties and the guildmasters know it by
+            // the parties and the guildmasters know it by, and the name of its log, whose first line this is
             ch.Id = Mordor.Core.Storage.WorldIds.New(saveDir);
-            ch.Save(new SaveFolder(saveDir).CharacterFile(name));
+            ch.Save(saveDir, SaveCause.Created);
             // fn04ED (MAINMOD.BAS:384-402): the new record goes into the first blank one, or on the end
             Roster.Added(saveDir, ch.Name, Roster.Saved(saveDir).Select(p => p.Ch.Name));
             // CHARCREA.BAS:258 - the guild you are born into records your arrival

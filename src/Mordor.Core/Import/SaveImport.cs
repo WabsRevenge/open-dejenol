@@ -18,7 +18,7 @@ namespace Mordor.Core.Import;
 /// </summary>
 public static class SaveImport
 {
-    /// <summary>One character the import can write, and whether the port already has one of that name.</summary>
+    /// <summary>One character the import can write, whether the port already has one of that name, and the name compared (<see cref="NameRules.Key"/>).</summary>
     public sealed record CharacterChoice(ImportedCharacter Imported, bool Exists, string File);
 
     /// <summary>One part of the world the import would write (its file, or its folder for the per-level ones, relative to the saves folder), and whether the saves folder has it already.</summary>
@@ -37,8 +37,8 @@ public static class SaveImport
         foreach (var ic in src.Characters)
         {
             if (ic.Character == null) continue;
-            string file = SaveFolder.CharacterFileName(ic.Name);
-            if (!files.Add(file)) continue;   // a second record with the same file name: the first wins (noted when read)
+            string file = NameRules.Key(ic.Name);
+            if (!files.Add(file)) continue;   // a second record with the same name, ignoring case: the first wins (noted when read)
             bool exists = Saves.NameTaken(savesDir, ic.Name) || existing.Contains(ic.Name.TrimEnd());
             chars.Add(new CharacterChoice(ic, exists, file));
         }
@@ -129,11 +129,12 @@ public static class SaveImport
             // character of the name keeps that one's, so the roster, parties and guilds still find it
             ch.Id = Storage.WorldIds.Index(savesDir).FirstOrDefault(e => string.Equals(e.Name.TrimEnd(), name.TrimEnd(), StringComparison.OrdinalIgnoreCase)).Id
                     ?? Storage.WorldIds.New(savesDir);
-            ch.Save(new SaveFolder(savesDir).CharacterFile(name));
+            // appended to that one's log, so what it was stays in its history; a new one's log begins with it
+            ch.Save(savesDir, SaveCause.ImportedFromOriginal);
             Roster.Added(savesDir, name, existing);
             if (!existing.Contains(name)) existing.Add(name);
             writtenNames.Add(name);
-            written.Add(SaveFolder.CharactersName + "/" + choice.File);
+            written.Add(SaveFolder.CharactersName + "/" + SaveFolder.CharacterFileName(ch.Id!));
         }
         foreach (var ic in src.Characters.Where(c => c.Character == null)) skipped.Add(ic.Name);
 

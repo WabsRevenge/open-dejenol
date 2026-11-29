@@ -42,7 +42,7 @@ public static partial class SelfCheckProbe
               join.Contains("if (pick < 0 || _ended) return;") && join.Contains("if (said == null || _ended) return;")
               && guard > 0 && guard < join.IndexOf("SavePos();") && join.IndexOf("SavePos();") < join.IndexOf("_party.Add(who);"), true);
         Check("the port: Party.Add's own refusal saves the unloaded joiner too",
-              join.Contains("if (_party.WhyCannotJoin(who) is string refused) { Say(refused); who.Save(whoFile); return; }"), true);
+              join.Contains("if (_party.WhyCannotJoin(who) is string refused) { Say(refused); who.Save(SavesDir, SaveCause.JoinedParty, \"refused\"); return; }"), true);
         Check("the port: in the dungeon any modifier still asks", dw.Contains("            case Key.A:\n                AskToJoin(); e.Handled = true; return;"), true);
         string city = PortSource("src/Mordor.App", "CityWindow.axaml.cs").Replace("\r\n", "\n");
         Check("the port: in town Alt+A asks as well as a and Ctrl+A",
@@ -238,7 +238,7 @@ public static partial class SelfCheckProbe
             foreach (string n in new[] { "Zed", "Abe", "Moe" })
             {
                 new Character { Name = n, Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } }
-                    .Save(new SaveFolder(dir).CharacterFile(n));
+                    .Save(dir, SaveCause.Created);
                 Roster.Added(dir, n, Array.Empty<string>());
             }
             string order = string.Join(",", Character.LoadAllFrom(dir).Select(c => c.Name));
@@ -281,7 +281,7 @@ public static partial class SelfCheckProbe
             Check($"the port, {file}: the flags pass after the alignment refusal and before the dead test",
                   at > 0 && opposed > at && share > opposed && dead > share, true);
             Check($"the port, {file}: \"is Dead!\" saves the unloaded record",
-                  deadLine > 0 && src.IndexOf("who.Save(whoFile);", deadLine) is int sv && sv > deadLine && sv - deadLine < 200, true);
+                  deadLine > 0 && src.IndexOf("who.Save(SavesDir, SaveCause.JoinedParty, \"refused\");", deadLine) is int sv && sv > deadLine && sv - deadLine < 200, true);
         }
     }
 

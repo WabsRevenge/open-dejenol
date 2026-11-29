@@ -70,17 +70,17 @@ public static partial class SelfCheckProbe
             Confinement.Load(good, monsters);        // a new game's pens, written
             Guildmasters.LoadSeeded(good);           // the seeded masters, written, and the guild log
             var hob = Make("Hob", WorldIds.New(good));
-            hob.Save(f.CharacterFile("Hob"));
+            hob.Save(good, SaveCause.Created);
             Roster.Added(good, "Hob", Array.Empty<string>());
             var ann = Make("Ann", WorldIds.New(good));
-            ann.Save(f.CharacterFile("Ann"));
+            ann.Save(good, SaveCause.Created);
             Roster.Added(good, "Ann", new[] { "Hob" });
             new Party(hob, ann).SaveParty(good, remember: true);
             map.Merge(1, new[] { (4, 1) }, 30); map.Save(good);           // a second save: the first kept as .prev
             var kinds = new (string Rel, Action<string> Touch)[]
             {
                 ("world/roster.bin", d => Roster.Added(d, "Newbie", Array.Empty<string>())),
-                ("world/parties.bin", d => new Party(Character.Load(new SaveFolder(d).CharacterFile("Hob")), Character.Load(new SaveFolder(d).CharacterFile("Ann"))).SaveParty(d, true)),
+                ("world/parties.bin", d => new Party(Character.Load(new SaveFolder(d).CharacterFile(hob.Id!)), Character.Load(new SaveFolder(d).CharacterFile(ann.Id!))).SaveParty(d, true)),
                 ("world/world.bin", d => { var s = DungeonState.Load(d); s.NoteDepth(9); s.Save(d); }),
                 ("world/automap/01.bin", d => { var m = SharedMap.Load(d); m.Merge(1, new[] { (9, 9) }, 30); m.Save(d); }),
                 ("world/dungeon/01.bin", d => { var s = DungeonState.Load(d); s.StoreRoom(1, 6, room); s.Save(d); }),
@@ -185,32 +185,34 @@ public static partial class SelfCheckProbe
                 var parties = Mordor.Core.Storage.Binary.PartiesCodec.Decode(File.ReadAllBytes(f.PartiesFile));
                 Check("the roster holds the characters' ids in the order made; the party the leader's and its member's",
                       $"{slots.SequenceEqual(new string?[] { hob.Id, ann.Id })} {parties.Count} {parties.TryGetValue(hob.Id!, out var m) && m.SequenceEqual(new[] { ann.Id! })}", "True 1 True");
-                Check("each character file carries its id", $"{Character.ReadRaw(f.CharacterFile("Hob")).Id == hob.Id} {Character.ReadRaw(f.CharacterFile("Ann")).Id == ann.Id}", "True True");
+                Check("each character's log carries its id, the name of its file", $"{Character.ReadRaw(f.CharacterFile(hob.Id!)).Id == hob.Id} {Character.ReadRaw(f.CharacterFile(ann.Id!)).Id == ann.Id}", "True True");
                 Check("the roster read back as names, in that order", string.Join(",", Roster.Records(good)), "Hob,Ann");
                 var said = new List<string>();
-                var back = Party.LoadFor(Character.Load(f.CharacterFile("Hob")), good, said.Add);
+                var back = Party.LoadFor(Character.Load(f.CharacterFile(hob.Id!)), good, said.Add);
                 Check("the remembered party comes back with its leader, by id", string.Join(",", back.Members.Select(x => x.Name)), "Hob,Ann");
                 // a character named after a seeded master is not that master: the seeded ones are nobody's
                 var crash = Make("Crashland", WorldIds.New(good));
                 var masters = Guildmasters.Load(good);
                 Check("a character called Crashland is not the Nomads' (guild 0's) seeded master: guildmasters by id",
                       $"{masters.For(0).Name} {masters.For(0).Id == null} {masters.Describe(0, crash) == " You are the GuildMaster"}", $"{Guildmasters.Seeded[0].Name} True False");
-                // a file put there by hand with no id: one given for the run, the same each time, written at its save
-                File.WriteAllText(f.CharacterFile("Old"), System.Text.Json.JsonSerializer.Serialize(Make("Old")));
-                string? first = Roster.Saved(good).FirstOrDefault(p => p.Ch.Name == "Old").Ch?.Id;
-                string? second = Character.Load(f.CharacterFile("Old")).Id;
-                Character.Load(f.CharacterFile("Old")).Save(f.CharacterFile("Old"));
-                Check("a character file with no id: given one for the run, the same at every load, written at its next save",
-                      $"{CharacterId.IsValid(first)} {first == second} {Character.ReadRaw(f.CharacterFile("Old")).Id == first}", "True True True");
+                // a character made with no id (a check's, an import's): given one at its first save, its log named by it
+                var old = Make("Old");
+                old.Id = null;
+                old.Save(good, SaveCause.Created);
+                string? first = old.Id;
+                string? second = Roster.Saved(good).FirstOrDefault(p => p.Ch.Name == "Old").Ch?.Id;
+                Check("a character with no id: given one at its first save, its log named by it, read back with it",
+                      $"{CharacterId.IsValid(first)} {first == second} {File.Exists(f.CharacterFile(first ?? "none"))}", "True True True");
                 // the leader deleted: its record blanked, its party gone with it, and a new Hob is not the old one
-                File.Delete(f.CharacterFile("Hob"));
+                File.Delete(f.CharacterFile(hob.Id!));
+                CharacterFiles.Forget(f.CharacterFile(hob.Id!));
                 Roster.Removed(good, hob, new[] { "Hob", "Ann", "Old" });
                 Party.Forget(good, hob);
                 var slots2 = Mordor.Core.Storage.Binary.RosterCodec.Decode(File.ReadAllBytes(f.RosterFile));
                 Check("a deleted character: its slot blank, kept (the original's record numbers), its remembered party gone",
                       $"{slots2[0] == null} {slots2[1] == ann.Id} {Mordor.Core.Storage.Binary.PartiesCodec.Decode(File.ReadAllBytes(f.PartiesFile)).ContainsKey(hob.Id!)}", "True True False");
                 var newHob = Make("Hob", WorldIds.New(good));
-                newHob.Save(f.CharacterFile("Hob"));
+                newHob.Save(good, SaveCause.Created);
                 Roster.Added(good, "Hob", new[] { "Ann", "Old" });
                 said.Clear();
                 Check("a new character of the deleted one's name: a new id, the blank slot, and none of the old one's party",
@@ -298,7 +300,7 @@ public static partial class SelfCheckProbe
                 }
                 finally { SaveJournal.Detach(); }
                 string? crash = PortFiles.Append(PortFiles.CrashLogPlaces(v01, Path.Combine(scratch, "peruser")), "a line\n");
-                try { Make("Zed").Save(new SaveFolder(v01).CharacterFile("Zed")); } catch (UnauthorizedAccessException) { }
+                try { Make("Zed").Save(v01, SaveCause.Created); } catch (UnauthorizedAccessException) { }
                 Check("a folder refused: a save into it throws, the journal and the crash log go elsewhere or nowhere, and it is exactly as it was",
                       $"{threw} {crash != null && !crash.StartsWith(v01)} {TreeState(v01) == before}", "True True True");
                 SafeFile.ClearRefused();

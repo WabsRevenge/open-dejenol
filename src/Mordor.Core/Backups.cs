@@ -41,8 +41,8 @@ public static class Backups
     }
 
     /// <summary>
-    /// A saved character, the port's share of MDATA4: a .json in <c>characters/</c> that reads as a
-    /// character with a name. This is a test of the file, not of the record: a character whose race or
+    /// A saved character, the port's share of MDATA4: a log (<c>.jsonl</c>) in <c>characters/</c> that replays
+    /// to a character with a name. This is a test of the file, not of the record: a character whose race or
     /// guild is in no MDATA1 table (which <see cref="Character.Load"/> refuses) is still a character
     /// file, so it is copied and matched like any other - the original copies MDATA4 whole
     /// (MAINMOD.BAS:996).
@@ -54,7 +54,8 @@ public static class Backups
         string name = Path.GetFileName(path);
         if (!name.EndsWith(SaveFolder.CharacterExtension, StringComparison.OrdinalIgnoreCase)) return false;
         if (!string.Equals(Path.GetFileName(Path.GetDirectoryName(path) ?? ""), SaveFolder.CharactersName, StringComparison.OrdinalIgnoreCase)) return false;
-        try { return !string.IsNullOrWhiteSpace((readable ? Character.Load(path) : Character.ReadRaw(path)).Name); }
+        // read only: a backup's logs are not the game's open ones (Storage.CharacterFiles)
+        try { return !string.IsNullOrWhiteSpace((readable ? Storage.CharacterFiles.ReadChecked(path) : Character.ReadRaw(path)).Name); }
         catch { return false; }
     }
 
@@ -98,7 +99,12 @@ public static class Backups
     public static void Backup(string savesDir, string toDir) => Copy(savesDir, toDir);
 
     /// <summary>The restore: the backup's game files over the saves directory's.</summary>
-    public static void Restore(string fromDir, string savesDir) => Copy(fromDir, savesDir);
+    public static void Restore(string fromDir, string savesDir)
+    {
+        Copy(fromDir, savesDir);
+        // the characters' logs are the backup's now: none this run had open is written again
+        Storage.CharacterFiles.ForgetAll();
+    }
 
     /// <summary>
     /// Copy every game file across, each to its path, then - only if every copy went through - make the

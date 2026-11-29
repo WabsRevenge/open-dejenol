@@ -45,13 +45,15 @@ public static partial class SelfCheckProbe
     }
 
     /// <summary>
-    /// Saves written so a crash part way through keeps the old file (SafeFile), and a character file
-    /// that will not read put back from its last good copy - or at least said - instead of vanishing
-    /// from the lists while its name stays taken (SaveRecovery, Roster.Saved). Only scratch folders.
+    /// Saves written so a crash part way through keeps the old file (SafeFile), and the character logs
+    /// in the real loading path (Roster.Saved, Character.Load and Save; Storage.CharacterFiles): a torn
+    /// last line dropped and kept, a corrupted log and a held-back name never loaded or written and
+    /// said, a file in use left out for the moment, names taken across case and normal form. Only
+    /// scratch folders.
     /// </summary>
     private static void SafeSaveChecks(string dir)
     {
-        Console.WriteLine("\nsafe saving and damaged character files (SafeFile, SaveRecovery)");
+        Console.WriteLine("\nsafe saving and the character logs in play (SafeFile, CharacterFiles, SaveRecovery)");
         string scratch = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "mordor-safesave-" + Guid.NewGuid().ToString("N")[..8])).FullName;
         var log = new List<string>();
         var oldSafeLog = SafeFile.Log;
@@ -87,59 +89,97 @@ public static partial class SelfCheckProbe
             Check("SafeFile: ...and crash.log is told", log.Any(l => l.Contains(f) && l.Contains("could not be saved")), true);
             {
                 string w = Path.Combine(scratch, "world-tmp");
-                SafeFile.WriteAllText(new SaveFolder(w).CharacterFile("Hob") + SafeFile.TempSuffix, "unfinished");
-                SafeFile.WriteAllText(new SaveFolder(w).CharacterFile("Hob"), "{}");
-                Check("backups leave an unfinished save's .tmp behind", string.Join(" ", new SaveFolder(w).WorldFilesToCopy()), "characters/Hob.json");
+                SafeFile.WriteAllText(new SaveFolder(w).CharacterFile("0000000000ab") + SafeFile.TempSuffix, "unfinished");
+                SafeFile.WriteAllText(new SaveFolder(w).CharacterFile("0000000000ab"), "{}");
+                Check("backups leave an unfinished save's .tmp behind", string.Join(" ", new SaveFolder(w).WorldFilesToCopy()), "characters/0000000000ab.jsonl");
             }
             File.Delete(f + SafeFile.TempSuffix);
 
-            // ---- a character that reads keeps a last good copy ----
+            // ---- a character is its log, characters/<id>.jsonl (Storage.CharacterFiles; docs/CHARACTER_LOG.md) ----
+            Mordor.Core.Storage.CharacterFiles.ForgetAll();
             string saves = Directory.CreateDirectory(Path.Combine(scratch, "saves")).FullName;
             string C(string folder, string file) => new SaveFolder(folder).CharacterNamed(file);
+            string LogOf(string folder, Character c) => new SaveFolder(folder).CharacterFile(c.Id!);
             Character Make(string name) => new() { Name = name, Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } };
-            Make("Hob").Save(C(saves, "Hob.json"));
-            Make("Ann").Save(C(saves, "Ann.json"));
+            Character Made(string folder, string name) { var c = Make(name); c.Id = Mordor.Core.Storage.WorldIds.New(folder); c.Save(folder, SaveCause.Created); return c; }
+            var hob = Made(saves, "Hob");
+            var ann = Made(saves, "Ann");
             SafeFile.WriteAllText(new SaveFolder(saves).StoreFile, "not a world file");   // a damaged world file
             Roster.Added(saves, "Hob", Array.Empty<string>());
             Check("both characters listed", string.Join(",", Roster.Saved(saves).Select(p => p.Ch.Name).OrderBy(n => n)), "Ann,Hob");
-            string goodHob = SaveRecovery.GoodPathFor(C(saves, "Hob.json"));
-            Check("a character that reads gets a last good copy, in recovery/last-good inside the saves folder",
-                  File.Exists(goodHob) && Path.GetDirectoryName(goodHob)!.EndsWith(SaveRecovery.GoodDir), true);
+            Check("each is its log, named by its id, and no last good copy is kept any more",
+                  $"{Path.GetFileName(LogOf(saves, hob)) == hob.Id + ".jsonl"} {File.Exists(LogOf(saves, hob))} {Directory.Exists(Path.Combine(new SaveFolder(saves).RecoveryDir, "last-good"))}",
+                  "True True False");
             Check("a damaged world file is not taken for a character: nothing said", SaveRecovery.TakeNotices().Count, 0);
 
-            // ---- a save cut short by a crash: put back from the last good copy ----
-            File.WriteAllText(C(saves, "Hob.json"), "{ \"Name\": \"Hob\", \"Gol");
+            // ---- a save cut short by a crash: its torn last line dropped, kept and said; the next save cuts it ----
+            hob.GoldOnHand = 777;
+            hob.Save(saves, SaveCause.Store);
+            string hobLog = LogOf(saves, hob);
+            long whole = new FileInfo(hobLog).Length;
+            File.AppendAllText(hobLog, "{\"seq\":2,\"time\":\"1999-11-28T12:0");   // the next record, half written
+            Mordor.Core.Storage.CharacterFiles.ForgetAll();   // the game started again
             log.Clear();
-            var after = Roster.Saved(saves).Select(p => p.Ch.Name).OrderBy(n => n).ToList();
-            Check("a half-written Hob is still listed - put back from his last good copy", string.Join(",", after), "Ann,Hob");
-            Check("...his file reads again", Character.Load(C(saves, "Hob.json")).Name, "Hob");
-            Check("...the damaged file is kept in recovery/damaged/ for a bug report",
-                  Directory.GetFiles(new SaveFolder(saves).DamagedDir, "Hob-*.json").Length, 1);
-            Check("...crash.log says why and what was done",
-                  log.Any(l => l.Contains("could not be read")) && log.Any(l => l.Contains("put back")), true);
+            var listedHob = Roster.Saved(saves).FirstOrDefault(p => p.Ch.Name == "Hob").Ch;
+            Check("a torn Hob is still listed, as at the record before the torn one", listedHob?.GoldOnHandWhole, 777L);
+            Check("...the torn bytes are kept in recovery/damaged/<id>-<stamp>.tail",
+                  Directory.Exists(new SaveFolder(saves).DamagedDir) ? Directory.GetFiles(new SaveFolder(saves).DamagedDir, hob.Id + "-*.tail").Length : 0, 1);
+            Check("...crash.log says so", log.Any(l => l.Contains(hob.Id!) && l.Contains("cut short")), true);
+            Check("...no box: nothing is lost but the record being written", SaveRecovery.TakeNotices().Count, 0);
+            Check("...the file is left as it is until the next save", new FileInfo(hobLog).Length > whole, true);
+            listedHob!.GoldOnHand = 778;
+            listedHob.Save(saves, SaveCause.Store);
+            var hobLines = File.ReadAllText(hobLog).Split('\n');
+            Check("...the next save cuts the torn line off and goes on at the next seq",
+                  $"{hobLines.Length} {hobLines[^1] == ""} {hobLines[2].StartsWith("{\"seq\":2,")} {File.ReadAllText(hobLog).Contains("1999-")}",
+                  "4 True True False");
+            Check("...and it replays: Hob reads back with the new gold", ((Func<long>)(() =>
+            {
+                Mordor.Core.Storage.CharacterFiles.ForgetAll();
+                return Character.Load(hobLog).GoldOnHandWhole;
+            }))(), 778L);
+
+            // ---- a corrupted log: not loaded, never written, the player told once ----
+            ann = Character.Load(LogOf(saves, ann));   // as the game has her now: read again since the start
+            ann.GoldOnHand = 5;
+            ann.Save(saves, SaveCause.Store);
+            string annLog = LogOf(saves, ann);
+            var annLines = File.ReadAllText(annLog).Split('\n');
+            string changed = annLines[1].Replace("\"GoldOnHand\":5", "\"GoldOnHand\":6");
+            Check("(a value changed by hand in Ann's second record)", changed != annLines[1], true);
+            annLines[1] = changed;
+            File.WriteAllText(annLog, string.Join("\n", annLines));
+            string annCorrupted = File.ReadAllText(annLog);
+            Mordor.Core.Storage.CharacterFiles.ForgetAll();
+            log.Clear();
+            Roster.Saved(saves);
+            Roster.Saved(saves);
+            Check("a corrupted Ann: not listed", Roster.Saved(saves).Any(p => p.Ch.Name == "Ann"), false);
+            Check("...not loaded", ((Func<string>)(() =>
+            {
+                try { Character.Load(annLog); return "loaded"; }
+                catch (Mordor.Core.Storage.CharacterHeldBackException) { return "held back"; }
+            }))(), "held back");
+            var annAgain = Make("Ann");
+            annAgain.Id = ann.Id;
+            bool annRefused = false;
+            try { annAgain.Save(saves, SaveCause.Store); } catch (Mordor.Core.Storage.CharacterHeldBackException) { annRefused = true; }
+            Check("...and never written: a save of her is refused, the file as it was",
+                  $"{annRefused} {File.ReadAllText(annLog) == annCorrupted}", "True True");
+            Check("...crash.log told once, not at every list", log.Count(l => l.Contains(ann.Id!) && l.Contains("is corrupted")), 1);
             var notices = SaveRecovery.TakeNotices();
-            Check("...and the player is told once", notices.Count == 1 && notices[0].StartsWith("Hob's save file could not be read"), true);
-
-            // ---- damaged with no copy: said, once, and left as it is ----
-            File.WriteAllText(C(saves, "Ann.json"), "");
-            File.Delete(SaveRecovery.GoodPathFor(C(saves, "Ann.json")));
-            log.Clear();
-            Roster.Saved(saves);
-            Roster.Saved(saves);
-            Check("an empty Ann.json with no copy: not listed", Roster.Saved(saves).Any(p => p.Ch.Name == "Ann"), false);
-            Check("...left as it is (the name stays taken, as before)", File.Exists(C(saves, "Ann.json")), true);
-            Check("...crash.log told once, not at every list", log.Count(l => l.Contains("Ann.json") && l.Contains("could not be read")), 1);
-            notices = SaveRecovery.TakeNotices();
             Check("...and the player is told once, with where to look",
-                  notices.Count == 1 && notices[0].Contains("\"Ann.json\"") && notices[0].Contains("crash.log"), true);
+                  notices.Count == 1 && notices[0].Contains("\"Ann\"") && notices[0].Contains(ann.Id + ".jsonl") && notices[0].Contains("crash.log"), true);
+            Check("...her name stays taken", Saves.NameTaken(saves, "ANN"), true);
 
-            // ---- a file in use is not a damaged one (dpsmeter.json caught as the DPS Meter moved it over) ----
+            // ---- a file in use is not a damaged one (a sync client or a scanner holding it) ----
             string busy = Directory.CreateDirectory(Path.Combine(scratch, "busy")).FullName;
-            Make("Cas").Save(C(busy, "Cas.json"));
-            Make("Dee").Save(C(busy, "Dee.json"));
+            Made(busy, "Cas");
+            var deeMade = Made(busy, "Dee");
             Check("a busy folder's characters listed", string.Join(",", Roster.Saved(busy).Select(p => p.Ch.Name).OrderBy(n => n)), "Cas,Dee");
-            string dee = C(busy, "Dee.json");
+            string dee = LogOf(busy, deeMade);
             string deeText = File.ReadAllText(dee);
+            Mordor.Core.Storage.CharacterFiles.ForgetAll();   // nothing open: the log must be read
             log.Clear();
             SaveRecovery.TakeNotices();
             List<string> listed;
@@ -150,14 +190,15 @@ public static partial class SelfCheckProbe
             }
             Check("a character file held by something else: the others still listed", string.Join(",", listed), "Cas");
             Check("...no box for the player", SaveRecovery.TakeNotices().Count, 0);
-            Check("...not taken for damaged: nothing in damaged/, nothing put back",
-                  Directory.Exists(new SaveFolder(busy).DamagedDir) || log.Any(l => l.Contains("put back") || l.Contains("could not be read:")), false);
+            Check("...not taken for damaged: nothing in damaged/, nothing said corrupted",
+                  Directory.Exists(new SaveFolder(busy).DamagedDir) || log.Any(l => l.Contains("corrupted")), false);
             Check("...one line in crash.log, not one at every list",
-                  log.Count(l => l.Contains("Dee.json") && l.Contains("in use by something else") && l.Contains("not taken for damaged")), 1);
+                  log.Count(l => l.Contains(deeMade.Id!) && l.Contains("in use by something else") && l.Contains("not taken for damaged")), 1);
             Check("...and the file is as it was, listed again once it is free",
                   File.ReadAllText(dee) == deeText && Roster.Saved(busy).Any(p => p.Ch.Name == "Dee"), true);
             Check("a file held for a moment is read (the read's retries)", ((Func<string>)(() =>
             {
+                Mordor.Core.Storage.CharacterFiles.ForgetAll();
                 var held = new FileStream(dee, FileMode.Open, FileAccess.Read, FileShare.None);
                 var release = Task.Run(async () => { await Task.Delay(25); held.Dispose(); });
                 string name = Character.Load(dee).Name;
@@ -177,34 +218,50 @@ public static partial class SelfCheckProbe
             using (new FileStream(modFile, FileMode.Open, FileAccess.Read, FileShare.None)) Roster.Saved(busy);
             Check("a mod's file garbled or held: not a character, nothing said or shown",
                   $"{SaveRecovery.MayBeCharacter(modFile)} {SaveRecovery.TakeNotices().Count} {log.Count(l => l.Contains("tally.json"))}", "False 0 0");
-            Check("...and any .json in characters/ may be one", SaveRecovery.MayBeCharacter(C(busy, "othermod.json")), true);
-            // and damage is still damage: a character file that reads and will not parse is reported
-            File.WriteAllText(C(busy, "Eve.json"), "{ \"Name\": \"Eve\", \"Gol");
+            Check("...a log in characters/ may be one, and a .json there is none",
+                  $"{SaveRecovery.MayBeCharacter(C(busy, "000000000abc.jsonl"))} {SaveRecovery.MayBeCharacter(C(busy, "Cas.json"))}", "True False");
+            // and damage is still damage: a log whose first line is cut short is corrupted, and reported
+            string eve = new SaveFolder(busy).CharacterFile(CharacterId.FromBits(0xE7E));
+            File.WriteAllText(eve, "{\"Format\":2,\"Id\":\"");
             log.Clear();
             Roster.Saved(busy);
             notices = SaveRecovery.TakeNotices();
-            Check("a garbled character file beside them is still reported damaged, and the player told",
-                  notices.Count == 1 && notices[0].Contains("\"Eve.json\"") && log.Any(l => l.Contains("Eve.json") && l.Contains("could not be read:")), true);
+            Check("a log cut short in its first line is corrupted: reported, and the player told",
+                  notices.Count == 1 && notices[0].Contains(Path.GetFileName(eve)) && log.Any(l => l.Contains(Path.GetFileName(eve)) && l.Contains("is corrupted")), true);
 
-            // ---- a saves folder that moves between Windows, Linux and a browser ----
+            // ---- names: the same name ignoring case or normal form, and names the rules refuse (SAVES-0.2.md 6, 7.4, 7.6) ----
             if (OperatingSystem.IsWindows())
-                Check("the file-name rule is exactly Windows' own forbidden set, so no Windows save changes name",
+                Check("the file-name rule (0.1's) is exactly Windows' own forbidden set",
                       Character.NotInFileNames.SetEquals(Path.GetInvalidFileNameChars()), true);
-            Check("\"Who?\" is Who.json on every system", Character.SafeFileName("Who?") + ".json", "Who.json");
-            Check("\"A:B*C\" is ABC.json on every system", Character.SafeFileName("A:B*C") + ".json", "ABC.json");
-            string moved = Directory.CreateDirectory(Path.Combine(scratch, "moved")).FullName;
-            Make("Newbie").Save(C(moved, "oldname.json"));                 // a file under another name
-            Make("Ann").Save(C(moved, "Ann.json"));
-            Make("Ann").Save(C(moved, "Clash.json"));                      // would be Ann.json, which is taken
+            Check("\"Who?\" is Who.json in a 0.1 folder on every system", SaveFolder.V01.CharacterFileName("Who?"), "Who.json");
+            Check("\"A:B*C\" is ABC.json in a 0.1 folder on every system", SaveFolder.V01.CharacterFileName("A:B*C"), "ABC.json");
+            string names = Directory.CreateDirectory(Path.Combine(scratch, "names")).FullName;
+            Made(names, "Éowyn");                                  // stored NFC
+            var bob = Made(names, "Bob");
+            Made(names, "bob");                                         // a hand copy: the game never makes it beside Bob
+            Made(names, "Ze​d");                                   // a zero-width space pasted in by hand
             log.Clear();
-            var names = Roster.Saved(moved).Select(p => Path.GetFileName(p.File)).OrderBy(n => n).ToList();
-            Check("a character saved under another name is renamed to the one it is looked for by",
-                  File.Exists(C(moved, "Newbie.json")) && !File.Exists(C(moved, "oldname.json")), true);
-            Check("...and listed under it", names.Contains("Newbie.json"), true);
-            Check("a rename onto a name taken is left, and said",
-                  File.Exists(C(moved, "Clash.json")) && log.Any(l => l.Contains("Clash.json") && l.Contains("taken")), true);
-            Check("names are taken in any case of their letters", Saves.NameTaken(moved, "nEWBIE") && Saves.NameTaken(moved, "ANN"), true);
-            Check("...and a free one is free", Saves.NameTaken(moved, "Zed"), false);
+            SaveRecovery.TakeNotices();
+            var namesListed = Roster.Saved(names).Select(p => p.Ch.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            Check("Bob and bob are both held back, and Ze​d: only Éowyn listed", string.Join(",", namesListed), "Éowyn");
+            notices = SaveRecovery.TakeNotices();
+            Check("...the main menu's box names the three, once",
+                  $"{notices.Count} {notices.FirstOrDefault()}",
+                  "1 3 characters need a new name before they can be played: Bob, bob, Ze​d. Open the OpenDejenol Save Tool to rename them.");
+            Roster.Saved(names);
+            Check("...and not again at the next list", SaveRecovery.TakeNotices().Count, 0);
+            string bobLog = LogOf(names, bob);
+            string bobText = File.ReadAllText(bobLog);
+            bool bobRefused = false;
+            bob.GoldOnHand = 1;
+            try { bob.Save(names, SaveCause.Store); } catch (Mordor.Core.Storage.CharacterHeldBackException) { bobRefused = true; }
+            Check("...a held-back character is not written", $"{bobRefused} {File.ReadAllText(bobLog) == bobText}", "True True");
+            Check("...nor loaded", ((Func<bool>)(() => { try { Character.Load(bobLog); return true; } catch (Mordor.Core.Storage.CharacterHeldBackException) { return false; } }))(), false);
+            Check("names are taken whatever the case of their letters, held-back ones too",
+                  $"{Saves.NameTaken(names, "BOB")} {Saves.NameTaken(names, "zE​D")}", "True True");
+            Check("...whatever their normal form (É as E and a combining accent), and with spaces round them",
+                  $"{Saves.NameTaken(names, "ÉOWYN")} {Saves.NameTaken(names, "  éowyn ")}", "True True");
+            Check("...and a free one is free", Saves.NameTaken(names, "Zed"), false);
 
             // ---- the save layout's version (SaveFormat) ----
             string fmt = Directory.CreateDirectory(Path.Combine(scratch, "format")).FullName;
@@ -216,9 +273,6 @@ public static partial class SelfCheckProbe
                   SaveFormat.TooNew(fmt, out string by) && by == "9.9.9", true);
             SaveFormat.Stamp(fmt, "0.0.test");
             Check("...and Stamp leaves the newer marker alone", SaveFormat.Read(fmt), (SaveFormat.Current + 1, "9.9.9"));
-            Make("Someone").Save(C(fmt, "elsewhere.json"));
-            Roster.Saved(fmt);
-            Check("...and its files are never renamed", File.Exists(C(fmt, "elsewhere.json")), true);
             Check("the marker is not taken for a damaged character", SaveRecovery.MayBeCharacter(SaveFormat.PathFor(fmt)), false);
 
             // ---- the layout's fingerprint: SaveFormat.Current goes up whenever a saved type changes ----
@@ -238,7 +292,11 @@ public static partial class SelfCheckProbe
                 [1] = "169 fields, 0894355A04DFABE7",   // 0.1.7 and 0.1.8 store the same; see above
                 // 0.2 (step 6a): the same fields, the tree of docs/design/SAVES-0.2.md 3 - the world files binary, their
                 // layouts held by the codecs' kind versions and golden bytes - and a character's Id now written
-                [2] = "169 fields, 0894355A04DFABE7",
+                // Step 6b changed it, before any 0.2 release wrote layout 2: a character is its log, whose
+                // state never holds the carried body's name (CarryingCharacter is read from a 0.1 file
+                // only, as CarryingCharacterRead; CarryingCharacterId is who it is) and holds the Bank
+                // at its forty slots (BankSlotsJson)
+                [2] = "169 fields, C3D2C1DBEF699952",
             };
             string layout = SaveLayoutFingerprint();
             Check($"the save layout is the one SaveFormat.Current ({SaveFormat.Current}) stands for - if a saved type changed, "
@@ -260,7 +318,7 @@ public static partial class SelfCheckProbe
             Check("the guild log: no .tmp left", File.Exists(GuildLog.PathFor(logDir) + SafeFile.TempSuffix), false);
             string backup = Directory.CreateDirectory(Path.Combine(scratch, "backup")).FullName;
             Backups.Backup(saves, backup);
-            Check("Backup: the characters copied whole", Character.Load(C(backup, "Hob.json")).Name, "Hob");
+            Check("Backup: the characters copied whole", Character.ReadRaw(new SaveFolder(backup).CharacterFile(hob.Id!)).Name, "Hob");
             Check("Backup: nothing half-copied left behind", Directory.GetFiles(backup, "*" + SafeFile.TempSuffix).Length, 0);
 
             // ---- nothing in Mordor.Core writes a file in place any more ----

@@ -44,7 +44,7 @@ public static partial class SelfCheckProbe
               Body(city, "private void SwitchIfOther(int slot)").Contains("if (slot == _party.SelectedIndex || !_party.Select(slot)) return;")
               && !city.Contains("_party.Select(slot)) SwitchedTo();"), true);
         Check("city: joining a guild empties the box before the repaint (FRMCTYG.BAS:163)",
-              Regex.IsMatch(city, @"SpellPage\.Clear\(ClassBox\);\n\s*Save\(\); RefreshSummary\(\); ShowGuild\(null, null!\);"), true);
+              Regex.IsMatch(city, @"SpellPage\.Clear\(ClassBox\);\n\s*Save\(SaveCause\.Guild, def\.Name\); RefreshSummary\(\); ShowGuild\(null, null!\);"), true);
 
         Console.WriteLine("\nUI behaviour: the character window and its page keys, as mdrcharSetInfo and fn1521 have them");
         string main2 = PortSource("decompiled-named", "MAINMOD2.BAS").Replace("\r\n", "\n");

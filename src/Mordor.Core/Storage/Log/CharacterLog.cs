@@ -71,7 +71,7 @@ public enum CompactOutcome
 /// A character's append-only log, <c>characters/&lt;id&gt;.jsonl</c> (docs/design/SAVES-0.2.md 4;
 /// docs/CHARACTER_LOG.md), held open by the game for a loaded character: the
 /// character as last written, its last <c>seq</c> and hash, and the file's length as this writer
-/// left it. Not wired into the game yet (step 6); the character comes and goes as JSON.
+/// left it. The game holds one for each character it reads or writes (Storage.CharacterFiles).
 ///
 /// <see cref="Append"/> diffs the new character against the last, writes nothing when nothing
 /// changed, checks that the record it built replays to the new character, and then writes the one

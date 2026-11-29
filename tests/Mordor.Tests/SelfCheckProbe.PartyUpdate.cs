@@ -38,11 +38,11 @@ public static partial class SelfCheckProbe
         string dw = N(PortSource("src/Mordor.App", "DungeonWindow.axaml.cs"));
         string city = N(PortSource("src/Mordor.App", "CityWindow.axaml.cs"));
         string svc = N(PortSource("src/Mordor.App", "CityWindow.Services.cs"));
-        string settle = Between(dw, "private bool SettleArea()", "private void SameAreaReload()");
+        string settle = Between(dw, "private bool SettleArea(string cause = SaveCause.EnteredArea)", "private void SameAreaReload()");
         Check("dungeon: an area or level change prunes before its save (MAZEMOD.BAS:819, 827)",
               settle.IndexOf("PruneTheDead();") is int p && p > 0 && p < settle.IndexOf("if (wiped) {"), true);
         string reload = Between(dw, "private void SameAreaReload()", "private bool LoadArea(");
-        Check("dungeon: so does the forced reload in one area", reload.IndexOf("PruneTheDead();") is int r && r > 0 && r < reload.IndexOf("SaveChar();"), true);
+        Check("dungeon: so does the forced reload in one area", reload.IndexOf("PruneTheDead();") is int r && r > 0 && r < reload.IndexOf("SaveChar(SaveCause.AreaReloaded);"), true);
         Check("dungeon: a teleporter's and a chute's sub0908, once anyone has gone",
               System.Text.RegularExpressions.Regex.Matches(dw, @"int sizeBefore = _party\.Size;").Count == 2
               && dw.Contains("if (_party.Size < sizeBefore) PruneTheDead();")

@@ -14,7 +14,7 @@ namespace Mordor.Core;
 /// This is the 0.2 layout, directly in the saves folder S:
 /// <code>
 /// S/saves-format.json          the marker, Format 2 (SaveFormat)
-/// S/characters/&lt;name&gt;.json    one character each (until step 6b makes them &lt;id&gt;.jsonl logs)
+/// S/characters/&lt;id&gt;.jsonl    one character each, its log (Storage.CharacterFiles; docs/CHARACTER_LOG.md)
 /// S/world/roster.bin parties.bin world.bin library.bin records.bin store.bin confinement.bin
 ///         guildmasters.bin guildlog.bin guildlog-before-clean.bin
 /// S/world/automap/NN.bin       one automap level each
@@ -23,8 +23,7 @@ namespace Mordor.Core;
 /// S/config/settings.ini        this machine's settings
 /// S/logs/                      saves-journal.log, mods.log, crash.log
 /// S/backups/                   the import's copies, Options' Backup's starting place
-/// S/recovery/damaged/          world files that would not read, damaged characters
-/// S/recovery/last-good/        each character's last good copy (until step 6b's logs retire it)
+/// S/recovery/damaged/          world files that would not read, character logs' torn last lines
 /// S/exports/GUILDLOG.TXT       the guild log clean's print
 /// S/world.lock                 present while a game has the world open (WorldLock)
 /// </code>
@@ -77,12 +76,11 @@ public sealed class SaveFolder
     public const string LockName = "world.lock";
 
     /// <summary>
-    /// A character's file ends so, and the folder's characters are listed by <see cref="CharacterPattern"/>.
-    /// Step 6a of the redesign keeps a character's 0.1 JSON, now in <c>characters/</c> and carrying its
-    /// id; step 6b makes it the <c>&lt;id&gt;.jsonl</c> log of section 4.
+    /// A character's file ends so - its log, <c>characters/&lt;id&gt;.jsonl</c> (docs/design/SAVES-0.2.md 4;
+    /// docs/CHARACTER_LOG.md) - and the folder's characters are listed by <see cref="CharacterPattern"/>.
     /// </summary>
-    public const string CharacterExtension = ".json";
-    public const string CharacterPattern = "*.json";
+    public const string CharacterExtension = Storage.Log.CharacterLog.Extension;
+    public const string CharacterPattern = "*" + CharacterExtension;
 
     /// <summary>A world file's extension: every one is a binary container (docs/SAVE_FORMAT.md).</summary>
     public const string WorldExtension = ".bin";
@@ -111,7 +109,6 @@ public sealed class SaveFolder
     public const string SettingsName = "settings.ini";
     public const string JournalName = "saves-journal.log";
     public const string ModsLogName = "mods.log";
-    public const string LastGoodName = "last-good";
     public const string DamagedName = "damaged";
     /// <summary>The import's copies of the world before it writes (SaveImport.Backup), in <c>backups/</c>.</summary>
     public const string BeforeImportPrefix = "before-import-";
@@ -133,61 +130,52 @@ public sealed class SaveFolder
 
     // ------------------------------------------------------------------ characters
 
-    /// <summary>The file name a character called <paramref name="name"/> is saved under: the name under the one rule (<see cref="Character.SafeFileName"/>).</summary>
-    public static string CharacterFileName(string name) => Character.SafeFileName(name) + CharacterExtension;
+    /// <summary>The file name of the character whose id is <paramref name="id"/>: its log, <c>&lt;id&gt;.jsonl</c>.</summary>
+    public static string CharacterFileName(string id) => id + CharacterExtension;
 
-    /// <summary>Where the character called <paramref name="name"/> is saved, whether or not it is there.</summary>
-    public string CharacterFile(string name) => Path.Combine(CharactersDir, CharacterFileName(name));
+    /// <summary>Where the character whose id is <paramref name="id"/> is saved, whether or not it is there.</summary>
+    public string CharacterFile(string id) => Path.Combine(CharactersDir, CharacterFileName(id));
 
     /// <summary>A file in <c>characters/</c> by its bare name, as the folder lists it.</summary>
     public string CharacterNamed(string fileName) => Path.Combine(CharactersDir, fileName);
 
     /// <summary>
-    /// The saved file of the character called <paramref name="name"/>, whatever the case of its letters
-    /// on disk; null when there is none. Windows finds Bob.json for "bob" by itself; Linux and a
-    /// browser's storage do not, and would let "bob" be made beside "Bob" - two files that could
-    /// never both live in one Windows folder.
+    /// The log of the character called <paramref name="name"/> (the same name, <see cref="NameRules.Same"/>:
+    /// any case, any normal form); null when there is none. Reads the logs' names
+    /// (Storage.CharacterFiles.Names), held-back and corrupted ones among them.
     /// </summary>
-    public string? FindCharacter(string name)
-    {
-        string want = CharacterFileName(name);
-        try
-        {
-            if (!Directory.Exists(CharactersDir)) return null;
-            return Directory.EnumerateFiles(CharactersDir, CharacterPattern)
-                .FirstOrDefault(f => string.Equals(Path.GetFileName(f), want, StringComparison.OrdinalIgnoreCase));
-        }
-        catch { return null; }
-    }
-
-    /// <summary>A name no new character may take: a saved file has it, in any case.</summary>
-    public bool NameTaken(string name) => FindCharacter(name) != null;
+    public string? FindCharacter(string name) =>
+        Storage.CharacterFiles.Names(Dir).Where(e => NameRules.Same(e.Name, name)).Select(e => e.File).FirstOrDefault();
 
     /// <summary>
-    /// Every file in <c>characters/</c>, as the folder lists them: nothing else lives there, so each is a
-    /// character or a damaged one. None when there is no such folder yet. Throws as
+    /// A name no new character may take: a character in <c>characters/</c> has the same name
+    /// (<see cref="NameRules.Same"/>), including one that is not loaded because it waits for the Save
+    /// Tool or its log is corrupted (docs/design/SAVES-0.2.md 6.2).
+    /// </summary>
+    public bool NameTaken(string name) => Storage.CharacterFiles.NameTaken(Dir, name);
+
+    /// <summary>
+    /// Every character log in <c>characters/</c> (<see cref="CharacterPattern"/>), as the folder lists
+    /// them: nothing else lives there. None when there is no such folder yet. Throws as
     /// <see cref="Directory.GetFiles(string, string)"/> does on a folder that is there and will not list.
     /// </summary>
     public string[] CharacterCandidates() =>
-        Directory.Exists(CharactersDir) ? Directory.GetFiles(CharactersDir, CharacterPattern) : Array.Empty<string>();
+        Directory.Exists(CharactersDir)
+            ? Directory.GetFiles(CharactersDir, CharacterPattern).Where(f => f.EndsWith(CharacterExtension, StringComparison.OrdinalIgnoreCase)).ToArray()
+            : Array.Empty<string>();
 
-    /// <summary>The saves folder a character file is in (the folder above its <c>characters/</c>).</summary>
-    private static string FolderOfCharacter(string characterFile) =>
-        Path.GetDirectoryName(Path.GetDirectoryName(characterFile) ?? "") ?? "";
+    /// <summary>
+    /// Where the torn last line of the log of <paramref name="id"/> is kept (Storage.CharacterFiles):
+    /// <c>recovery/damaged/&lt;id&gt;-&lt;stamp&gt;.tail</c>, stamped with <paramref name="now"/>, and
+    /// "-2" and on for a second in the same second.
+    /// </summary>
+    public string DamagedTailOf(string id, DateTime now, int n = 1) =>
+        Path.Combine(DamagedDir, $"{id}-{Stamp(now)}{(n < 2 ? "" : "-" + n.ToString(CultureInfo.InvariantCulture))}{TailExtension}");
 
-    /// <summary>A character file's last good copy (<see cref="SaveRecovery.Keep"/>), in <c>recovery/last-good</c> of the folder it is in.</summary>
-    public static string LastGoodCopyOf(string characterFile) =>
-        Path.Combine(FolderOfCharacter(characterFile), RecoveryName, LastGoodName, Path.GetFileName(characterFile));
+    /// <summary>A torn log line's extension in <c>recovery/damaged/</c>.</summary>
+    public const string TailExtension = ".tail";
 
-    /// <summary>Where a damaged character file is kept (<see cref="SaveRecovery.Damaged"/>), stamped with <paramref name="now"/>.</summary>
-    public static string DamagedCopyOf(string characterFile, DateTime now) =>
-        Path.Combine(FolderOfCharacter(characterFile), RecoveryName, DamagedName,
-            $"{Path.GetFileNameWithoutExtension(Path.GetFileName(characterFile))}-{Stamp(now)}{CharacterExtension}");
-
-    /// <summary>The folder of the last good copies.</summary>
-    public string LastGoodDir => Path.Combine(RecoveryDir, LastGoodName);
-
-    /// <summary>The folder of the damaged files: characters, and world files that would not read.</summary>
+    /// <summary>The folder of the damaged files: world files that would not read, and the torn tails of character logs.</summary>
     public string DamagedDir => Path.Combine(RecoveryDir, DamagedName);
 
     /// <summary>
@@ -271,7 +259,7 @@ public sealed class SaveFolder
     public static bool CarriesWorld(string name) =>
         !string.IsNullOrEmpty(name)
         && !name.StartsWith('.')
-        && (name.EndsWith(CharacterExtension, StringComparison.OrdinalIgnoreCase)
+        && (name.EndsWith(V01.CharacterExtension, StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, V01.GuildLogName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A file at the top of the folder by its bare name (the iCloud Saves mod's top-level sync, until step 9).</summary>
@@ -417,13 +405,13 @@ public sealed class SaveFolder
         public const string SettingsName = SaveFolder.SettingsName;
         public const string JournalName = SaveFolder.JournalName;
         public const string ModsLogName = SaveFolder.ModsLogName;
-        public const string LastGoodName = SaveFolder.LastGoodName;
+        public const string LastGoodName = "last-good";
         public const string DamagedName = SaveFolder.DamagedName;
         public const string BackupName = "BACKUP";
-        public const string CharacterExtension = SaveFolder.CharacterExtension;
+        public const string CharacterExtension = ".json";
 
         /// <summary>The file name 0.1 saves a character called <paramref name="name"/> under.</summary>
-        public static string CharacterFileName(string name) => SaveFolder.CharacterFileName(name);
+        public static string CharacterFileName(string name) => Character.SafeFileName(name) + CharacterExtension;
 
         /// <summary>The file name of the party 0.1 remembers for <paramref name="leader"/>.</summary>
         public static string PartyFileName(string leader) => PartyPrefix + Character.SafeFileName(leader) + CharacterExtension;

@@ -85,7 +85,7 @@ static class ContrastCheck
             int slot = 1;
             foreach (var it in items.Where(i => i.Id > 0 && i.Cursed == 0 && !ItemUse.IsGuildIssued(i)).Take(6))
                 hero.Pack[slot++] = new InventorySlot { ItemId = it.Id, Known = IdLevel.All };
-            hero.Save(new SaveFolder(scratch).CharacterFile(hero.Name));
+            hero.Save(scratch, SaveCause.Created);
             TitleWindow.GameDir = game;
             ModHost? qolHost = null;   // the Quality of Life mod switched on, for the Party window's pass
             ModHost? windowsHost = null;   // Kaizen and Auto-combat switched on, for their windows' pass

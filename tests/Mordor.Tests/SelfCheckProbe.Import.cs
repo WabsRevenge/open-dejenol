@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Mordor.Core;
 using Mordor.Core.Import;
+using Mordor.Core.Storage;
 
 /// <summary>
 /// Importing the original game's saves (Mordor.Core.Import, docs/GAME_FILES.md "Importing the
@@ -303,17 +304,19 @@ public static partial class SelfCheckProbe
             Check("the plan: both characters new, eight world files", $"{plan.Characters.Count(c => !c.Exists)} {plan.World.Count}", "2 8");
             var res = SaveImport.Apply(src, saves, new[] { "Synth", "Second" }, world: true, new DateTime(2026, 10, 25, 12, 0, 0));
             Check("nothing to back up in an empty folder", res.BackupDir ?? "none", "none");
-            Check("written: the characters, Synth's party and the world",
-                  string.Join(" ", res.Written), "characters/Synth.json characters/Second.json world/parties.bin world/automap world/dungeon world/store.bin world/library.bin world/records.bin world/guildmasters.bin world/confinement.bin world/guildlog.bin");
+            string LogNamed(string name) => new SaveFolder(saves).CharacterFile(WorldIds.IdOf(WorldIds.Index(saves), name)!);
+            string Rel(string file) => "characters/" + Path.GetFileName(file);
+            Check("written: the characters (their logs), Synth's party and the world",
+                  string.Join(" ", res.Written), $"{Rel(LogNamed("Synth"))} {Rel(LogNamed("Second"))} world/parties.bin world/automap world/dungeon world/store.bin world/library.bin world/records.bin world/guildmasters.bin world/confinement.bin world/guildlog.bin");
             Check("the roster in record order", string.Join(",", Roster.Records(saves)), "Synth,Second");
-            string json1 = File.ReadAllText(new SaveFolder(saves).CharacterFile("Synth"));
-            var loaded = Character.Load(new SaveFolder(saves).CharacterFile("Synth"));
-            string again = Path.Combine(root, "again.json");
-            loaded.Save(again);
-            Check("Synth loads in the port's Character code and saves again unchanged", File.ReadAllText(again) == json1, true);
+            string json1 = File.ReadAllText(LogNamed("Synth"));
+            var loaded = Character.Load(LogNamed("Synth"));
+            loaded.Save(saves, SaveCause.ImportedFromOriginal);
+            Check("Synth loads in the port's Character code and saves again unchanged: no record added",
+                  $"{File.ReadAllText(LogNamed("Synth")) == json1} {json1.Split('\n').Length} {json1.Contains("\"cause\":\"imported from the original\"")}", "True 2 True");
             Check("... with its companion and its carry", $"{loaded.Companions[1]?.Name} {loaded.CarryingCompanion}", "Rex 1");
             var said = new List<string>();
-            Party.LoadFor(Character.Load(new SaveFolder(saves).CharacterFile("Synth")), saves, said.Add);
+            Party.LoadFor(Character.Load(LogNamed("Synth")), saves, said.Add);
             Check("the party file reads with its leader (Party.LoadFor: Second is in town, Synth below)",
                   string.Join(" | ", said), Party.AutoloadPrefix + "\"Second\" is not here anymore!");
             Check("the guild log reads in the port's format (GuildLog.All)", string.Join(" | ", GuildLog.All(saves).Select(e => e.Text)), "\"Synth\" joined our guild. | \"Second\" died on level 1.");
@@ -323,11 +326,13 @@ public static partial class SelfCheckProbe
 
             var plan2 = SaveImport.Plan(src, saves);
             Check("a second import: both names now taken", plan2.Characters.Count(c => c.Exists), 2);
-            File.WriteAllText(new SaveFolder(saves).CharacterFile("Second"), File.ReadAllText(new SaveFolder(saves).CharacterFile("Second")).Replace("\"Kills\": 0", "\"Kills\": 99"));
+            var second = Character.Load(LogNamed("Second"));
+            second.Kills = 99;
+            second.Save(saves, SaveCause.EditedInSaveTool);
             var res2 = SaveImport.Apply(src, saves, new[] { "Synth" }, world: false, new DateTime(2026, 10, 25, 12, 0, 0));
-            Check("... backed up first, into backups/before-import-<time>, the world at its paths", res2.BackupDir != null && File.Exists(new SaveFolder(res2.BackupDir).CharacterFile("Second")) && File.Exists(new SaveFolder(res2.BackupDir).RosterFile)
+            Check("... backed up first, into backups/before-import-<time>, the world at its paths", res2.BackupDir != null && File.Exists(new SaveFolder(res2.BackupDir).CharacterFile(second.Id!)) && File.Exists(new SaveFolder(res2.BackupDir).RosterFile)
                   && Path.GetFileName(res2.BackupDir) == "before-import-20261025-120000", true);
-            Check("... only the character confirmed is written; the other kept as it was", $"{string.Join(" ", res2.Written)} {Character.Load(new SaveFolder(saves).CharacterFile("Second")).Kills}", "characters/Synth.json world/parties.bin 99");
+            Check("... only the character confirmed is written; the other kept as it was", $"{string.Join(" ", res2.Written)} {Character.Load(LogNamed("Second")).Kills}", $"{Rel(LogNamed("Synth"))} world/parties.bin 99");
             var res3 = SaveImport.Apply(src, saves, Array.Empty<string>(), world: false, new DateTime(2026, 10, 25, 12, 0, 0));
             Check("... a second backup in the same second goes beside the first", res3.BackupDir != null && res3.BackupDir.EndsWith("-2"), true);
             Check("the DATA folder is untouched", Directory.GetFiles(data).Length, 10);
@@ -510,13 +515,13 @@ public static partial class SelfCheckProbe
             var notClean = new List<string>();
             foreach (var ic in src.Characters.Where(c => c.Character != null))
             {
-                string file = new SaveFolder(saves).CharacterFile(ic.Name);
                 try
                 {
+                    string file = new SaveFolder(saves).CharacterFile(WorldIds.IdOf(WorldIds.Index(saves), ic.Name)!);
+                    string was = File.ReadAllText(file);
                     var c = Character.Load(file);
-                    string again = Path.Combine(root, "again.json");
-                    c.Save(again);
-                    if (File.ReadAllText(again) != File.ReadAllText(file)) notClean.Add(ic.Name + " (saved differently)");
+                    c.Save(saves, SaveCause.ImportedFromOriginal);
+                    if (File.ReadAllText(file) != was) notClean.Add(ic.Name + " (saved differently)");
                 }
                 catch (Exception ex) { notClean.Add($"{ic.Name} ({ex.Message})"); }
             }

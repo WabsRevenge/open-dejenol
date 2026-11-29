@@ -145,6 +145,7 @@ static class PlaythroughCheck
                 ("10, back to town and out to the main menu, the saves written", Home),
                 ("11, Exit at the main menu, and the save journal it leaves", ExitAndJournal),
                 ("12, the saves folder: only the 0.2 world's files, the world read back the same, the lock", WorldOnDisk),
+                ("13, the characters' logs: replayed, the characters as the game last had them, every save with its cause", Logs),
             };
             // A step returns false when the game is not where the next step needs it (no fight began,
             // a window did not open): the run stops there. A check that fails without that - a
@@ -186,7 +187,11 @@ static class PlaythroughCheck
             return true;
         }
 
-        string SaveOf(string name) => new SaveFolder(_saves).CharacterFile(name);
+        /// <summary>The log of the character called <paramref name="name"/>, found by the name in it (its file is named by its id).</summary>
+        string SaveOf(string name) => new SaveFolder(_saves).FindCharacter(name) ?? Path.Combine(_saves, "no log for " + name);
+
+        /// <summary>The party as the game last had it, taken as it left for the main menu: what its logs must replay to.</summary>
+        Character? _lastFirst, _lastSecond;
 
         bool MakeCharacter(string name, (int Stat, int Ups)[] ups, bool chanter)
         {
@@ -195,6 +200,7 @@ static class PlaythroughCheck
             if (make == null) return Fail("Create a Character did not open");
             var nameBox = make.FindControl<TextBox>("NameBox")!;
             nameBox.Focus(); Pump();
+            if (!chanter && !RefusedNames(make, nameBox)) return false;
             make.KeyTextInput(name); Pump();
             Check($"{name}: the name typed into the Name box", nameBox.Text, name);
             make.FindControl<ComboBox>("RaceBox")!.SelectedIndex = 0;   // Plainfolk
@@ -221,6 +227,36 @@ static class PlaythroughCheck
             if (!Answer("ENTER PASSWORD", "OK") || !Answer("ENTER PASSWORD", "OK") || !Answer("NO PASSWORD", "Yes")) return false;
             if (!WaitFor(() => !make.IsVisible)) return Fail($"{name}: Create a Character did not close after saving");
             Check($"{name}: saved", File.Exists(SaveOf(name)), true);
+            return true;
+        }
+
+        /// <summary>
+        /// The name rules at Create (NameRules; docs/design/SAVES-0.2.md 6): a " typed is swallowed, as the
+        /// original's txtName_KeyPress does; a " pasted in, no name, and a name taken in another case are
+        /// each refused in their box, word for word. The box left empty after.
+        /// </summary>
+        bool RefusedNames(CharacterCreationWindow make, TextBox nameBox)
+        {
+            make.KeyTextInput("\""); Pump();
+            Check("Create: a \" typed into the Name box goes nowhere (txtName_KeyPress)", nameBox.Text ?? "", "");
+            var tries = new (string Typed, string Title, string Text)[]
+            {
+                ("Bri\"ar", "Sorry!", "The character '\"' is not allowed in a Character name."),
+                ("   ", "NO NAME!", "No Name Defined!"),
+                ($" {FirstName.ToUpperInvariant()} ", "NAME ALREADY EXISTS!", $"Name \" {FirstName.ToUpperInvariant()} \" already exists!\nTry another."),
+                ("Bri​ar", "Sorry!", "Invisible characters are not allowed in a Character name."),
+            };
+            foreach (var (typed, title, text) in tries)
+            {
+                nameBox.Text = typed; Pump();   // as a paste puts it there
+                Click(make.FindControl<Button>("CreateBtn")!);
+                var box = WaitForBox(title);
+                if (box == null) return Fail($"Create: \"{typed}\" was not refused with a \"{title}\" box");
+                string said = string.Join("\n", box.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Where(t => !string.IsNullOrEmpty(t)));
+                Check($"Create: \"{typed.Replace("​", "<ZWSP>")}\" refused: \"{title}\", word for word", said.Contains(text), true);
+                if (!Answer(title, "OK")) return false;
+            }
+            nameBox.Text = ""; Pump();
             return true;
         }
 
@@ -555,6 +591,8 @@ static class PlaythroughCheck
             Check("back in town: no dungeon, everybody at level 0",
                   Below == null && Party.Members.All(m => m.DungeonLevel == 0), true);
             Shot("10-town", Town);
+            _lastFirst = First;
+            _lastSecond = Second;
             // the Exit picture: "Exit to Main Menu?", and the party is not kept for next time
             Click(Caption("Exit"));
             if (!Answer("EXIT", "Yes")) return false;
@@ -593,24 +631,23 @@ static class PlaythroughCheck
             bool Has(string evt, params string[] parts) => lines.Any(l => l.Contains("] " + evt + " ") && parts.All(l.Contains));
             Check("journal: opened first, on the MORDOR_SAVES folder", lines.Length > 0 && lines[0].Contains("] OPEN OpenDejenol ")
                   && lines[0].Contains("saves folder: MORDOR_SAVES"), true);
-            Check($"journal: {FirstName}'s file written by Create a Character, with the character",
-                  Has("WRITE", $"\"characters/{FirstName}.json\"", "Create a Character", ", town"), true);
-            Check($"journal: {FirstName} loaded by Load Character, the file the same as written",
-                  Has("LOAD", $"\"{FirstName}\" how: Load Character", $"file \"characters/{FirstName}.json\"", "same as written"), true);
-            Check($"journal: {FirstName} run from the menu", Has("LOAD", $"\"{FirstName}\" how: Run", "same as written"), true);
-            Check($"journal: {SecondName} joined in town, the file the same as written",
-                  Has("LOAD", $"\"{SecondName}\" how: Ask to Join", "same as written"), true);
-            Check("journal: the dungeon's autosave and the arrival in town write the party",
-                  Has("WRITE", $"\"characters/{FirstName}.json\"", "autosave") && Has("WRITE", $"\"characters/{SecondName}.json\"", "arrival in town"), true);
+            Check("journal: no WRITE line for a character: its log has the record (SAVES-0.2.md 4.10)",
+                  lines.Any(l => l.Contains("] WRITE \"characters/")), false);
+            string firstLog = $"file \"characters/{Path.GetFileName(SaveOf(FirstName))}\" id {Path.GetFileNameWithoutExtension(SaveOf(FirstName))} seq ";
+            Check($"journal: {FirstName} loaded by Load Character, its log by id, seq and hash, as the journal last knew it",
+                  Has("LOAD", $"\"{FirstName}\" {firstLog}", " hash ", "; how: Load Character;", "as the journal last knew it"), true);
+            Check($"journal: {FirstName} run from the menu", Has("LOAD", $"\"{FirstName}\" {firstLog}", "how: Run;", "as the journal last knew it"), true);
+            Check($"journal: {SecondName} joined in town, as the journal last knew the log",
+                  Has("LOAD", $"\"{SecondName}\" file \"characters/", "how: Ask to Join", "as the journal last knew it"), true);
             Check("journal: the world files written (world/automap/01.bin, world/dungeon/01.bin, world/world.bin)",
                   Has("WRITE", "\"world/automap/01.bin\"") && Has("WRITE", "\"world/dungeon/01.bin\"") && Has("WRITE", "\"world/world.bin\""), true);
             Check($"journal: {SecondName} unloaded as the party broke up at exit",
-                  Has("UNLOAD", $"\"{SecondName}\" how: the party breaking up at exit", "last saved by this run"), true);
-            Check("journal: the last save of each is level 2, in town",
-                  lines.Last(l => l.Contains($"] WRITE \"characters/{FirstName}.json\"")).Contains($"{FixtureGame.PlaythroughGuild} 2,")
-                  && lines.Last(l => l.Contains($"] WRITE \"characters/{FirstName}.json\"")).EndsWith(", town"), true);
-            Check("journal: nothing CHANGED, OLDER or failed in a game played alone",
-                  lines.Any(l => l.Contains("CHANGED since") || l.Contains("OLDER than") || l.Contains("] WRITE-FAILED ")), false);
+                  Has("UNLOAD", $"\"{SecondName}\" file \"characters/", "how: the party breaking up at exit", "last saved by this run"), true);
+            Check($"journal: the last UNLOAD of {FirstName} names the seq its log ends at",
+                  lines.Last(l => l.Contains($"] UNLOAD \"{FirstName}\" ")).Contains($" seq {Mordor.Core.Storage.Log.LogReader.Read(File.ReadAllBytes(SaveOf(FirstName))).Seq} hash "), true);
+            Check("journal: nothing CHANGED, OLDER, NEWER, failed, refused, torn or held back in a game played alone",
+                  lines.Any(l => l.Contains("CHANGED since") || l.Contains("OLDER than") || l.Contains("NEWER than") || l.Contains("] WRITE-FAILED ")
+                                 || l.Contains("] WRITE-REFUSED ") || l.Contains("] TORN ") || l.Contains("] HELD-BACK ")), false);
             Check("journal: the last line is the Exit at the main menu", lines[^1].Contains("] CLOSE Exit at the main menu"), true);
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             Check("journal: no line holds the home folder or the saves folder's path",
@@ -634,6 +671,7 @@ static class PlaythroughCheck
         bool WorldOnDisk()
         {
             var f = new SaveFolder(_saves);
+            string FirstLog = "characters/" + Path.GetFileName(SaveOf(FirstName)), SecondLog = "characters/" + Path.GetFileName(SaveOf(SecondName));
             var files = Directory.GetFiles(_saves, "*", SearchOption.AllDirectories)
                 .Select(p => Path.GetRelativePath(_saves, p).Replace('\\', '/')).OrderBy(p => p, StringComparer.Ordinal).ToList();
             Note("the saves folder after the game: " + string.Join(" ", files));
@@ -643,16 +681,17 @@ static class PlaythroughCheck
             bool Allowed(string p) =>
                 p is "saves-format.json" or "world.lock" or "config/settings.ini" or "logs/saves-journal.log" or "logs/crash.log" or "logs/mods.log"
                 || level.IsMatch(p) || world.IsMatch(p)
-                || p == $"characters/{FirstName}.json" || p == $"characters/{SecondName}.json"
-                || p == $"recovery/last-good/{FirstName}.json" || p == $"recovery/last-good/{SecondName}.json"
+                || p == FirstLog || p == SecondLog
                 || p.StartsWith("mods/", StringComparison.Ordinal);
             Check("the saves folder holds only the 0.2 world's files and this machine's", string.Join(" ", files.Where(p => !Allowed(p))), "");
             Check("... nothing at its top but the marker and the lock", string.Join(" ", files.Where(p => !p.Contains('/'))), "saves-format.json world.lock");
             Check("... no 0.1 file anywhere (no .json world file, no party file, no MDATA9.MDR), no .tmp left",
                   files.Count(p => p.EndsWith(".tmp") || p.EndsWith(".MDR", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(p).StartsWith("party-")
-                                   || (p.EndsWith(".json") && !p.StartsWith("characters/") && !p.StartsWith("recovery/") && !p.StartsWith("mods/") && p != "saves-format.json")), 0);
+                                   || (p.EndsWith(".json") && !p.StartsWith("mods/") && p != "saves-format.json")), 0);
+            Check("... the characters their logs, characters/<id>.jsonl, and no last good copy (the logs retire it)",
+                  $"{FirstLog != SecondLog} {CharacterId.IsValid(Path.GetFileNameWithoutExtension(FirstLog))} {files.Any(p => p.StartsWith("recovery/"))}", "True True False");
             Check("... every world file the game played into is there",
-                  string.Join(" ", new[] { "saves-format.json", $"characters/{FirstName}.json", $"characters/{SecondName}.json", "world/roster.bin", "world/world.bin",
+                  string.Join(" ", new[] { "saves-format.json", FirstLog, SecondLog, "world/roster.bin", "world/world.bin",
                                            "world/automap/01.bin", "world/dungeon/01.bin", "world/library.bin", "world/records.bin", "world/store.bin",
                                            "world/guildmasters.bin", "world/guildlog.bin", "logs/saves-journal.log" }.Where(p => !files.Contains(p))), "");
             Check("... the automap and the dungeon a file for level 1 alone, the one walked (only changed levels are written)",
@@ -688,6 +727,69 @@ static class PlaythroughCheck
             Check("world.lock: this process's, on this machine", $"{holder?.Pid == Environment.ProcessId} {holder?.Machine == Environment.MachineName}", "True True");
             WorldLock.ReleaseForGame();
             Check("... and gone when the game lets the world go", File.Exists(f.LockFile), false);
+            return true;
+        }
+
+        // ---- 13 ----
+
+        /// <summary>
+        /// The characters' logs the game wrote (docs/CHARACTER_LOG.md): each replays, every record to
+        /// its hash, to the character as the game last had it; every save has its cause from SaveCause,
+        /// and the causes are what the playthrough did - made, the Chanter joined, the party formed, the
+        /// Store, gear put on, the fights won, the levels made, the spell put in a buffer, the arrivals in
+        /// town and the exit. Then their sizes, for the eye (SAVES-0.2.md 4.8).
+        /// </summary>
+        bool Logs()
+        {
+            var records = new List<(string Name, string Cause, string? Detail)>();
+            foreach (var (name, live) in new[] { (FirstName, _lastFirst), (SecondName, _lastSecond) })
+            {
+                string path = SaveOf(name);
+                if (!File.Exists(path) || live == null) return Fail($"no log for {name}, or no character to hold it against");
+                byte[] bytes = File.ReadAllBytes(path);
+                string id = Mordor.Core.Storage.Log.CharacterLog.IdOfPath(path);
+                var read = Mordor.Core.Storage.Log.LogReader.Read(bytes, id);
+                Check($"{name}'s log replays, every record to its hash, nothing torn", $"{read.Ok} {read.Torn == null} {read.Corruption}", "True True ");
+                if (!read.Ok) continue;
+                var want = Mordor.Core.Storage.Log.JNode.From(Mordor.Core.Storage.CharacterFiles.ToLogNode(live)).WithoutNullMembers();
+                Check($"{name}'s log, replayed, is the character as the game last had it", read.State!.DeepEquals(want), true);
+                string firstLine = System.Text.Encoding.UTF8.GetString(bytes, 0, read.Entries[0].Length);
+                Check($"{name}'s log: named by the id the game knows it by, its first line Format 2 and that id, made at Create",
+                      $"{id == live.Id} {firstLine.StartsWith($"{{\"Format\":2,\"Id\":\"{id}\",\"seq\":0,")} {read.Entries[0].Cause} {read.Entries.Select(e => e.Seq).SequenceEqual(Enumerable.Range(0, read.Entries.Count).Select(i => (long)i))}",
+                      $"True True {SaveCause.Created} True");
+                foreach (var e in read.Entries) records.Add((name, e.Cause, e.Detail));
+                // a few of its lines, for the eye
+                if (name == FirstName)
+                    foreach (var e in read.Entries.Where((e, i) => i == 0 || e.Cause is "fight won" or "level up" or "item used" or "arrival in town").Take(5))
+                    {
+                        string line = System.Text.Encoding.UTF8.GetString(bytes, (int)e.Offset, e.Length).TrimEnd('\n');
+                        Note($"{name}'s log, line {e.Line}: " + (line.Length > 360 ? line[..360] + " ..." : line));
+                    }
+                var rest = read.Entries.Skip(1).Select(e => e.Length).ToList();
+                Note($"{name}'s log: {bytes.Length:N0} bytes, {read.Entries.Count} records: the first line {read.Entries[0].Length:N0} B, "
+                     + (rest.Count == 0 ? "no other" : $"the others {rest.Average():N0} B on average ({rest.Min():N0} to {rest.Max():N0}), {rest.Sum():N0} B in all"));
+                foreach (var g in read.Entries.Skip(1).GroupBy(e => e.Cause).OrderByDescending(g => g.Count()))
+                    Note($"  {name}: \"{g.Key}\" x{g.Count()}, {g.Average(e => e.Length):N0} B a record");
+            }
+            Check("every save in the logs has a cause, one of SaveCause's", string.Join(", ", records.Where(r => !SaveCause.IsKnown(r.Cause)).Select(r => r.Cause)), "");
+            bool Has(string name, string cause, string? detail = null) =>
+                records.Any(r => r.Name == name && r.Cause == cause && (detail == null || r.Detail == detail));
+            var wanted = new (string Name, string Cause, string? Detail)[]
+            {
+                (FirstName, SaveCause.Created, null), (SecondName, SaveCause.Created, null),
+                (FirstName, SaveCause.Guild, FixtureGame.PlaythroughGuild),
+                (FirstName, SaveCause.JoinedParty, SecondName),
+                (FirstName, SaveCause.Store, null), (SecondName, SaveCause.Store, null),
+                (FirstName, SaveCause.Equipped, null), (SecondName, SaveCause.Equipped, null),
+                (FirstName, SaveCause.FightWon, null), (SecondName, SaveCause.FightWon, null),
+                (FirstName, SaveCause.LevelUp, $"{FirstName}, {FixtureGame.PlaythroughGuild}"), (SecondName, SaveCause.LevelUp, $"{SecondName}, {GuildData.StartingGuild}"),
+                (FirstName, SaveCause.ItemsMoved, "spell buffer"),
+                (FirstName, SaveCause.ArrivalInTown, null), (SecondName, SaveCause.ArrivalInTown, null),
+                (FirstName, SaveCause.ExitToMainMenu, null),
+            };
+            Check("the causes are what the playthrough did (made, the Chanter, the party, the Store, gear, fights, levels, the spell buffer, town, exit)",
+                  string.Join(", ", wanted.Where(w => !Has(w.Name, w.Cause, w.Detail)).Select(w => $"{w.Name}: {w.Cause} {w.Detail}".TrimEnd())), "");
+            Note("the causes, in order: " + string.Join(" | ", records.Select(r => $"{r.Name[0]} {r.Cause}{(r.Detail != null ? " (" + r.Detail + ")" : "")}")));
             return true;
         }
 

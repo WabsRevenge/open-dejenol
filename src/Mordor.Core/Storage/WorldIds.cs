@@ -2,17 +2,16 @@ namespace Mordor.Core.Storage;
 
 /// <summary>
 /// Characters by id, for the world files that refer to them by id - the roster, the remembered
-/// parties, the guildmasters (docs/design/SAVES-0.2.md 3.2) - while a character is still its 0.1
-/// JSON file in <c>characters/</c>, named by its name.
+/// parties, the guildmasters (docs/design/SAVES-0.2.md 3.2) - and the world's own code, which still
+/// asks by name, as 0.1's did.
 ///
-/// <b>The bridge until step 6b</b>, which makes each character the log <c>characters/&lt;id&gt;.jsonl</c>
-/// whose name is its id. Until then a character's id is the <c>Id</c> field of its file
-/// (<see cref="Character.Id"/>, written when it is not null): given at creation (<see cref="New"/>),
-/// and to a file that has none - one put there by hand, or saved before it had one - the first time
-/// it is read or saved in a run (<see cref="Ensure"/>), the same one for the rest of that run
-/// (<see cref="ForName"/>), so the roster and the parties written meanwhile find it again; its next
-/// save puts it in the file. The world's own code keeps asking by name, as 0.1's did, and this
-/// answers the id - and back - from the files in <c>characters/</c> (<see cref="Index"/>).
+/// A character's id is the name of its log, <c>characters/&lt;id&gt;.jsonl</c>, and its first line's
+/// <c>Id</c> (Storage.CharacterFiles): drawn at creation (<see cref="New"/>) and never changed. The
+/// index (<see cref="Index"/>) is read from the logs. What is left of the bridge step 6a had, for
+/// characters whose files carried no id, is <see cref="Ensure"/> for a character made in memory and
+/// never saved (a check's, an import's before it is written): it is given an id for its name for the
+/// rest of the run (<see cref="ForName"/>), the one its first save names its log by, so a roster
+/// written meanwhile finds it again.
 /// </summary>
 public static class WorldIds
 {
@@ -59,7 +58,8 @@ public static class WorldIds
     /// <summary>A new character's id, at creation: drawn afresh, none a character in <paramref name="savesDir"/> or this run already has.</summary>
     public static string New(string savesDir)
     {
-        var taken = new HashSet<string>(Index(savesDir).Select(e => e.Id), StringComparer.Ordinal);
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        try { foreach (string f in new SaveFolder(savesDir).CharacterCandidates()) taken.Add(Log.CharacterLog.IdOfPath(f)); } catch { }
         lock (Gate) foreach (string id in ThisRun.Values) taken.Add(id);
         return CharacterIdSource.Default.Next(taken.Contains);
     }
@@ -68,28 +68,12 @@ public static class WorldIds
     public readonly record struct Entry(string File, string Id, string Name);
 
     /// <summary>
-    /// Every character file in <c>characters/</c> that reads with a name, with its id (the file's, or the
-    /// one this run gives it). Read only (<see cref="Character.ReadRaw"/>); a file that will not read is
-    /// left out, as the lists leave it out.
+    /// Every character log in <c>characters/</c> that holds a name, with its id (its file's name),
+    /// held-back and corrupted logs among them when their name could be read (Storage.CharacterFiles.Names).
+    /// Read only.
     /// </summary>
-    public static List<Entry> Index(string savesDir)
-    {
-        var found = new List<Entry>();
-        string[] files;
-        try { files = new SaveFolder(savesDir).CharacterCandidates(); }
-        catch { return found; }
-        foreach (string f in files.OrderBy(f => f, StringComparer.Ordinal))
-        {
-            try
-            {
-                var c = Character.ReadRaw(f);
-                if (string.IsNullOrWhiteSpace(c.Name)) continue;
-                found.Add(new Entry(f, CharacterId.IsValid(c.Id) ? c.Id! : ForName(c.Name), c.Name));
-            }
-            catch { }
-        }
-        return found;
-    }
+    public static List<Entry> Index(string savesDir) =>
+        CharacterFiles.Names(savesDir).Select(e => new Entry(e.File, e.Id, e.Name)).ToList();
 
     /// <summary>The id of the character called <paramref name="name"/> in the index (names compared as Roster compares them), or null.</summary>
     public static string? IdOf(List<Entry> index, string name) =>

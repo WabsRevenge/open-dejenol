@@ -372,7 +372,7 @@ public partial class CityWindow
         ModSlots.AddObjectsCommands(PackModButtons, () => new Mordor.Modding.ObjectsCommandContext(_ch, inDungeon: false, inCombat: false, Log, Lookup),
             // a command that moved the pack (Quality of Life's Sort) is a run of dragged swaps, each of
             // which ends in the Store's "UPDATE" (FRMCHAR3.BAS:583)
-            () => { Save(); RefreshPack(); Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch)); _storeUpdate?.Invoke(); });
+            () => { Save(SaveCause.Command, "by a mod"); RefreshPack(); Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch)); _storeUpdate?.Invoke(); });
         ModSlots.OnModsChanged(this, RefreshParty);   // a mod party column switched on or off
         // a mod freeing Objects & Spells and Party Information to any size (ModUI.FreeResize, the QoL's
         // Free window sizes), or holding them to their proportions again: as the mods ask now, and on every change
@@ -386,7 +386,7 @@ public partial class CityWindow
         {
             if (!await Confirm("EXIT", "Exit Mordor?")) return false;
             using var journal = SaveJournal.Because("Exit Mordor, a session end");
-            Save();
+            Save(SaveCause.ExitToMainMenu, "Exit Mordor");
             await PartyUnload.Run(this, _party, SavesDir, Log);
             return true;
         });
@@ -405,7 +405,7 @@ public partial class CityWindow
         Dragging.SourceLines(SpellList, i => i < _known.Count ? DragPayload.Spell(_known[i].SpellIndex) with { Owner = _ch } : null);
         // the Companions page: a companion dragged onto another changes places with it, or to the
         // Confinement's Comp. boxes (picCompanion_DragDrop, FRMCHAR3.BAS:763-779)
-        CompanionDrag.Wire(_companionPage.Pictures, () => _ch.Companions, Log, () => { Save(); RefreshCompanions(); });
+        CompanionDrag.Wire(_companionPage.Pictures, () => _ch.Companions, Log, () => { Save(SaveCause.ItemsMoved, "companions"); RefreshCompanions(); });
 
         // an item dropped on another item changes places with it, and the buffers follow
         Dragging.Target(PackList, DragKind.Item, p =>
@@ -417,7 +417,7 @@ public partial class CityWindow
             // the same slot or onto the Hands (562-563) it swaps nothing and still sends it
             if (onto != p.Index && _ch.SwapSlots(p.Index + 1, onto + 1))
             {
-                Save();
+                Save(SaveCause.ItemsMoved);
                 RefreshPack();
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch));
             }
@@ -435,7 +435,7 @@ public partial class CityWindow
             if (slot < 0 || slot >= SpellBuffers.Count) return;
             // lblBuffer_DragDrop (FRMCHAR1.BAS:219-233), an empty slot included
             if (p.BufferValue(_ch) is int value) _ch.Buffers[slot] = value;
-            Save();
+            Save(SaveCause.ItemsMoved, "spell buffer");
             Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch));
         };
     }
@@ -999,7 +999,7 @@ public partial class CityWindow
         if (slot.Equipped) _ch.ApplyEquipCurse(slot, it); else slot.SlotCursed = false;
         Effects.Recompute(_ch, Lookup);
         // silent: sub0F74 speaks only to refuse
-        Save();
+        Save(SaveCause.Equipped, it.Name);
         RefreshSummary();
         _storeModRedraw?.Invoke();   // a mod's Store column showing what is worn; null with none
     }
@@ -1057,7 +1057,7 @@ public partial class CityWindow
         Effects.Recompute(_ch, Lookup);
         RefreshPack();
         if (idx < Character.PackSize - 1) PackList.SelectedIndex = idx + 1;   // 241-243
-        Save();
+        Save(SaveCause.ItemsMoved, "dropped");
         RefreshSummary();
     }
 
@@ -1229,7 +1229,7 @@ public partial class CityWindow
         string? typed = await AskFor($"Name {_ch.CompanionName(i)}", "New Name?");
         if (typed == null) return;
         if (_ch.Companions[i] is Companion named) named.Name = typed.Trim();
-        Save();
+        Save(SaveCause.CompanionNamed, typed.Trim());
         RefreshCompanions();
     }
 

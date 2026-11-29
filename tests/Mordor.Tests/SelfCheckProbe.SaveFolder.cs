@@ -25,8 +25,9 @@ public static partial class SelfCheckProbe
 
         // ---- the 0.2 layout
         Check("SaveFolder: the folder is kept as given", f.Dir == s, true);
-        Check("SaveFolder: a character is characters/<name>.json under the one rule (until step 6b's <id>.jsonl)", Rel(f.CharacterFile("Who?")), "characters/Who.json");
-        Check("SaveFolder: ...the name as SafeFileName has it", SaveFolder.CharacterFileName("A<b>:c"), Character.SafeFileName("A<b>:c") + ".json");
+        Check("SaveFolder: a character is its log, characters/<id>.jsonl", $"{Rel(f.CharacterFile("k7m2q9x4h1za"))} {SaveFolder.CharacterFileName("k7m2q9x4h1za")}",
+              "characters/k7m2q9x4h1za.jsonl k7m2q9x4h1za.jsonl");
+        Check("SaveFolder.V01: a 0.1 character was <name>.json under the one rule", SaveFolder.V01.CharacterFileName("A<b>:c"), Character.SafeFileName("A<b>:c") + ".json");
         Check("SaveFolder: the world's files in world/",
               string.Join(" ", new[] { f.RosterFile, f.PartiesFile, f.WorldStateFile, f.LibraryFile, f.RecordsFile, f.StoreFile, f.ConfinementFile,
                                        f.GuildmastersFile, f.GuildLogFile, f.GuildLogBackupFile }.Select(Rel)),
@@ -38,12 +39,12 @@ public static partial class SelfCheckProbe
         Check("SaveFolder: the marker and the lock at the top", $"{Rel(f.FormatFile)} {Rel(f.LockFile)}", "saves-format.json world.lock");
         Check("SaveFolder: this machine's files in config/ and logs/", $"{Rel(f.SettingsFile)} {Rel(f.JournalFile)} {Rel(f.ModsLogFile)} {Rel(f.CrashLogFile)}",
               "config/settings.ini logs/saves-journal.log logs/mods.log logs/crash.log");
-        Check("SaveFolder: last-good and damaged in recovery/, the backups and the exports their own",
-              $"{Rel(f.LastGoodDir)} {Rel(f.DamagedDir)} {Rel(f.BackupDir)} {Rel(f.GuildLogTextFile)}",
-              "recovery/last-good recovery/damaged backups exports/GUILDLOG.TXT");
-        Check("SaveFolder: a character's last good copy and damaged copy in recovery/",
-              $"{Rel(SaveFolder.LastGoodCopyOf(f.CharacterFile("Hob")))} {Rel(SaveFolder.DamagedCopyOf(f.CharacterFile("Hob"), new DateTime(2026, 11, 28, 9, 5, 7)))}",
-              "recovery/last-good/Hob.json recovery/damaged/Hob-20261128-090507.json");
+        Check("SaveFolder: damaged in recovery/ (no last-good: the logs retire it), the backups and the exports their own",
+              $"{Rel(f.DamagedDir)} {Rel(f.BackupDir)} {Rel(f.GuildLogTextFile)}",
+              "recovery/damaged backups exports/GUILDLOG.TXT");
+        Check("SaveFolder: a character log's torn last line kept in recovery/damaged, stamped, and a second in the same second",
+              $"{Rel(f.DamagedTailOf("k7m2q9x4h1za", new DateTime(2026, 11, 28, 9, 5, 7)))} {Path.GetFileName(f.DamagedTailOf("k7m2q9x4h1za", new DateTime(2026, 11, 28, 9, 5, 7), 2))}",
+              "recovery/damaged/k7m2q9x4h1za-20261128-090507.tail k7m2q9x4h1za-20261128-090507-2.tail");
         Check("SaveFolder: a world file set aside in recovery/damaged, stamped",
               $"{Rel(f.DamagedWorldCopyOf(f.LibraryFile, new DateTime(2026, 11, 28, 12, 3, 55)))} {Rel(f.DamagedWorldCopyOf(f.AutomapLevelFile(3), new DateTime(2026, 11, 28, 12, 3, 55)))}",
               "recovery/damaged/world-library-20261128-120355.bin recovery/damaged/world-automap-03-20261128-120355.bin");
@@ -62,12 +63,12 @@ public static partial class SelfCheckProbe
               "True True False False False False False");
         Check("SaveFolder: the names kept by the classes are its own",
               string.Join(" ", new[] { SaveJournal.FileName, SaveFormat.FileName, PortSettings.FileName, GuildLog.FileName, GuildLog.BackupName, GuildLog.TextName,
-                                       SaveRecovery.GoodDir, SaveRecovery.DamagedDir, PortFiles.CrashLogName, CharStatFile.FileName }),
-              "saves-journal.log saves-format.json settings.ini guildlog.bin guildlog-before-clean.bin GUILDLOG.TXT last-good damaged crash.log CHARSTAT.TXT");
+                                       SaveRecovery.DamagedDir, PortFiles.CrashLogName, CharStatFile.FileName }),
+              "saves-journal.log saves-format.json settings.ini guildlog.bin guildlog-before-clean.bin GUILDLOG.TXT damaged crash.log CHARSTAT.TXT");
         Check("SaveFolder: the wrappers kept for the checks answer its paths",
               $"{Librarian.Store.PathFor(s) == f.LibraryFile} {SaveFormat.PathFor(s) == f.FormatFile} "
-              + $"{GuildLog.PathFor(s) == f.GuildLogFile} {SaveRecovery.GoodPathFor(f.CharacterFile("Hob")) == SaveFolder.LastGoodCopyOf(f.CharacterFile("Hob"))}",
-              "True True True True");
+              + $"{GuildLog.PathFor(s) == f.GuildLogFile}",
+              "True True True");
 
         // ---- the 0.1 layout, kept to read a 0.1 folder and to tell one
         Check("SaveFolder.V01: a remembered party is party-<leader>.json, told by its name", $"{SaveFolder.V01.PartyFileName("Bo|b")} "
@@ -118,6 +119,7 @@ public static partial class SelfCheckProbe
             ("Character.cs", "public static string SafeFileName(string s)", "the one rule for file names itself, which SaveFolder applies"),
             ("GameFiles.cs", "Path.Combine(UserFolders.Roaming, \"settings.ini\")", "the launch settings in the per-user folder, not the saves folder's settings.ini"),
             ("OriginalSaves.cs", "s.Guard(\"MDATA9.MDR\"", "the original's DATA folder, read by the original's own names (the import)"),
+            ("CharacterLog.cs", "public const string Extension = \".jsonl\";", "the log's own extension (docs/CHARACTER_LOG.md), which SaveFolder takes for a character's file"),
             ("CloudSync.cs", "public string StatePath => Path.Combine(SavesDir, StateFileName)", "the iCloud mod's own record in its DataDirectory, as every mod names its own files"),
         };
         string src = PortTree.At("src");

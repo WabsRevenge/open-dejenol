@@ -8,14 +8,15 @@ namespace Mordor.Core;
 
 /// <summary>
 /// The port's own: <c>logs/saves-journal.log</c> in the saves folder, a plain-text line for each thing
-/// the game does with a save file - the program opened and closed, a character loaded and unloaded,
-/// every save file written or deleted - so that a report of lost progress comes with evidence
+/// the game does with a save file - the program opened and closed, a character loaded and unloaded
+/// (with its log's id, seq and hash), every world file written, a file deleted, a log held back or cut
+/// short - so that a report of lost progress comes with evidence
 /// (docs/GAME_FILES.md, "The save journal"). It is local and never sent anywhere: the player
 /// attaches it to an issue when asked.
 ///
 /// Each line is the UTC time and the local offset, the process id in brackets (two copies of the
 /// game writing the same folder show as two ids), the event, and its details. File names are
-/// relative to the saves folder, '/' between the parts (characters/Hob.json, world/automap/01.bin), and
+/// relative to the saves folder, '/' between the parts (characters/k7m2q9x4h1za.jsonl, world/automap/01.bin), and
 /// only the world's files are followed - not this machine's, nor the mods' (<see cref="InJournal"/>); any path the system puts in an error message has the saves folder
 /// and the home folder taken out. Over <see cref="Cap"/> bytes the oldest half goes.
 ///
@@ -31,25 +32,19 @@ public static class SaveJournal
     /// <summary>The size past which the oldest half is dropped. Settable for the tests.</summary>
     public static long Cap { get; set; } = 1_000_000;
 
-    /// <summary>
-    /// The names in a folder, for the tests: a case-sensitive file system's listing stood in on
-    /// Windows, where Bob.json and bob.json cannot both be. Null is the folder's own listing.
-    /// </summary>
-    public static Func<string, IEnumerable<string>>? ListFolder { get; set; }
-
     private static readonly object Gate = new();
     private static readonly int Pid = Environment.ProcessId;
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly AsyncLocal<string?> Label = new();
-    [ThreadStatic] private static Character? _describing;
 
     private static string? _folder;
     private static string? _path;
     private static bool _closed;
     private static readonly List<string> Waiting = new();
-    private static readonly Dictionary<string, List<Written>> Writes = new(StringComparer.Ordinal);
+    /// <summary>What the journal last knew of each character log, by id: from its LOAD and UNLOAD lines and this run's appends.</summary>
+    private static readonly Dictionary<string, LogSeen> Known = new(StringComparer.Ordinal);
 
-    private readonly record struct Written(string Hash, string Time, int Pid);
+    private sealed record LogSeen(long Seq, string Hash, string Time, int Pid, bool ByThisRun = false);
 
     /// <summary>The saves folder the journal is kept in, or null when it is not open.</summary>
     public static string? Folder => _folder;
@@ -60,8 +55,8 @@ public static class SaveJournal
     // ---------------------------------------------------------------- the program
 
     /// <summary>
-    /// The program has opened on <paramref name="savesDir"/>: the earlier writes are read back for the
-    /// verdicts on loads, and the OPEN line says the version, the system, the kind of saves folder,
+    /// The program has opened on <paramref name="savesDir"/>: the earlier LOAD and UNLOAD lines are read
+    /// back for the verdicts on loads, and the OPEN line says the version, the system, the kind of saves folder,
     /// and whether the run before ended without a closing line.
     /// </summary>
     public static void Open(string savesDir, string kind, string version)
@@ -74,7 +69,7 @@ public static class SaveJournal
                 _path = new SaveFolder(_folder).JournalFile;
                 _closed = false;
                 Waiting.Clear();
-                Writes.Clear();
+                Known.Clear();
                 string previous = ReadBack();
                 string os = System.Runtime.InteropServices.RuntimeInformation.OSDescription.Trim();
                 string cpu = $"{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture} on "
@@ -108,68 +103,129 @@ public static class SaveJournal
             _folder = _path = null;
             _closed = false;
             Waiting.Clear();
-            Writes.Clear();
+            Known.Clear();
         }
     }
 
     // ---------------------------------------------------------------- characters in and out of play
 
     /// <summary>
-    /// A character taken into play: <paramref name="how"/>, the file as it is on disk (its name in
-    /// the case it has there, size, short hash), the character as loaded, and the file against the
-    /// journal's last write of it. <paramref name="file"/> is the file read; null finds it by name.
+    /// A character taken into play: <paramref name="how"/>, its log as read (<c>characters/&lt;id&gt;.jsonl</c>,
+    /// its id, <c>seq</c> and hash after the last record, and a torn last line set aside), the
+    /// character as loaded, and the log against what the journal last knew of it: the same, an OLDER
+    /// log (a lower <c>seq</c>: put back from a backup), or one CHANGED by something else (the same
+    /// <c>seq</c> and another hash, or a higher one than this game wrote). <paramref name="file"/> is
+    /// kept for the callers; the log is the one the character carries.
     /// </summary>
     public static void Loaded(Character ch, string how, string? file = null)
     {
-        if (_folder is not string folder) return;
+        if (_folder == null) return;
         try
         {
-            string want = file != null ? Path.GetFileName(file) : SaveFolder.CharacterFileName(ch.Name);
-            string characters = new SaveFolder(folder).CharactersDir;
-            var names = Listing(characters);
-            string onDisk = names.FirstOrDefault(n => n == want)
-                         ?? names.FirstOrDefault(n => string.Equals(n, want, StringComparison.OrdinalIgnoreCase))
-                         ?? want;
-            var twins = names.Where(n => n != onDisk && string.Equals(n, onDisk, StringComparison.OrdinalIgnoreCase)).ToList();
-            byte[]? bytes = null;
-            try { bytes = SafeFile.ReadAllBytes(new SaveFolder(folder).CharacterNamed(onDisk)); } catch { }
-            string shown = CharacterPath(onDisk);
-            var sb = new StringBuilder($"LOAD \"{ch.Name.TrimEnd()}\" how: {how}; ");
-            if (bytes == null) sb.Append($"file \"{shown}\" could not be read");
-            else
+            var sb = new StringBuilder($"LOAD \"{ch.Name.TrimEnd()}\" {LogState(ch, out var state)}; how: {how}");
+            if (state is { } s)
             {
-                string hash = Short(bytes);
-                sb.Append($"file \"{shown}\" {bytes.Length} bytes sha {hash}; ");
-                lock (Gate) sb.Append(Verdict(shown, hash));
+                lock (Gate) sb.Append("; ").Append(Verdict(s.Id, s.Seq, s.Hash));
+                if (s.TornBytes > 0) sb.Append($"; a torn last line of {s.TornBytes} bytes set aside");
+                lock (Gate) Known[s.Id] = Known.TryGetValue(s.Id, out var was) ? was with { Seq = s.Seq, Hash = s.Hash } : new LogSeen(s.Seq, s.Hash, Stamp(out _), Pid);
             }
             sb.Append("; ").Append(Snapshot(ch));
-            foreach (var t in twins)
-                sb.Append($"; ALSO \"{CharacterPath(t)}\" in the folder, the same name but for case");
             lock (Gate) Append(sb.ToString());
         }
         catch { }
     }
 
+    /// <summary>The character's log as the LOAD and UNLOAD lines name it: file, id, <c>seq</c> and hash.</summary>
+    private static string LogState(Character ch, out (string Id, long Seq, string Hash, long TornBytes)? state)
+    {
+        state = Storage.CharacterFiles.LogStateOf(ch);
+        if (state is not { } s) return CharacterIsNew(ch);
+        return $"file \"{CharacterPath(SaveFolder.CharacterFileName(s.Id))}\" id {s.Id} seq {s.Seq} hash {s.Hash}";
+    }
+
+    private static string CharacterIsNew(Character ch) =>
+        CharacterId.IsValid(ch.Id) ? $"id {ch.Id}, no log read or written this run" : "no log";
+
     /// <summary>A character file's name as the journal writes it: relative to the saves folder, '/' between the parts.</summary>
     private static string CharacterPath(string fileName) => SaveFolder.CharactersName + "/" + fileName;
 
     /// <summary>
-    /// A character let go of: <paramref name="how"/>, and whether a save was written as it happened.
-    /// Null for <paramref name="saved"/>, where the unload itself writes nothing, says instead when this run
-    /// last wrote the file, or that it never did.
+    /// A character let go of: <paramref name="how"/>, its log's id, <c>seq</c> and hash, and whether a
+    /// save was written as it happened. Null for <paramref name="saved"/>, where the unload itself
+    /// writes nothing, says instead when this run last appended to the log, or that it never did.
     /// </summary>
     public static void Unloaded(Character ch, string how, bool? saved)
     {
         if (_folder == null) return;
         try
         {
-            string said = saved switch
+            string where = LogState(ch, out var state);
+            string said;
+            lock (Gate)
+                said = saved switch
+                {
+                    true => "saved as it happened",
+                    false => "NOT saved as it happened",
+                    null => state is { } s && Known.TryGetValue(s.Id, out var k) && k.ByThisRun ? $"last saved by this run {k.Time}" : "NOT saved by this run",
+                };
+            lock (Gate)
             {
-                true => "saved as it happened",
-                false => "NOT saved as it happened",
-                null => LastByThisRun(CharacterPath(SaveFolder.CharacterFileName(ch.Name))),
-            };
-            lock (Gate) Append($"UNLOAD \"{ch.Name.TrimEnd()}\" how: {how}; {said}");
+                if (state is { } s) Known[s.Id] = Known.TryGetValue(s.Id, out var k) ? k with { Seq = s.Seq, Hash = s.Hash } : new LogSeen(s.Seq, s.Hash, Stamp(out _), Pid);
+                Append($"UNLOAD \"{ch.Name.TrimEnd()}\" {where}; how: {how}; {said}");
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// A record appended to a character's log (Storage.CharacterFiles): no line - the log has the
+    /// record's <c>seq</c>, time, cause and hash (docs/design/SAVES-0.2.md 4.10) - but remembered, so the
+    /// next LOAD of it is judged against it.
+    /// </summary>
+    public static void Appended(string id, long seq, string hash)
+    {
+        if (_folder == null) return;
+        try
+        {
+            Stamp(out string time);
+            lock (Gate) Known[id] = new LogSeen(seq, hash, time, Pid, ByThisRun: true);
+        }
+        catch { }
+    }
+
+    /// <summary>A character log's torn last line, cut short by a crash, set aside to <paramref name="keptAt"/> (Storage.CharacterFiles).</summary>
+    public static void TornTail(string path, int bytes, string reason, string? keptAt)
+    {
+        if (_folder is not string folder) return;
+        try
+        {
+            if (InJournal(path) is not string name) return;
+            string kept = keptAt == null ? "it could not be kept" : "set aside to \"" + Path.GetRelativePath(folder, Path.GetFullPath(keptAt)).Replace(Path.DirectorySeparatorChar, '/') + "\"";
+            lock (Gate) Append($"TORN \"{name}\" its last line, {bytes} bytes, cut short ({reason}): {kept}; loaded at the record before");
+        }
+        catch { }
+    }
+
+    /// <summary>A character file that is not loaded or written: a corrupted log, or one that waits for the Save Tool (Storage.CharacterFiles).</summary>
+    public static void HeldBack(string path, string why)
+    {
+        if (_folder == null) return;
+        try
+        {
+            if (InJournal(path) is not string name) return;
+            lock (Gate) Append($"HELD-BACK \"{name}\" {why}; not loaded and not written");
+        }
+        catch { }
+    }
+
+    /// <summary>A character save refused: its log may not be written (changed by something else, held back).</summary>
+    public static void Refused(string path, string why)
+    {
+        if (_folder == null) return;
+        try
+        {
+            if (InJournal(path) is not string name) return;
+            lock (Gate) Append($"WRITE-REFUSED \"{name}\" {why}; {Reason()}");
         }
         catch { }
     }
@@ -187,14 +243,6 @@ public static class SaveJournal
         return new Scope(() => Label.Value = was);
     }
 
-    /// <summary>The character whose file the writes inside the scope are, for the WRITE line's snapshot.</summary>
-    public static Scope Describing(Character ch)
-    {
-        var was = _describing;
-        _describing = ch;
-        return new Scope(() => _describing = was);
-    }
-
     public readonly struct Scope : IDisposable
     {
         private readonly Action? _end;
@@ -202,7 +250,7 @@ public static class SaveJournal
         public void Dispose() { try { _end?.Invoke(); } catch { } }
     }
 
-    /// <summary>A save file written whole (SafeFile): its name, size, short hash, why, and for a character the snapshot.</summary>
+    /// <summary>A world file written whole (SafeFile): its name, size, short hash and why. A character's log is appended to, and has no WRITE line (<see cref="Appended"/>).</summary>
     public static void Wrote(string path, byte[] bytes)
     {
         if (_folder == null) return;
@@ -211,14 +259,7 @@ public static class SaveJournal
             if (InJournal(path) is not string name) return;
             string hash = Short(bytes);
             var sb = new StringBuilder($"WRITE \"{name}\" {bytes.Length} bytes sha {hash}; {Reason()}");
-            if (_describing is Character ch) sb.Append("; ").Append(Snapshot(ch));
-            lock (Gate)
-            {
-                string stamp = Stamp(out string time);
-                if (!Writes.TryGetValue(name, out var list)) Writes[name] = list = new();
-                list.Add(new Written(hash, time, Pid));
-                Append(sb.ToString(), stamp);
-            }
+            lock (Gate) Append(sb.ToString());
         }
         catch { }
     }
@@ -243,18 +284,6 @@ public static class SaveJournal
         {
             if (InJournal(path) is not string name) return;
             lock (Gate) Append($"DELETE \"{name}\"; {Reason()}");
-        }
-        catch { }
-    }
-
-    /// <summary>A save file renamed by the game (Roster: the name it is saved under on every system).</summary>
-    public static void Renamed(string from, string to)
-    {
-        if (_folder == null) return;
-        try
-        {
-            if (InJournal(from) is not string a || InJournal(to) is not string b) return;
-            lock (Gate) Append($"RENAME \"{a}\" to \"{b}\"; {Reason()}");
         }
         catch { }
     }
@@ -319,37 +348,17 @@ public static class SaveJournal
             || string.Equals(top, SaveFolder.WorldName, StringComparison.OrdinalIgnoreCase) ? rel : null;
     }
 
-    private static List<string> Listing(string folder)
+    /// <summary>
+    /// A log read against what the journal last knew of it (an append, a LOAD or an UNLOAD, this run's
+    /// or an earlier one's). Under <see cref="Gate"/>.
+    /// </summary>
+    private static string Verdict(string id, long seq, string hash)
     {
-        try
-        {
-            if (ListFolder != null) return ListFolder(folder).ToList();
-            return Directory.EnumerateFiles(folder).Select(f => Path.GetFileName(f)).ToList();
-        }
-        catch { return new List<string>(); }
-    }
-
-    /// <summary>The file read against the journal's writes of it. Under <see cref="Gate"/>.</summary>
-    private static string Verdict(string name, string hash)
-    {
-        if (!Writes.TryGetValue(name, out var list) || list.Count == 0) return "no write recorded";
-        var last = list[^1];
-        if (last.Hash == hash) return $"same as written {last.Time}";
-        for (int i = list.Count - 2; i >= 0; i--)
-            if (list[i].Hash == hash)
-                return $"OLDER than the last write {last.Time}: it is the file written {list[i].Time}";
-        return $"CHANGED since this program wrote it {last.Time}: something else wrote it";
-    }
-
-    private static string LastByThisRun(string name)
-    {
-        lock (Gate)
-        {
-            if (Writes.TryGetValue(name, out var list))
-                for (int i = list.Count - 1; i >= 0; i--)
-                    if (list[i].Pid == Pid) return $"last saved by this run {list[i].Time}";
-        }
-        return "NOT saved by this run";
+        if (!Known.TryGetValue(id, out var k)) return "not in the journal before";
+        if (k.Seq == seq && k.Hash == hash) return $"as the journal last knew it {k.Time}";
+        if (seq < k.Seq) return $"OLDER than the journal last knew it {k.Time} (seq {k.Seq}): put back from a copy?";
+        if (seq == k.Seq) return $"CHANGED since {k.Time} (seq {k.Seq}, hash {k.Hash}): something else wrote it";
+        return $"NEWER than the journal last knew it {k.Time} (seq {k.Seq}): written by something else since";
     }
 
     /// <summary>
@@ -479,11 +488,11 @@ public static class SaveJournal
         return line;
     }
 
-    private static readonly Regex WriteLine = new(@"^(\S+) \S+ \[(\d+)\] WRITE ""([^""]+)"" \d+ bytes sha ([0-9a-f]+)", RegexOptions.CultureInvariant);
+    private static readonly Regex LogLine = new(@"^(\S+) \S+ \[(\d+)\] (?:LOAD|UNLOAD) "".*?"" file ""[^""]*"" id ([0-9a-z]+) seq (\d+) hash ([0-9a-f]+)", RegexOptions.CultureInvariant);
     private static readonly Regex RunLine = new(@"^(\S+) \S+ \[(\d+)\] (OPEN|CLOSE)\b", RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// The journal so far, read for its writes, and the run before this one: whether its OPEN has a
+    /// The journal so far, read for the character logs it saw loaded and unloaded, and the run before this one: whether its OPEN has a
     /// CLOSE from the same process after it. Under <see cref="Gate"/>.
     /// </summary>
     private static string ReadBack()
@@ -496,13 +505,11 @@ public static class SaveJournal
             if (_path == null || !File.Exists(_path)) return "no earlier run in the journal";
             foreach (string line in File.ReadLines(_path))
             {
-                var w = WriteLine.Match(line);
-                if (w.Success)
+                var w = LogLine.Match(line);
+                if (w.Success && long.TryParse(w.Groups[4].Value, out long seq))
                 {
-                    string name = w.Groups[3].Value;
-                    if (!Writes.TryGetValue(name, out var list)) Writes[name] = list = new();
-                    list.Add(new Written(w.Groups[4].Value, w.Groups[1].Value,
-                                         int.TryParse(w.Groups[2].Value, out int p) ? p : 0));
+                    Known[w.Groups[3].Value] = new LogSeen(seq, w.Groups[5].Value, w.Groups[1].Value,
+                                                           int.TryParse(w.Groups[2].Value, out int p) ? p : 0);
                     continue;
                 }
                 var r = RunLine.Match(line);

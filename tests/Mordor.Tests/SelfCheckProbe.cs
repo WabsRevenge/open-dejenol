@@ -5237,6 +5237,7 @@ public static partial class SelfCheckProbe
         Section(() => DungeonFilesChecks(dir));
         Section(() => WorldFilesChecks(dir));
         Section(() => SaveJournalChecks(dir));
+        Section(() => SaveCauseChecks());
         Section(() => SaveCodecsChecks());
         Section(() => CharacterLogChecks());
         Section(() => SaveFolderChecks(dir));
@@ -5569,24 +5570,22 @@ public static partial class SelfCheckProbe
                 {
                     var old = Held();
                     old.ParalysisLevel = 3;   // the old port kept only the level
-                    old.Save(tmp);
+                    SaveJson(old, tmp);
                     var lines = System.IO.File.ReadAllLines(tmp).Where(l => !l.Contains("\"ADShift")).ToList();
                     System.IO.File.WriteAllText(tmp, string.Join("\n", lines));
-                    var once = Character.Load(tmp);
-                    once.Save(tmp);                       // written before anything reads its A/D
-                    var twice = Character.Load(tmp);
+                    var once = LoadJson(tmp);
+                    var twice = LogRoundTrip(once);       // written (its log) before anything reads its A/D
                     Check("old held save, resaved: still without its stats", Part(twice), 0);
                     twice.RestInCity();                   // the gate clears the level, the loss stays
-                    twice.Save(tmp);
-                    var thrice = Character.Load(tmp);
+                    var thrice = LogRoundTrip(twice);
                     Check("and after the city gate and another save", Part(thrice), 0);
                     var cured = Held();
                     cured.ParalysisLevel = 3;
-                    cured.Save(tmp);
+                    SaveJson(cured, tmp);
                     System.IO.File.WriteAllText(tmp, string.Join("\n",
                         System.IO.File.ReadAllLines(tmp).Where(l => !l.Contains("\"ADShift"))));
-                    var c1 = Character.Load(tmp); c1.Save(tmp);
-                    var c2 = Character.Load(tmp);
+                    var c1 = LoadJson(tmp);
+                    var c2 = LogRoundTrip(c1);
                     c2.Unparalyse(NoItem);
                     Check("old held save, resaved then cured: A/D as before", $"{Part(c2)},{c2.ADShift}", "32,0");
                 }
@@ -6590,7 +6589,7 @@ public static partial class SelfCheckProbe
             string join = Between(dw, "private async void AskToJoin()", "private async System.Threading.Tasks.Task<bool> OfferPendingRaise");
             int sync = join.IndexOf("SavePos();", StringComparison.Ordinal), check = join.IndexOf("_party.WhyCannotJoin(who)", StringComparison.Ordinal);
             Check("SavePos runs before the join test", sync >= 0 && check > sync, true);
-            Check("the refusal is said", join.Contains("is string refused) { Say(refused); who.Save(whoFile); return; }"), true);
+            Check("the refusal is said", join.Contains("is string refused) { Say(refused); who.Save(SavesDir, SaveCause.JoinedParty, \"refused\"); return; }"), true);
             Check("no bare \"if (!_party.Add(who)) return;\"", join.Contains("if (!_party.Add(who)) return;"), false);
         }
 

@@ -1,6 +1,6 @@
 using Mordor.Core;
 
-/// <summary>Round-trip a character through the JSON save (incl. the automap dictionary) and print the result.</summary>
+/// <summary>Round-trip a character through its save, its log (incl. the automap dictionary), and print the result.</summary>
 public static class SaveProbe
 {
     public static void Run(string dir)
@@ -13,8 +13,10 @@ public static class SaveProbe
         c.JoinGuild(GuildData.ByName("Nomad"));
         c.Guild.Experience = 500; c.Kills = 7;
 
-        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor_roundtrip-" + System.Environment.ProcessId + ".json");
-        c.Save(path);
+        // through the game's own save and load: a character log in a scratch saves folder
+        string saves = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor_roundtrip-" + System.Environment.ProcessId);
+        c.Save(saves, SaveCause.Created);
+        string path = new SaveFolder(saves).CharacterFile(c.Id!);
         var back = Character.Load(path);
         Console.WriteLine($"saved {new System.IO.FileInfo(path).Length} bytes");
         Console.WriteLine($"name={back.Name} race={back.Race} align={back.Alignment} sex={back.Sex} stats={string.Join(",", back.Stats)}");
@@ -23,5 +25,6 @@ public static class SaveProbe
         Console.WriteLine($"canLevelUp={back.CanLevelUp()} (need {back.ExpForNextLevel()})");
         bool ok = back.Name == c.Name && back.Explored[1].SequenceEqual(c.Explored[1]) && back.Explored[3].SequenceEqual(c.Explored[3]) && back.Stats.SequenceEqual(c.Stats);
         Console.WriteLine(ok ? "ROUNDTRIP OK" : "ROUNDTRIP MISMATCH");
+        try { System.IO.Directory.Delete(saves, true); } catch { }
     }
 }

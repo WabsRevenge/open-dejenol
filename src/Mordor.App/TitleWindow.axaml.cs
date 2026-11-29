@@ -155,8 +155,8 @@ public partial class TitleWindow : Window
             // the program may have shut down under the box, closing the menu: nothing more is shown
             if (!OriginalBox.CanOwn(this)) return;
             await Welcome();
-            // a character save that would not read: put back from its last good copy, or not, and
-            // either way said - the lists below would otherwise just leave it out (SaveRecovery)
+            // a character whose log is corrupted, or who waits for the Save Tool, and a world file set aside:
+            // said - the lists below leave them out (SaveRecovery, Storage.CharacterFiles)
             if (!OriginalBox.CanOwn(this)) return;
             var saved = SavedCharacters();
             await ShowSaveNotices();
@@ -291,8 +291,8 @@ public partial class TitleWindow : Window
     }
 
     /// <summary>
-    /// What SaveRecovery has to tell: a character save that would not read, put back from its last
-    /// good copy or not. A port necessity - the original has no save file to lose - so its own box.
+    /// What SaveRecovery has to tell: a character log corrupted or held back for the Save Tool, a
+    /// world file set aside. A port necessity - the original has no save file to lose - so its own box.
     /// </summary>
     private async System.Threading.Tasks.Task ShowSaveNotices()
     {
@@ -327,16 +327,16 @@ public partial class TitleWindow : Window
     private List<(string file, Character ch)> SavedCharacters() =>
         Roster.Saved(SavesDir).Select(p => (p.File, p.Ch)).ToList();
 
-    private string FileFor(Character c) => Folder.CharacterFile(c.Name);
+    private string FileFor(Character c) => Folder.CharacterFile(Mordor.Core.Storage.WorldIds.Ensure(c));
 
     /// <summary>
     /// <c>fn04ED</c>, the save: True, or False from its error handler. The menu's own callers
     /// throw the answer away (FRMMENU.BAS:66, and Save Exchange at FRMEXCHA.BAS:27-28).
     /// </summary>
-    private bool SaveCharacter(Character c)
+    private bool SaveCharacter(Character c, string cause, string? detail = null)
     {
         if (c.Name.Trim() == "") return false;
-        try { Directory.CreateDirectory(SavesDir); c.Save(FileFor(c)); return true; }
+        try { Directory.CreateDirectory(SavesDir); c.Save(SavesDir, cause, detail); return true; }
         catch { return false; }
     }
 
@@ -467,7 +467,7 @@ public partial class TitleWindow : Window
             if (first != again) await OriginalBox.Tell(this, "ERROR", "Passwords don't match!");   // MsgBox 48
         } while (first != again);
         ch.Password = first;
-        SaveCharacter(ch);   // fn04ED(Chars(Me))
+        SaveCharacter(ch, SaveCause.Command, "password changed");   // fn04ED(Chars(Me))
         await OriginalBox.Tell(this, "Change Password", "Password has been Changed.");   // MsgBox 64
         ShowMenuState();
     }
@@ -523,7 +523,7 @@ public partial class TitleWindow : Window
         if (me.DungeonLevel != other.DungeonLevel || AreaOf(me) != AreaOf(other))
             await OriginalBox.Tell(this, "Exchange Items", "Characters are not at the same location!");   // MsgBox 48
         else
-            await new ExchangeWindow(me, other, Lookup, c => SaveCharacter(c)).ShowDialog(this);
+            await new ExchangeWindow(me, other, Lookup, c => SaveCharacter(c, SaveCause.Exchange)).ShowDialog(this);
         UnloadExchanged(other);   // mdrcharUnload mc0058
         ShowMenuState();
     }
@@ -532,7 +532,7 @@ public partial class TitleWindow : Window
     private void UnloadExchanged(Character other)
     {
         using (SaveJournal.Because("end of Exchange Items"))
-            SaveJournal.Unloaded(other, "end of Exchange Items", UnloadSave(SaveCharacter, other));
+            SaveJournal.Unloaded(other, "end of Exchange Items", UnloadSave(c => SaveCharacter(c, SaveCause.Exchange), other));
     }
 
     /// <summary>
@@ -553,7 +553,7 @@ public partial class TitleWindow : Window
 
         // then the record; the original has no box for a failed delete, so the system's own message is shown
         var before = SavedCharacters().Select(p => p.ch.Name).ToList();
-        try { File.Delete(FileFor(ch)); SaveJournal.Deleted(FileFor(ch)); }
+        try { File.Delete(FileFor(ch)); SaveJournal.Deleted(FileFor(ch)); Mordor.Core.Storage.CharacterFiles.Forget(FileFor(ch)); }
         catch (Exception ex) { StatusText.Text = ex.Message; return; }
         // the record is blanked, not removed (FRMMENU.BAS:191-192), and the next new character takes it
         Roster.Removed(SavesDir, ch, before);
@@ -598,7 +598,7 @@ public partial class TitleWindow : Window
         {
             using (SaveJournal.Because("Unload Character"))
             {
-                bool saved = UnloadSave(SaveCharacter, _loaded!);
+                bool saved = UnloadSave(c => SaveCharacter(c, SaveCause.ExitToMainMenu, "Unload Character"), _loaded!);
                 SaveJournal.Unloaded(_loaded!, saved ? "Unload Character" : "Unload Character, refused: the save failed and the character stays loaded", saved);
                 if (saved) _loaded = null;
             }

@@ -1266,7 +1266,7 @@ top.Close();
         typeof(CityWindow).GetMethod("PruneTheDead", flags)!.Invoke(town, new object?[] { false });
         Pump();
         Check("Town: the party list's UPDATE unloads the one at nought, dead and saved",
-              (party.Size, party.Members.Contains(fallen), fallen.IsDead, File.Exists(new SaveFolder(scratch).CharacterNamed("Uicheckc.json"))).ToString(),
+              (party.Size, party.Members.Contains(fallen), fallen.IsDead, File.Exists(new SaveFolder(scratch).CharacterFile(fallen.Id ?? "none"))).ToString(),
               "(1, False, True, True)");
 
         // the Control Panel's Form_Unload (FRMCONTR.BAS:245-247): sub0930 for a dead first member - in

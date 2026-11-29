@@ -389,6 +389,19 @@ public static partial class SelfCheckProbe
         return found;
     }
 
+    /// <summary>A saved character's Bank as 0.2 writes it (BankSlotsJson): forty slots, an empty one (an item of nought or none) null.</summary>
+    private static void BankAtForty(JsonObject o)
+    {
+        var old = o["Bank"] as JsonArray;
+        var slots = new JsonArray();
+        for (int i = 0; i < Math.Max(Character.BankSlots, old?.Count ?? 0); i++)
+        {
+            var s = old != null && i < old.Count ? old[i] as JsonObject : null;
+            slots.Add(s != null && (int?)s["ItemId"] > 0 ? s.DeepClone() : null);
+        }
+        o["Bank"] = slots;
+    }
+
     private static string Canonical(JsonNode? n) => n?.ToJsonString(PlainJson) ?? "null";
 
     /// <summary>The same text, a line end being a line end however it is written, and a byte order mark ignored.</summary>
@@ -461,36 +474,48 @@ public static partial class SelfCheckProbe
             foreach (var (k, _) in oldNode) if (!charProps.Contains(k)) { dropped.Add(k); expect.Remove(k); }
             if (expect["Windows"] is JsonArray wins) foreach (var win in wins.OfType<JsonObject>()) if (win.Remove("HasSize")) dropped.Add("Windows[].HasSize");
             SortItemsSeen(expect);
+            // and the two changes of step 6b, on purpose: the carried body never by name (CarryingCharacterId is
+            // who it is; the name is read from a 0.1 file only), and the Bank at its forty slots, an empty one null
+            expect.Remove("CarryingCharacter");
+            BankAtForty(expect);
             string now = JsonSerializer.Serialize(Character.ParseRaw(old));
             if (Canonical(JsonNode.Parse(now)) == Canonical(expect)) same++; else differ.Add(label);
             if (JsonSerializer.Serialize(Character.ParseRaw(now)) == now) again++;
             if (!NewCharacterFields.Any(f => JsonNode.Parse(now)!.AsObject().ContainsKey(f))) carried++;
         }
-        Check($"character file: each of the {fixtureChars.Count} fixture characters (0.1.8, its last-good copies, 0.1.7) is written as it was, less the computed properties and in ItemsSeen order",
+        Check($"character file: each of the {fixtureChars.Count} fixture characters (0.1.8, its last-good copies, 0.1.7) is written as it was, less the computed properties, in ItemsSeen order, the carried name not written and the Bank at forty slots",
               $"{same} {string.Join(",", differ)}", $"{fixtureChars.Count} ");
         Check("character file: and what they lose is exactly the computed properties", string.Join(",", dropped),
               string.Join(",", ComputedCharacterFields.Append("Windows[].HasSize").Order(StringComparer.Ordinal)));
         Check("character file: what is written now reads back to the same text", again, fixtureChars.Count);
         Check("character file: none of them gains an id, a Format, a Review or a carried body by id (the 0.1 layout)", carried, fixtureChars.Count);
 
-        // ---- a new character, saved by the game and loaded again (step 6a: its id given and written) ----
+        // ---- a new character, saved by the game and loaded again (step 6b: its log, characters/<id>.jsonl) ----
         var hob = Character.Create("Hob", RaceData.All[0], Alignment.Neutral, Sex.Male, new[] { 12, 12, 12, 12, 12, 12 });
         hob.ItemsSeen.Add(30); hob.ItemsSeen.Add(4); hob.ItemsSeen.Add(17);
-        hob.CarryingCharacter = "Dara";
         string saves = Directory.CreateDirectory(Path.Combine(scratch, "saves")).FullName;
-        string path = Path.Combine(saves, "Hob.json");
-        hob.Save(path);
-        string saved = File.ReadAllText(path);
-        var savedNode = JsonNode.Parse(saved)!.AsObject();
+        CharacterFiles.ForgetAll();
+        var dara = Character.Create("Dara", RaceData.All[0], Alignment.Neutral, Sex.Female, new[] { 12, 12, 12, 12, 12, 12 });
+        dara.Save(saves, SaveCause.Created);
+        hob.Carry(dara);
+        hob.Save(saves, SaveCause.Created);
+        string path = new SaveFolder(saves).CharacterFile(hob.Id!);
+        var first = JsonNode.Parse(File.ReadAllText(path).Split('\n')[0])!.AsObject();
+        var savedNode = first["set"]!.AsObject();
+        CharacterFiles.ForgetAll();
         var loaded = Character.Load(path);
-        Check("a new character saved: no computed property, of the 0.2 fields its id alone (given at the save, a well-formed one), ItemsSeen in order",
-              $"{ComputedCharacterFields.Count(savedNode.ContainsKey)} {string.Join(",", NewCharacterFields.Where(savedNode.ContainsKey))} {CharacterId.IsValid((string?)savedNode["Id"])} {Canonical(savedNode["ItemsSeen"])}", "0 Id True [4,17,30]");
-        string again2 = JsonSerializer.Serialize(loaded, new JsonSerializerOptions { WriteIndented = true });
-        Check("a new character saved and loaded: written again, the same JSON (and the same text but for line ends)",
-              $"{Canonical(JsonNode.Parse(again2)) == Canonical(savedNode)} {SameText(again2, saved)}", "True True");
-        Check("a new character loaded: the computed properties are still there to read, the body carried by name",
-              $"{loaded.Title == hob.Title} {loaded.AgeYears == hob.AgeYears} {loaded.TotalLevel} {loaded.IsCarrying} {loaded.CarryText} {loaded.Id == hob.Id}",
-              $"True True {hob.TotalLevel} True Carrying \"Dara\". True");        hob.Format = Character.RecordFormat; hob.Id = Id(0xABCDEF); hob.Review = "check me"; hob.CarryingCharacterId = Id(0x123);
+        Check("a new character saved: its log's first line has Format 2 and its id, the file's name; the character in it no computed property, "
+              + "of the 0.2 fields only the body carried by id (never its name), ItemsSeen in order",
+              $"{first["Format"]} {(string?)first["Id"] == hob.Id} {CharacterId.IsValid(hob.Id)} {ComputedCharacterFields.Count(savedNode.ContainsKey)} "
+              + $"{string.Join(",", NewCharacterFields.Where(savedNode.ContainsKey))} {(string?)savedNode["CarryingCharacterId"] == dara.Id} {savedNode.ContainsKey("CarryingCharacter")} {Canonical(savedNode["ItemsSeen"])}",
+              "2 True True 0 CarryingCharacterId True False [4,17,30]");
+        var asLogged = Mordor.Core.Storage.Log.JNode.From(CharacterFiles.ToLogNode(loaded)).WithoutNullMembers();
+        Check("a new character saved and loaded: logged again, the same character",
+              asLogged.DeepEquals(Mordor.Core.Storage.Log.JNode.Parse(savedNode.ToJsonString())), true);
+        Check("a new character loaded: the computed properties are still there to read, the body carried by id and named from its log",
+              $"{loaded.Title == hob.Title} {loaded.AgeYears == hob.AgeYears} {loaded.TotalLevel} {loaded.IsCarrying} {loaded.CarryText} {loaded.Id == hob.Id} {loaded.CarryingCharacterId == dara.Id}",
+              $"True True {hob.TotalLevel} True Carrying \"Dara\". True True");
+        hob.Format = Character.RecordFormat; hob.Id = Id(0xABCDEF); hob.Review = "check me"; hob.CarryingCharacterId = Id(0x123);
         var withAll = Character.ParseRaw(JsonSerializer.Serialize(hob));
         Check("the 0.2 fields, when set, are written and read back", $"{withAll.Format} {withAll.Id} {withAll.Review} {withAll.CarryingCharacterId}",
               $"2 {Id(0xABCDEF)} check me {Id(0x123)}");

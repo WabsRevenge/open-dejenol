@@ -421,8 +421,8 @@ public static partial class SelfCheckProbe
             // a save into a per-user folder not made yet makes it
             var someone = new Character { Name = "Scratch", Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } };
             string fresh = Path.Combine(scratch, "appdata2", "OpenDejenol", "saves");
-            someone.Save(Path.Combine(fresh, "Scratch.json"));
-            Check("the first save into a per-user folder makes the folder", File.Exists(Path.Combine(fresh, "Scratch.json")), true);
+            someone.Save(fresh, SaveCause.Created);
+            Check("the first save into a per-user folder makes the folder", File.Exists(new SaveFolder(fresh).CharacterFile(someone.Id!)), true);
 
             // ---- the port's loose files, crash.log and CHARSTAT.TXT (PortFiles) ----
             string perRoot = Path.Combine(scratch, "appdata", "OpenDejenol");

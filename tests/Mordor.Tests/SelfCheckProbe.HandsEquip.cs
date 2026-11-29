@@ -76,8 +76,7 @@ public static partial class SelfCheckProbe
         string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mordor-selfcheck-hands-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            c.Save(tmp);
-            Check("the Hands stay on through a save and a load", Character.Load(tmp).Pack[0]!.Equipped, true);
+            Check("the Hands stay on through a save and a load", LogRoundTrip(c).Pack[0]!.Equipped, true);
         }
         finally { try { System.IO.File.Delete(tmp); } catch { } }
 

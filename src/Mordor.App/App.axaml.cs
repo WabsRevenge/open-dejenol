@@ -422,6 +422,8 @@ public partial class App : Application
     public static void OpenJournal(string gameDir)
     {
         if (string.IsNullOrEmpty(gameDir)) return;
+        // the version a character's log names on the first record each run writes for it (docs/CHARACTER_LOG.md, "by")
+        Mordor.Core.Storage.CharacterFiles.By = Updates.Version;
         try { Mordor.Core.SaveJournal.Open(Mordor.Core.Saves.DirFor(gameDir), Mordor.Core.Saves.KindFor(gameDir), Updates.Version); }
         catch { }
     }

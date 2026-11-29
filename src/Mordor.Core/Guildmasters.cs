@@ -38,8 +38,7 @@ public sealed class Guildmasters
     /// Whether <paramref name="h"/> is this character. By id when the character has one (the 0.2
     /// saves): a seeded master, or a deleted one kept as a name, is then nobody, whatever the
     /// character is called - a deliberate deviation (docs/FIDELITY.md, "Guildmasters by id").
-    /// From step 6a of the saves work every character the game loads or saves has an id
-    /// (Storage.WorldIds), so the game compares by id; by name only a character with none (one read
+    /// Every character the game loads or saves has an id - its log's name (Storage.CharacterFiles) - so the game compares by id; by name only a character with none (one read
     /// from a 0.1 file, which the game no longer plays), as the original compares them: <paramref name="name"/> is the character's name as the
     /// calling routine compares it: sub294F (FRMCTYG.BAS:832), cmdMake_Click (FRMCTYG.BAS:436) and
     /// sub2D18 (FRMMENU.BAS:176).

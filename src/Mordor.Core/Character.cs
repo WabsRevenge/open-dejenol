@@ -214,8 +214,9 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
 {
     // ---- the fields of the 0.2 saves (docs/design/SAVES-0.2.md 3.1, 4.1), CarryingCharacterId
     // among them below. Each is null in the 0.1 layout, and a null is not written: a 0.1 save has
-    // none of them. From step 6a of that work the game writes Id (Save gives a character that has
-    // none this run's, Storage.WorldIds); Format, Review and CarryingCharacterId wait for step 6b.
+    // none of them. In a character's log (Storage.CharacterFiles) the id and the format are the
+    // first line's own members, not the character's: they are taken out of what is logged and put
+    // back from the log when it is read.
 
     /// <summary>The layout a character record from 0.2 is in (<see cref="RecordFormat"/>); null for a 0.1 file, which has none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -446,18 +447,51 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// <summary>Which of your companions you are carrying, or -1.</summary>
     public int CarryingCompanion { get; set; } = -1;
 
-    /// <summary>The fallen character you are carrying out, or "".</summary>
-    public string CarryingCharacter { get; set; } = "";
+    /// <summary>
+    /// The name of the fallen character you are carrying out, or "": for what the game says, never
+    /// saved. Who it is is <see cref="CarryingCharacterId"/>; a character read from its log has this
+    /// filled from the carried one's log (Storage.CharacterFiles). Set to "" it puts the body down,
+    /// the id with it. A 0.1 file's <c>CarryingCharacter</c> is read into it
+    /// (<see cref="CarryingCharacterRead"/>), for the converter to find the id from.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string CarryingCharacter
+    {
+        get => _carrying;
+        set
+        {
+            _carrying = value ?? "";
+            if (_carrying == "") CarryingCharacterId = null;
+        }
+    }
+    private string _carrying = "";
+
+    /// <summary>A 0.1 file's <c>CarryingCharacter</c>, the name, read into <see cref="CarryingCharacter"/>; never written.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("CarryingCharacter")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CarryingCharacterRead { get => null; set => _carrying = value ?? ""; }
 
     /// <summary>
-    /// The fallen character you are carrying out, by id (<see cref="Id"/>), in the 0.2 saves, where it
-    /// takes the place of <see cref="CarryingCharacter"/> (docs/design/SAVES-0.2.md 3.2, 4.1); null
-    /// when nobody is carried, and always null in the 0.1 layout, where the name is what is kept and
-    /// what the game reads until step 6 of that work. The converter fills it from the name
-    /// (<see cref="Storage.SaveWorld.AssignIds"/>).
+    /// The fallen character you are carrying out, by id (<see cref="Id"/>): who it is, saved in the
+    /// character's log where 0.1 kept the name (docs/design/SAVES-0.2.md 3.2, 4.1); null when nobody
+    /// is carried. The converter fills it from a 0.1 file's name (<see cref="Storage.SaveWorld.AssignIds"/>).
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? CarryingCharacterId { get; set; }
+
+    /// <summary>A fallen character picked up to be carried out: who (<see cref="CarryingCharacterId"/>) and the name the game says.</summary>
+    public void Carry(Character body)
+    {
+        CarryingCharacter = body.Name;
+        CarryingCharacterId = Storage.WorldIds.Ensure(body);
+    }
+
+    /// <summary>Whether <paramref name="body"/> is the character this one carries: by id when both have one, else by name.</summary>
+    public bool IsCarryingCharacter(Character body) =>
+        CarryingCharacter != ""
+        && (CarryingCharacterId != null && body.Id != null
+            ? CarryingCharacterId == body.Id
+            : CarryingCharacter.TrimEnd() == body.Name.TrimEnd());
 
     /// <summary>
     /// The part of <c>sub0930</c> that a death does to what travels with you
@@ -827,6 +861,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// What the Bank is holding for you, <c>M5860</c> - forty slots, separate from the pack, and
     /// safe from anything that happens below ground (FRMCITYB.BAS:168-199).
     /// </summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(BankSlotsJson))]   // forty slots, an empty one null (docs/design/SAVES-0.2.md 4.1)
     public List<InventorySlot> Bank { get; set; } = new();
 
     /// <summary>mc00A2: how many items the Bank will hold.</summary>
@@ -1669,8 +1704,6 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
 
     // ---- Persistence ----
 
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
-
     /// <summary>
     /// The port's own: the mods that were running when this was last saved, "id@version" each
     /// (docs/MODDING.md, Safeguards). Null - and so not written - when none were.
@@ -1686,22 +1719,22 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     public List<string>? ModsWhenLoaded { get; private set; }
 
     /// <summary>
-    /// The character written whole to <paramref name="path"/> (SafeFile), with the running mods' tag. From
-    /// step 6a of the saves redesign it carries its id: one that has none is given this run's
-    /// (Storage.WorldIds, the bridge until step 6b makes the file a log named by the id).
+    /// The log this character was read from or last written to (Storage.CharacterFiles): its saves
+    /// append to it. Null for a character never saved or loaded this run.
     /// </summary>
-    public void Save(string path)
-    {
-        Storage.WorldIds.Ensure(this);
-        Mods = Saves.ModTag?.Invoke();
-        // a per-user saves folder (Saves.DirFor) is only named until something is first written there
-        // not even its folder in a saves folder this game must not write into (SafeFile.RefuseWritesUnder)
-        if (SafeFile.IsRefused(path)) throw new UnauthorizedAccessException($"{path} is in a saves folder this version does not write into");
-        if (Path.GetDirectoryName(path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
-        // the save journal's WRITE line carries what was saved (SaveJournal.Snapshot)
-        using (SaveJournal.Describing(this))
-            SafeFile.WriteAllText(path, JsonSerializer.Serialize(this, JsonOpts));
-    }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal Storage.Log.CharacterLog? SavedLog { get; set; }
+
+    /// <summary>
+    /// The character saved in the saves folder <paramref name="savesDir"/>, for <paramref name="cause"/>
+    /// - one of <see cref="SaveCause"/>, required - with its <paramref name="detail"/> (the item, the
+    /// spell, who raised them): one record appended to its log <c>characters/&lt;id&gt;.jsonl</c>,
+    /// nothing when nothing changed, its first line when it has none yet (Storage.CharacterFiles;
+    /// docs/CHARACTER_LOG.md). Throws when it may not be written (a corrupted or held-back log, a
+    /// file changed by something else) or the write fails.
+    /// </summary>
+    public void Save(string savesDir, string cause, string? detail = null) =>
+        Storage.CharacterFiles.Save(this, savesDir, cause, detail);
 
     /// <summary>
     /// The port keeps a character's race and guilds by name where MDATA4 keeps numbers, so a name
@@ -1721,25 +1754,26 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
 
     /// <summary>
     /// The save as it lies on disk, with no check of its race or guild names and nothing derived:
-    /// for the file-level tests that only ask whether a file is a character's record (Backups).
-    /// Never for play - that is <see cref="Load"/>.
+    /// for the file-level tests that only ask whether a file is a character's record (Backups). A
+    /// 0.2 log (<c>.jsonl</c>) is replayed and nothing is kept or reported (Storage.CharacterFiles.ReadRaw);
+    /// anything else is read as a 0.1 JSON file. Never for play - that is <see cref="Load"/>.
     /// </summary>
-    public static Character ReadRaw(string path) => ParseRaw(SafeFile.ReadAllText(path));
+    public static Character ReadRaw(string path) =>
+        path.EndsWith(Storage.Log.CharacterLog.Extension, StringComparison.OrdinalIgnoreCase)
+            ? Storage.CharacterFiles.ReadRaw(path)
+            : ParseRaw(SafeFile.ReadAllText(path));
 
     /// <summary><see cref="ReadRaw"/> on a save's text already read: nothing checked, nothing derived, no file touched.</summary>
     public static Character ParseRaw(string json) =>
         JsonSerializer.Deserialize<Character>(json) ?? throw new InvalidDataException("Bad save file");
 
     /// <summary>
-    /// A saved character read for play (<see cref="FromSaveText"/>); one whose file has no id is given
-    /// this run's (Storage.WorldIds.Ensure), the one its next save writes.
+    /// A saved character read for play from its log, <c>characters/&lt;id&gt;.jsonl</c>
+    /// (Storage.CharacterFiles.Load): replayed, a torn last line set aside, and refused
+    /// (Storage.CharacterHeldBackException) when the log is corrupted or the character waits for the
+    /// Save Tool.
     /// </summary>
-    public static Character Load(string path)
-    {
-        var c = FromSaveText(SafeFile.ReadAllText(path), path);   // a file held for a moment is tried again
-        Storage.WorldIds.Ensure(c);
-        return c;
-    }
+    public static Character Load(string path) => Storage.CharacterFiles.Load(path);
 
     /// <summary>
     /// <see cref="Load"/> on a save's text already read, <paramref name="path"/> naming it in what is

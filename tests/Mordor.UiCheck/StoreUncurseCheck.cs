@@ -47,7 +47,7 @@ static class StoreUncurseCheck
             hero.Pack[1] = new InventorySlot { ItemId = ball.Id, Equipped = true, SlotCursed = true, Known = IdLevel.Barely };
             hero.Pack[2] = new InventorySlot { ItemId = cursed.Id, Equipped = true, SlotCursed = true, Known = IdLevel.All };
             hero.Pack[3] = new InventorySlot { ItemId = ordinary.Id, Known = IdLevel.All };
-            hero.Save(new SaveFolder(scratch).CharacterFile(hero.Name));
+            hero.Save(scratch, SaveCause.Created);
             town = new CityWindow(new Party(hero), game) { Width = 1400, Height = 1000 };
             town.Show(); Pump();
             typeof(CityWindow).GetMethod("ShowStore", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -80,7 +80,7 @@ static class StoreUncurseCheck
                     hero.Pack[index] is { Equipped: false, SlotCursed: false, Known: IdLevel.All });
                 Check($"uncurse {item.Name}: the quoted fee is charged exactly once", hero.GoldOnHand == before - fee);
                 Check("successful uncurse clears its input, quote and button", input.Text == "" && cost.Text == "" && !button.IsEnabled);
-                var saved = Character.Load(new SaveFolder(scratch).CharacterFile(hero.Name));
+                var saved = Character.Load(new SaveFolder(scratch).CharacterFile(hero.Id!));
                 Check("the repaired character and experience survive save/reload", saved.Pack[index] is { Equipped: false, SlotCursed: false }
                     && saved.GoldOnHand == hero.GoldOnHand && saved.Guilds[0].Experience == 2_000_000);
             }

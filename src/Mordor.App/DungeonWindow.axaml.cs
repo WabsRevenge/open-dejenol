@@ -177,7 +177,7 @@ public partial class DungeonWindow : Window
             if (!await Confirm("Exit Mordor?", "EXIT")) return false;
             using var journal = SaveJournal.Because("Exit Mordor, a session end");
             FinishWonFight();
-            SaveChar();
+            SaveChar(SaveCause.ExitToMainMenu, "Exit Mordor");
             await PartyUnload.Run(DialogOwner, _party, SavesDir, Say);
             return true;
         };
@@ -419,7 +419,7 @@ public partial class DungeonWindow : Window
             Guarded("saving the party", () =>
             {
                 using var journal = SaveJournal.Because("leaving the dungeon");
-                _party.SaveAll(Saves.DirFor(_gameDir));
+                _party.SaveAll(Saves.DirFor(_gameDir), SaveCause.ArrivalInTown, "leaving the dungeon");
             });
         };
 
@@ -816,7 +816,7 @@ public partial class DungeonWindow : Window
                     ClearedByJoining(emptied);
                 }
                 else ShowWaiting(_waiting);
-                RefreshParty(); SaveChar();
+                RefreshParty(); SaveChar(SaveCause.Command, "monsters joined");
                 if (joined != "") Say(joined); else CombatMonsterHit.Text = "";   // lblMonsterHit hidden
                 e.Handled = true;
                 return;
@@ -972,7 +972,7 @@ public partial class DungeonWindow : Window
         var slots = SwapCommand.Parse(typed);
         if (slots == null) return;
         if (!_ch.SwapSlots(slots.Value.A, slots.Value.B, buffersFollow: false)) return;   // no M59B0 remap (MAINMOD2.BAS:3432-3442)
-        SaveChar();
+        SaveChar(SaveCause.ItemsMoved, "swap");
         RefreshPack();
         RefreshBuffers();
         Log(SwapCommand.Done);   // sub085B (MAINMOD2.BAS:3439), the Messages window alone
@@ -1038,7 +1038,7 @@ public partial class DungeonWindow : Window
             ExitedToMainMenu = true;
             CrashLog.Note("closing: q, Exit to Main Menu");
             using var journal = SaveJournal.Because("Exit to Main Menu");
-            SaveChar();
+            SaveChar(SaveCause.ExitToMainMenu);
             // M6023 is set, so sub1738 runs sub16CC before it shows frmMenu (MAINMOD2.BAS:6322-6325)
             await PartyUnload.Run(DialogOwner, _party, SavesDir, Say);
             Close();
@@ -1336,7 +1336,7 @@ public partial class DungeonWindow : Window
             // here - cmdCompanion_Click clears M4ED4 and repaints, and there is no message.
             DropCompanion(_ch, i);
         }
-        SaveChar();
+        SaveChar(SaveCause.CompanionLetGo);
         RefreshCompanions();
         Redraw(sub0956: false);
     }
@@ -1375,7 +1375,7 @@ public partial class DungeonWindow : Window
         string? typed = await AskFor($"Name {_ch.CompanionName(i)}", "New Name?");
         if (typed == null) return;
         if (_ch.Companions[i] is Companion named) named.Name = typed.Trim();
-        SaveChar();
+        SaveChar(SaveCause.CompanionNamed, typed.Trim());
         RefreshCompanions();
     }
 
@@ -1520,7 +1520,7 @@ public partial class DungeonWindow : Window
             if (Engaged) { Say("You cannot rearrange the party during combat!"); return; }
             string? leader = _party.Swap(p.Index, which);
             _captionNamed = true;   // mdrmulSwitch, then the caption set outright (FRMGROUP.BAS:240, 247-249)
-            SaveChar();
+            SaveChar(SaveCause.PartyChanged);
             RefreshParty();
             Redraw(sub0956: false);
             if (leader != null) Log(leader);   // a sub085B (FRMGROUP.BAS:243); it went to the label, and only there
@@ -1548,7 +1548,7 @@ public partial class DungeonWindow : Window
             string said = "";
             if (Party.GiveItem(_ch, to, slot, it, Lookup, line => said = line, FiledFor(to)) is string no)
             { GiveRefused(to, no); return; }
-            SaveChar();
+            SaveChar(SaveCause.Gave, it?.Name);
             RefreshPack();
             RefreshParty();
             if (said != "") Say(said);
@@ -1846,7 +1846,7 @@ public partial class DungeonWindow : Window
         // and nothing is said either way: sub0F74's only lines are its four refusals (MAINMOD2.BAS:
         // 1734, 1786, 1816, 1818). "You equip the X.", "You unequip the X." and "... feel a chill.
         // It is cursed and will not come off." were this port's.
-        RefreshPack(); SaveChar();
+        RefreshPack(); SaveChar(SaveCause.Equipped, it?.Name);
     }
 
     private Item? Lookup(short id) => _itemsById.TryGetValue(id, out var it) ? it : null;
@@ -1955,7 +1955,7 @@ public partial class DungeonWindow : Window
     {
         bool gave = await GiveFlow.Run(DialogOwner, _party.Members, _ch, Lookup, FiledFor, Say, Tell);
         if (!gave) return;
-        SaveChar(); RefreshPack(); RefreshParty();
+        SaveChar(SaveCause.Gave); RefreshPack(); RefreshParty();
     }
 
     /// <summary>Alt+1..4 and the party keys, which only mean anything with more than one member.</summary>
@@ -2007,7 +2007,7 @@ public partial class DungeonWindow : Window
                 if (_party.Size == 1) { Log(Party.NobodyToPoolTo); return true; }
                 _party.PoolGold();
                 Log(Party.PoolCompleted(_ch));
-                SaveChar(); RefreshParty(); Redraw(sub0956: false);
+                SaveChar(SaveCause.Command, "pool gold"); RefreshParty(); Redraw(sub0956: false);
                 return true;
             }
             case Key.L:
@@ -2035,7 +2035,7 @@ public partial class DungeonWindow : Window
         if (!_party.Remove(leaving)) return;
         // they stay where they are, as a character left behind in the dungeon does
         leaving.DungeonLevel = _level; leaving.X = _nav.X; leaving.Y = _nav.Y;
-        leaving.Save(Folder.CharacterFile(leaving.Name));
+        leaving.Save(SavesDir, SaveCause.PartyChanged, "left the party");
         SaveJournal.Unloaded(leaving, "Leave", saved: true);
         // sub1776's "frmParty!lblCall = "UPDATE"" (MULTIMOD.BAS:755, 701-702): anyone at nought leaves too
         // (FRMGROUP.BAS:321-346), before mdrmulSwitch and sub1536 (756-757)
@@ -2159,7 +2159,7 @@ public partial class DungeonWindow : Window
         var before = Spot;   // a spell that moves the party redraws the maze (MAINMOD2.BAS:1209-1210, 1347-1349, 5900)
         var (cast, msg) = await CastSpellHere(spell, itemLevel: 0);
         if (cast && SpellEffect.Of(spell) != SpellEffect.Passwall) Audio.PlaySpell(spell);   // sub1005, after the Select (1396-1403)
-        SaveChar();
+        SaveChar(SaveCause.SpellCast, spell.Name);
         ShowCastLine(msg);
         Redraw(sub0956: Spot != before);
     }
@@ -2320,7 +2320,7 @@ public partial class DungeonWindow : Window
                 // "l01B0.M59BB = Chars(m00A6).M59BB" (MAINMOD2.BAS:1323), m00A6 = 0: slot 0, the leader,
                 // whoever cast it - X and Y come from the same slot (1321-1322)
                 them.Area = _party.Members[0].Area ?? _nav.Floor.AreaIdAt(_nav.X, _nav.Y);
-                them.Save(Folder.CharacterFile(them.Name));
+                them.Save(SavesDir, SaveCause.SpellCast, spell.Name);
                 return $"Fetch of \"{them.Name}\" was successful!";
             }
 
@@ -2358,7 +2358,7 @@ public partial class DungeonWindow : Window
             int area = _nav.Floor.AreaIdAt(_nav.X, _nav.Y);
             var bodies = Character.LoadAllFrom(SavesDir)
                 .Where(c => c.IsDead && c.Name != _ch.Name && !PendingRaise.IsPending(c)
-                            && _party.Members.All(m => m.CarryingCharacter != c.Name)
+                            && _party.Members.All(m => !m.IsCarryingCharacter(c))
                             && c.DungeonLevel == _level && c.DungeonLevel >= 1 && c.DungeonLevel <= _dungeon.Count
                             && SavedArea(c) == area)
                 .ToList();
@@ -2410,7 +2410,7 @@ public partial class DungeonWindow : Window
             // spot. The chance is off the body's own file - natural CON.
             int chance = Rules.SpellRaiseChance(body.Stats[(int)Stat.Con], effect, body.CauseOfDeath);
             PendingRaise.Initiate(body, _ch, chance, effect);
-            body.Save(Folder.CharacterFile(body.Name));
+            body.Save(SavesDir, SaveCause.SpellCast, spell.Name);
             RefreshParty();
             // the closing line names the body from the morgue list, whatever the party's size
             // (MAINMOD2.BAS:1374-1375)
@@ -2498,7 +2498,7 @@ public partial class DungeonWindow : Window
             // sets it only here, so it cannot fire on some later step.
             _forceSettle = true;
 
-            if (to.Level != _level) ChangeLevel(to.Level, to.X, to.Y, settle: false);
+            if (to.Level != _level) ChangeLevel(to.Level, to.X, to.Y, settle: false, cause: SaveCause.Teleported);
             else _nav.SetPosition(to.X, to.Y);
 
             // The arrival is "sub0835 gv1D6C : mdrmazShowMaze" (MAINMOD2.BAS:5899-5900): the whole
@@ -2595,7 +2595,7 @@ public partial class DungeonWindow : Window
                 if (!_ch.HasSanctuary) return "\"Set Sanctuary\" has not been cast!";
                 Spend();
                 int sx = _ch.SanctuaryX - 1, sy = _ch.SanctuaryY - 1, lvl = Math.Clamp(_ch.SanctuaryLevel, 1, _dungeon.Count);
-                if (lvl != _level) ChangeLevel(lvl, sx, sy, settle: false);
+                if (lvl != _level) ChangeLevel(lvl, sx, sy, settle: false, cause: SaveCause.Teleported);
                 else _nav.SetPosition(sx, sy);
                 // "sub0835 gv1D6C : mdrmazShowMaze" (1348-1349): the square routine where you land,
                 // then the area - ArriveBySpell. The port had settled the area
@@ -2751,18 +2751,17 @@ public partial class DungeonWindow : Window
         // (MULTIMOD.BAS:454-458), before the dead are turned away - and a refusal from here on
         // unloads them with those flags saved (mdrcharUnload, MAINMOD.BAS:419-423)
         Party.ShareLostFlags(_party.Members[0], who);
-        string whoFile = Folder.CharacterFile(who.Name);
         if (who.IsDead)
         {
             // MAINMOD2.BAS:3478-3499, in this order: monsters here, the body in your arms, and then
             // a raise waiting on them is offered (fn16B5) or they are simply dead
-            if (MonstersHere) { Say("Cannot raise character in Combat!"); who.Save(whoFile); return; }
-            if (_ch.CarryingCharacter != "" && _ch.CarryingCharacter.TrimEnd() == who.Name.TrimEnd())
-            { Say("Drop the character before you raise them!"); who.Save(whoFile); return; }
+            if (MonstersHere) { Say("Cannot raise character in Combat!"); who.Save(SavesDir, SaveCause.JoinedParty, "refused"); return; }
+            if (_ch.IsCarryingCharacter(who))
+            { Say("Drop the character before you raise them!"); who.Save(SavesDir, SaveCause.JoinedParty, "refused"); return; }
             if (!PendingRaise.IsPending(who))
             {
                 Say($"\"{who.Name.TrimEnd()}\" is Dead!  Cast a Resurrect spell on the character to have them re-join!");
-                who.Save(whoFile);
+                who.Save(SavesDir, SaveCause.JoinedParty, "refused");
                 return;
             }
             // they are being loaded into a party, so the offer names them (UBound(Chars) > m00A6)
@@ -2778,7 +2777,7 @@ public partial class DungeonWindow : Window
         SavePos();
         who.DungeonLevel = _party.Leader.DungeonLevel; who.X = _party.Leader.X; who.Y = _party.Leader.Y;
         // a refusal here unloads them too, saved as they stand (mdrcharUnload, MAINMOD.BAS:419-423)
-        if (_party.WhyCannotJoin(who) is string refused) { Say(refused); who.Save(whoFile); return; }
+        if (_party.WhyCannotJoin(who) is string refused) { Say(refused); who.Save(SavesDir, SaveCause.JoinedParty, "refused"); return; }
         _party.Add(who);
         SaveJournal.Loaded(who, $"Ask to Join, joining the party of \"{_party.Leader.Name.TrimEnd()}\"");
         // sub154A (MAINMOD2.BAS:3511) runs mdrcharGetCarry for the newcomer (MULTIMOD.BAS:380): a
@@ -2787,7 +2786,7 @@ public partial class DungeonWindow : Window
         // and then "frmParty!lblCall = "UPDATE"" (MULTIMOD.BAS:382): anyone at nought leaves (FRMGROUP.BAS:321-346)
         PruneTheDead();
         Sub0BDE(who);   // "If fn0EEF() > False Then sub0BDE UBound(Chars)" (MAINMOD2.BAS:3512)
-        SaveChar();
+        SaveChar(SaveCause.JoinedParty, who.Name);
         // and nothing is said: the join case writes no line on success (3496-3511)
         RefreshParty(); RefreshSheetSpells(); Redraw(sub0956: false);
     }
@@ -2802,9 +2801,8 @@ public partial class DungeonWindow : Window
     private async System.Threading.Tasks.Task<bool> OfferPendingRaise(Character who, bool alone)
     {
         PendingRaise.Prepare(who);
-        string file = Folder.CharacterFile(who.Name);
         Audio.Beep();                                       // fn16B5's Beep (MAINMOD2.BAS:336)
-        if (!await Confirm(PendingRaise.Offer(who, alone), PendingRaise.OfferTitle)) { who.Save(file); return false; }
+        if (!await Confirm(PendingRaise.Offer(who, alone), PendingRaise.OfferTitle)) { who.Save(SavesDir, SaveCause.Raised, "declined"); return false; }
         var outcome = PendingRaise.Accept(_rng, who, RaceData.ByName(who.Race), Lookup, alone, out string by);
         foreach (string line in outcome.Lines)
         {
@@ -2814,10 +2812,10 @@ public partial class DungeonWindow : Window
             if (PendingRaise.BoxTitleFor(line) is string title) await Tell(title, line);
             else Say(line);
         }
-        if (!outcome.Raised) { who.Save(file); return false; }
+        if (!outcome.Raised) { who.Save(SavesDir, SaveCause.Raised, "failed"); return false; }
         // sub0578 - the guild's line (MAINMOD2.BAS:373)
         GuildLog.Append(SavesDir, GuildData.IndexOf(who.Guild.Guild), GuildLog.Wrote.Resurrected(who.Name, by));
-        who.Save(file);
+        who.Save(SavesDir, SaveCause.Raised);
         return true;
     }
 
@@ -3022,7 +3020,7 @@ public partial class DungeonWindow : Window
         // and only there - FRMCHAR3 has no message label of its own
         foreach (string line in lines.Where(l => ItemUse.SoundIn(l) == null && l != "")) Log(line);
         if (ItemUse.ChangesStats(_ch, slot, it)) SpellListChecked();   // sub1658 (MAINMOD2.BAS:6230)
-        SaveChar();
+        SaveChar(SaveCause.ItemUsed, it.Name);
         Redraw(sub0956: false);
     }
 
@@ -3072,7 +3070,7 @@ public partial class DungeonWindow : Window
         ShowCastLine(msg);
         foreach (string line in lines.Where(l => ItemUse.SoundIn(l) == null && l != "")) Log(line);
         if (cast && ItemUse.ChangesStats(who, slot, it)) SpellListChecked();   // sub1658 (MAINMOD2.BAS:6230)
-        SaveChar();
+        SaveChar(SaveCause.ItemUsed, it.Name);
         Redraw(sub0956: Spot != before);
         return cast;
     }
@@ -3118,7 +3116,7 @@ public partial class DungeonWindow : Window
         // that went through moves the selection on to the next row
         if (idx < Character.PackSize - 1) PackList.SelectedIndex = idx + 1;
         // the drop itself is silent (FRMCHAR3.BAS:227-246); "It is gone." was the port's
-        SaveChar();
+        SaveChar(SaveCause.ItemsMoved, "dropped");
         Redraw(sub0956: false);
     }
 
@@ -3421,7 +3419,7 @@ public partial class DungeonWindow : Window
                 _party.Remove(m);
                 if (wasShown) _party.Select(0);           // sub0908 hands the screen to the leader (MULTIMOD.BAS:78-84)
                 _shownSlot = _party.SelectedIndex;   // M5E4F: sub1536 gv1A84 closes sub0908 (MULTIMOD.BAS:95)
-                m.Save(Folder.CharacterFile(m.Name));
+                m.Save(SavesDir, SaveCause.Teleported, "separated from the party");
                 SaveJournal.Unloaded(m, "separated from the party (a teleporter)", saved: true);
             }
             // "If l0012 = True Then ... frmParty!lblCall = "UPDATE": sub1776" (MULTIMOD.BAS:88-95): once
@@ -3430,7 +3428,7 @@ public partial class DungeonWindow : Window
             if (_party.Size < sizeBefore) PruneTheDead();
             ApplyLost();
 
-            if (lead.Level != _level) ChangeLevel(lead.Level, lead.X, lead.Y);
+            if (lead.Level != _level) ChangeLevel(lead.Level, lead.X, lead.Y, cause: SaveCause.Teleported);
             else _nav.SetPosition(lead.X, lead.Y);
             RefreshParty(); RefreshSheetSpells();
 
@@ -3445,7 +3443,7 @@ public partial class DungeonWindow : Window
             // teleporter landing on a teleporter fires that one too, and so on. A random one never
             // lands on a teleporter (1798-1808), and the shipped maps hold no loop (selfcheck).
             string square = RerunSquare();
-            SettleArea();
+            SettleArea(SaveCause.Teleported);
             return square;   // the new square's label: the re-run blanks it first (1545)
         }
     }
@@ -3458,7 +3456,7 @@ public partial class DungeonWindow : Window
     /// then sub0A91 reads the new room (MAZEMOD.BAS:1468) and an engaged group there gets its
     /// arrival round (1469-1471). True if a group now stands waiting in front of you.
     /// </summary>
-    private bool SettleArea()
+    private bool SettleArea(string cause = SaveCause.EnteredArea)
     {
         var here = (_level, _nav.Floor.AreaIdAt(_nav.X, _nav.Y));
         // gv1D6A, set by a teleporter square, the Teleport spell and the chest's Teleporter trap,
@@ -3475,14 +3473,14 @@ public partial class DungeonWindow : Window
         // "frmParty!lblCall = "UPDATE"" (MAZEMOD.BAS:827), whatever the leave round did (its own is 819):
         // anyone at nought leaves the party (FRMGROUP.BAS:321-346) before the save and sub0956 (832-842)
         PruneTheDead();
-        if (wiped) { _loadedArea = here; SaveChar(); Arrived(); return false; }
+        if (wiped) { _loadedArea = here; SaveChar(cause); Arrived(); return false; }
         // A changed area or level is also when mdrmazShowMaze writes the party: m01C8 is set False
         // only then (MAZEMOD.BAS:797-800), and with it "If Not gv1A66.M5F80 Then m01C2 =
         // fn04ED(Chars(gv1A84))" for everyone (MAZEMOD.BAS:834-842) - after the old room is
         // written back and given its leave round (812-818), before the new one is read (1468).
         // The port wrote nothing on a walk from one area to the next, so a game that died took
         // you back to wherever the last stairs, fight or trade had left the record.
-        SaveChar();
+        SaveChar(cause);
         Arrived();
         return LoadArea(arrivalRound: true);
     }
@@ -3542,7 +3540,7 @@ public partial class DungeonWindow : Window
         // the block's UPDATE (MAZEMOD.BAS:827): anyone at nought leaves the party (FRMGROUP.BAS:321-346)
         PruneTheDead();
         // fn04ED for everyone (834-842) and the rest of the block, whether or not the party lived
-        SaveChar();
+        SaveChar(SaveCause.AreaReloaded);
         Arrived();
     }
 
@@ -3757,10 +3755,10 @@ public partial class DungeonWindow : Window
     private void Sub0930(Character who)
     {
         who.Sub0930Head(Lookup);   // 3026-3033: companions, carry, sub048C
-        who.Save(Folder.CharacterFile(who.Name));
+        who.Save(SavesDir, SaveCause.Died);
         if (_party.Size > 1) { PruneTheDead(); return; }
         if (!who.IsDead) SetDead(who);
-        SaveChar();
+        SaveChar(SaveCause.Died);
         OfferRescue();
         if (who.IsDead && PendingRaise.IsPending(who)) _ = Sub0930RaiseOffer(who);
     }
@@ -3777,14 +3775,13 @@ public partial class DungeonWindow : Window
     {
         try
         {
-            string file = Folder.CharacterFile(who.Name);
             // UBound(Chars) is 0 here - sub0930 left already for anybody in company - so the
             // offer is the wording for a character run alone
             if (!await OfferPendingRaise(who, alone: true))
             {
                 if (_ended) return;
                 PendingRaise.Forget(who);                    // M58E9 = 0, M58F9 = " " (3063-3064)
-                who.Save(file);                              // fn04ED (3065)
+                who.Save(SavesDir, SaveCause.Raised, "declined");                              // fn04ED (3065)
                 return;
             }
             if (_ended) return;
@@ -3802,7 +3799,7 @@ public partial class DungeonWindow : Window
     /// </summary>
     private void Sub14CC()
     {
-        SaveChar();
+        SaveChar(SaveCause.Raised);
         RefreshParty();
         if (_level <= 0)
         {
@@ -3811,7 +3808,7 @@ public partial class DungeonWindow : Window
                 foreach (var (lvl, nav) in _navs) _map.Merge(lvl, nav.Explored, nav.Floor.Width);
                 _map.Save(SavesDir);
                 _dstate.Save(SavesDir);
-                _party.SaveAll(Saves.DirFor(_gameDir));
+                _party.SaveAll(Saves.DirFor(_gameDir), SaveCause.Raised);
             }
             catch { /* non-fatal, as WaitForRescue */ }
             Close();
@@ -3861,7 +3858,7 @@ public partial class DungeonWindow : Window
             //
             // This port called SelectNextAble whenever anyone died, so a party member dying two
             // slots away moved the selection off the character you were running.
-            SaveChar();
+            SaveChar(SaveCause.Died);
             PruneTheDead();
             RefreshParty();
             Redraw();
@@ -3871,7 +3868,7 @@ public partial class DungeonWindow : Window
         // nobody left standing. The body stays exactly where it fell - MAINMOD2.BAS:3040 only
         // offers the morgue when DungeonLevel is 0, and "Wait for Rescue" otherwise - so the port
         // no longer spirits it home.
-        SaveChar();
+        SaveChar(SaveCause.Died);
         OfferRescue();
     }
 
@@ -3941,7 +3938,7 @@ public partial class DungeonWindow : Window
         var said = _party.RemoveTheDead(c =>
         {
             using (SaveJournal.Because("death"))
-                c.Save(Folder.CharacterFile(c.Name));
+                c.Save(SavesDir, SaveCause.Died, "out of the party");
             SaveJournal.Unloaded(c, "death: out of the party", saved: true);
         }, SetDead);
         // "If l0118 = gv1A82 Then l011A = True" (FRMGROUP.BAS:336-338) ... "If l011A = True Then sub1536 Me" (360-361):
@@ -4023,7 +4020,7 @@ public partial class DungeonWindow : Window
             foreach (var (lvl, nav) in _navs) _map.Merge(lvl, nav.Explored, nav.Floor.Width);
             _map.Save(SavesDir);
             _dstate.Save(SavesDir);
-            _party.SaveAll(Saves.DirFor(_gameDir));
+            _party.SaveAll(Saves.DirFor(_gameDir), SaveCause.Rescued);
         }
         catch { /* non-fatal */ }
         Close();
@@ -4095,7 +4092,7 @@ public partial class DungeonWindow : Window
             _party.Remove(m);
             if (wasShown) _party.Select(0);   // sub0908 hands the screen to the leader (MULTIMOD.BAS:78-84)
             _shownSlot = _party.SelectedIndex;   // M5E4F: sub1536 gv1A84 closes sub0908 (MULTIMOD.BAS:95)
-            m.Save(Folder.CharacterFile(m.Name));
+            m.Save(SavesDir, SaveCause.Chute, "separated from the party");
             SaveJournal.Unloaded(m, "separated from the party (a chute)", saved: true);
         }
         // sub0908's UPDATE once anyone has gone (MULTIMOD.BAS:88-95): anyone at nought left with the
@@ -4107,13 +4104,13 @@ public partial class DungeonWindow : Window
             PruneTheDead();
         }
         ApplyLost();
-        if (leaderLevel != from) ChangeLevel(leaderLevel, x, y);
+        if (leaderLevel != from) ChangeLevel(leaderLevel, x, y, cause: SaveCause.Chute);
         else
         {
-            SaveChar();
+            SaveChar(SaveCause.Chute);
             // the leader stayed: mdrmazShowMaze still follows the square's effects (MAZEMOD.BAS:1892-1895),
             // so an area entered by stepping onto this chute is settled now, not on the next tick
-            SettleArea();
+            SettleArea(SaveCause.Chute);
         }
 
         // TAKE always, and a walk only when the leader went down with a party behind them, runs the
@@ -4190,7 +4187,7 @@ public partial class DungeonWindow : Window
         return "";   // nothing to take: t does nothing (MAINMOD2.BAS:3946-4010)
     }
 
-    private void ChangeLevel(int newLevel, int x, int y, bool settle = true)
+    private void ChangeLevel(int newLevel, int x, int y, bool settle = true, string cause = SaveCause.Stairs)
     {
         // fn0A0B, which every change of level goes through: the limited build refuses a level past
         // its last, says so in the list, and stays on the last (MAZEMOD.BAS:418-422)
@@ -4207,7 +4204,7 @@ public partial class DungeonWindow : Window
         // (MAINMOD2.BAS:3968-3969, 3988-3989). A caller that runs the square routine first leaves
         // it to that routine, and the area after it (ArriveBySpell), as sub0835 comes before
         // mdrmazShowMaze in mdrcharTeleport (MAINMOD2.BAS:5899-5900)
-        if (settle) SettleArea();
+        if (settle) SettleArea(cause);
         // MAZEMOD.BAS:1632-1637 - going deeper than anyone ever has is worth a line in the guild
         // log, but only if you know what level you are on
         if (!_ch.LostLevel && _dstate.NoteDepth(newLevel))
@@ -4215,7 +4212,7 @@ public partial class DungeonWindow : Window
             GuildLog.Append(SavesDir, GuildData.IndexOf(_ch.Guild.Guild), GuildLog.Wrote.FirstToLevel(_ch.Name, newLevel));
             _dstate.Save(SavesDir);
         }
-        SaveChar();
+        SaveChar(cause);
     }
 
     /// <summary>
@@ -4274,8 +4271,9 @@ public partial class DungeonWindow : Window
     {
         foreach (var m in _party.Members.Where(m => m.CarryingCharacter != "" && (only == null || m == only)))
         {
-            string path = Folder.CharacterFile(m.CarryingCharacter);
-            if (!System.IO.File.Exists(path)) { m.CarryingCharacter = ""; continue; }
+            // the body is found by its id, the name of its log (docs/design/SAVES-0.2.md 3.2)
+            string? path = m.CarryingCharacterId is string carried ? Folder.CharacterFile(carried) : null;
+            if (path == null || !System.IO.File.Exists(path)) { m.CarryingCharacter = ""; continue; }
             try
             {
                 var body = Character.Load(path);
@@ -4283,7 +4281,7 @@ public partial class DungeonWindow : Window
                 // "l0830.M59BB = Chars(Me).M59BB" (MAINMOD2.BAS:5992); walking out to town, the
                 // city form has set the carrier's to -1 first (FRMCTYM.BAS:112, then 118)
                 body.Area = m.DungeonLevel <= 0 ? -1 : m.Area;
-                body.Save(path);
+                body.Save(SavesDir, SaveCause.BodyDelivered, m.Name);
             }
             catch { }
         }
@@ -4311,18 +4309,18 @@ public partial class DungeonWindow : Window
     ///
     /// Position is not skipped either: <see cref="SavePos"/> only moves the in-memory character.
     /// </summary>
-    private void SaveChar()
+    private void SaveChar(string cause, string? detail = null)
     {
         try
         {
-            using var journal = SaveJournal.Because("autosave");
+            using var journal = SaveJournal.Because(cause);
             // each form writes its own placement back in Form_Unload; the port has one save
             SaveWindowLayout();
             SavePos();
             foreach (var (lvl, nav) in _navs) _map.Merge(lvl, nav.Explored, nav.Floor.Width);
             _map.Save(SavesDir);
             _dstate.Save(SavesDir);
-            if (!_options.NoAutoSave) _party.SaveAll(Saves.DirFor(_gameDir));
+            if (!_options.NoAutoSave) _party.SaveAll(Saves.DirFor(_gameDir), cause, detail);
         }
         catch { /* non-fatal */ }
     }
@@ -4865,7 +4863,7 @@ public partial class DungeonWindow : Window
     /// Information window in <see cref="PartyOptionsDialog"/>.
     /// </summary>
     private void ShowPartyOptions() =>
-        PartyOptionsDialog.Show(DialogOwner, _party, () => { SaveChar(); RefreshParty(); RefreshCombat(); Focus(); });
+        PartyOptionsDialog.Show(DialogOwner, _party, () => { SaveChar(SaveCause.PartyOptions); RefreshParty(); RefreshCombat(); Focus(); });
 
     /// <summary>
     /// Pick up a body, or put down the one you have. You can carry one thing: a fallen character
@@ -4882,7 +4880,7 @@ public partial class DungeonWindow : Window
         // fn1521 case 76 (MAINMOD2.BAS:3690): "If Chars(Me).Ailments(mc01EC) = 0", silently
         if (_ch.Paralysed) return;
         if (PutDownWhatIsCarried() is not string said) return;
-        SaveChar();
+        SaveChar(SaveCause.BodyDropped);
         Log(said);   // a sub085B (MAINMOD2.BAS:3694, 3698); it went to lblSquareInfo, and only there
         Redraw(sub0956: false);
     }
@@ -4927,7 +4925,7 @@ public partial class DungeonWindow : Window
         int area = _nav.Floor.AreaIdAt(_nav.X, _nav.Y);
         var here = Character.LoadAllFrom(SavesDir)
             .Where(c => c.IsDead && c.Name != _ch.Name
-                        && _party.Members.All(m => m.CarryingCharacter != c.Name)
+                        && _party.Members.All(m => !m.IsCarryingCharacter(c))
                         && c.DungeonLevel == _level && c.DungeonLevel >= 1 && c.DungeonLevel <= _dungeon.Count
                         && SavedArea(c) == area)
             .ToList();
@@ -4945,9 +4943,9 @@ public partial class DungeonWindow : Window
         string? dropped = PutDownWhatIsCarried();
         if (dropped != null) Say(dropped);
 
-        _ch.CarryingCharacter = who.Name;
+        _ch.Carry(who);
         _ch.CarryingCompanion = -1;
-        SaveChar();
+        SaveChar(SaveCause.BodyPickedUp, who.Name);
         Say(Interact.NowCarrying(_ch, who.Name));
         Redraw(sub0956: false);
     }
@@ -5992,7 +5990,7 @@ public partial class DungeonWindow : Window
             ShowChest();
             RefreshCombat();
             RefreshParty();
-            SaveChar();
+            SaveChar(SaveCause.ChestOpened);
             return;
         }
 
@@ -6021,7 +6019,7 @@ public partial class DungeonWindow : Window
                 Out(TreasureFrom(owner, chestClass, chestLocked, level, finding));
                 RefreshParty();
                 RefreshPack();
-                SaveChar();
+                SaveChar(SaveCause.ChestOpened);
             };
         }
         chest.ChestEmptied();
@@ -6052,7 +6050,7 @@ public partial class DungeonWindow : Window
         // empty, until the next change of area.
         RefreshCombat();
         RefreshParty();
-        SaveChar();
+        SaveChar(SaveCause.ChestOpened);
         HoldUntil(AfterChestOpened(goldLine, treasure));
     }
 
@@ -6298,7 +6296,7 @@ public partial class DungeonWindow : Window
             _party.Remove(opener);                    // the leader's swap and unload end the same way
             if (wasShown) _party.Select(0);           // sub0908 hands the screen to the leader (MULTIMOD.BAS:78-84)
             _shownSlot = _party.SelectedIndex;   // M5E4F: sub1536 gv1A84 closes sub0908 (MULTIMOD.BAS:95)
-            opener.Save(Folder.CharacterFile(opener.Name));
+            opener.Save(SavesDir, SaveCause.ChestTeleport, "separated from the party");
             SaveJournal.Unloaded(opener, "separated from the party (a chest teleport)", saved: true);
             // sub0908 (MONSMOD.BAS:3590) ends, with the opener gone, in frmParty's UPDATE (MULTIMOD.BAS:88-95):
             // anyone the trap left at nought with the leader goes too (FRMGROUP.BAS:321-346)
@@ -6308,7 +6306,7 @@ public partial class DungeonWindow : Window
             // the party is still standing beside
             ShowChest();
             RefreshCombat(); RefreshParty(); RefreshSheetSpells();
-            SaveChar();
+            SaveChar(SaveCause.ChestTeleport);
             Redraw();
             return;
         }
@@ -6322,9 +6320,9 @@ public partial class DungeonWindow : Window
         if (_combat == _chest && _combat is { IsOver: true }) _combat = null;
         SavePos();
         Redraw();
-        SettleArea();
+        SettleArea(SaveCause.ChestTeleport);
         RefreshCombat(); RefreshParty();
-        SaveChar();
+        SaveChar(SaveCause.ChestTeleport);
     }
 
     /// <summary>
@@ -6514,7 +6512,7 @@ public partial class DungeonWindow : Window
             WaitBtn.Content = _level > 0 ? "_Wait for Rescue" : "_Visit the Morgue";
             RefreshCombat();
             RefreshParty();
-            SaveChar();
+            SaveChar(SaveCause.Died, "the party fell");
             // alone, it is sub0930's dead screen (MAINMOD2.BAS:3039-3057): the port had left the
             // fight panel, the chest and its trap panel up, with the button laid over them.
             // All of sub0930, not its dead screen alone: sub0A64 calls it for the character at nought
@@ -6547,7 +6545,7 @@ public partial class DungeonWindow : Window
         // order (FRMGROUP.BAS:418-422) and repaints the Option column. The port had repainted the
         // window only during the round, so "Fight" or the spell stayed up after it.
         RefreshParty();
-        SaveChar();
+        SaveChar(SaveCause.FightWon);
         Focus();
     }
 
@@ -6627,7 +6625,7 @@ public partial class DungeonWindow : Window
             if (_awaitingRescue) { _awaitingRescue = false; _combat = null; HideMonsters(); WaitForRescue(); return; }
             _combat = null;
             HideMonsters();
-            SaveChar();
+            SaveChar(SaveCause.Waited);
             WaitForRescue();
         }
         catch (Exception ex)

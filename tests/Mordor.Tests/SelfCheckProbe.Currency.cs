@@ -160,13 +160,15 @@ public static partial class SelfCheckProbe
         {
             var s = Character.Create("Saver", RaceData.All[0], Alignment.Neutral, Sex.Male, new[] { 15, 15, 15, 15, 15, 15 });
             s.GoldOnHand = C(10.5m); s.GoldInBank = C(-0.25m);
-            s.Save(tmp);
+            SaveJson(s, tmp);
             string json = File.ReadAllText(tmp);
             Check("saved: the integer fields an older build reads",
                   json.Contains("\"GoldOnHand\": 10,") && json.Contains("\"GoldInBank\": 0,"), true);
             Check("saved: the exact figures beside them", json.Contains("\"GoldOnHandExact\": 10.5") && json.Contains("\"GoldInBankExact\": -0.25"), true);
-            var back = Character.Load(tmp);
+            var back = LoadJson(tmp);
             Check("loaded: exactly what was saved", $"{back.GoldOnHand}/{back.GoldInBank}", "10.5/-0.25");
+            var logged = LogRoundTrip(s);
+            Check("... and through the game's own save and load, its log", $"{logged.GoldOnHand}/{logged.GoldInBank}", "10.5/-0.25");
 
             // an older build reads the file: it knows only the integers, and skips the rest
             var old = System.Text.Json.JsonSerializer.Deserialize<OlderSave>(json)!;
@@ -174,21 +176,21 @@ public static partial class SelfCheckProbe
 
             // a save from before: no exact field at all
             s.GoldOnHand = 1500; s.GoldInBank = 2312;
-            s.Save(tmp);
+            SaveJson(s, tmp);
             json = File.ReadAllText(tmp);
             Check("whole gold writes no exact figure (the file as it always was)", json.Contains("Exact"), false);
-            Check("an old save loads unchanged", $"{Character.Load(tmp).GoldOnHand}/{Character.Load(tmp).GoldInBank}", "1500/2312");
+            Check("an old save loads unchanged", $"{LoadJson(tmp).GoldOnHand}/{LoadJson(tmp).GoldInBank}", "1500/2312");
 
             // an exact figure that no longer agrees with the integer (the integer edited by hand): the integer wins
             File.WriteAllText(tmp, json.Replace("\"GoldOnHand\": 1500,", "\"GoldOnHand\": 12, \"GoldOnHandExact\": 10.5,"));
-            Check("an exact figure that disagrees with the integer is not believed", Character.Load(tmp).GoldOnHand.ToString(), "12");
+            Check("an exact figure that disagrees with the integer is not believed", LoadJson(tmp).GoldOnHand.ToString(), "12");
             File.WriteAllText(tmp, json.Replace("\"GoldOnHand\": 1500,", "\"GoldOnHandExact\": 12.75, \"GoldOnHand\": 12,"));
-            Check("... and one that agrees is, in either order", Character.Load(tmp).GoldOnHand.ToString(), "12.75");
+            Check("... and one that agrees is, in either order", LoadJson(tmp).GoldOnHand.ToString(), "12.75");
 
             // ---- a save past the range never costs the file ----
             File.WriteAllText(tmp, json.Replace("\"GoldOnHand\": 1500,", "\"GoldOnHand\": 99999999999999999, \"GoldOnHandExact\": 1e40,")
                                        .Replace("\"GoldInBank\": 2312,", "\"GoldInBank\": -1e30,"));
-            var big = Character.Load(tmp);
+            var big = LoadJson(tmp);
             Check("a whole part past Currency, past a long, an exact past a decimal: held to the range, the file loads",
                   $"{big.Name} {big.GoldOnHand == VbCurrency.Saturate(long.MaxValue)} {big.GoldInBank == VbCurrency.Saturate(long.MinValue)}", "Saver True True");
         }

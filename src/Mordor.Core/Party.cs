@@ -747,23 +747,31 @@ public sealed class Party
         foreach (var c in Members) { c.DungeonLevel = level; c.X = x; c.Y = y; }
     }
 
-    public void SaveAll(string savesDir)
+    /// <summary>
+    /// Every member saved for <paramref name="cause"/> (<see cref="SaveCause"/>, required) with its
+    /// <paramref name="detail"/>: a record appended to each log that changed (<see cref="Character.Save"/>).
+    /// A member that cannot be written is passed over; the others are still saved.
+    /// </summary>
+    public void SaveAll(string savesDir, string cause, string? detail = null)
     {
+        SaveCause.Require(cause);
         Directory.CreateDirectory(savesDir);
         foreach (var c in Members)
-            try { c.Save(new SaveFolder(savesDir).CharacterFile(c.Name)); } catch { }
+            try { c.Save(savesDir, cause, detail); } catch { }
     }
 
     /// <summary>
     /// <see cref="SaveAll"/>, saying whether every member was written: false when the folder could
-    /// not be made or any member's save failed (the others are still written, as there). Throws nothing.
+    /// not be made or any member's save failed (the others are still written, as there). Throws
+    /// nothing but for a save without a cause (<see cref="SaveCause.Require"/>).
     /// </summary>
-    public bool TrySaveAll(string savesDir)
+    public bool TrySaveAll(string savesDir, string cause, string? detail = null)
     {
+        SaveCause.Require(cause);
         try { Directory.CreateDirectory(savesDir); } catch { return false; }
         bool all = true;
         foreach (var c in Members)
-            try { c.Save(new SaveFolder(savesDir).CharacterFile(c.Name)); } catch { all = false; }
+            try { c.Save(savesDir, cause, detail); } catch { all = false; }
         return all;
     }
 
@@ -901,8 +909,9 @@ public sealed class Party
             foreach (string id in remembered)
             {
                 if (id == leader.Id) continue;
-                // the record names a character by id: one whose file is gone is named by that id
-                string f = Storage.WorldIds.Of(index, id)?.File ?? "";
+                // the record names a character by id, its log's name: one whose log is gone is named by that id,
+                // and one held back (a corrupted log, a name to change) does not load, said as a deleted one is
+                string f = new SaveFolder(savesDir).CharacterFile(id);
                 Character them;
                 try { them = Character.Load(f); }
                 catch

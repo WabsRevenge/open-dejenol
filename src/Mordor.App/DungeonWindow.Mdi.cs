@@ -197,7 +197,7 @@ public partial class DungeonWindow
         WireDragAndDrop();
         // the mods' Objects & Spells commands, if any (docs/MODDING.md)
         ModSlots.AddObjectsCommands(PackModButtons, () => new Mordor.Modding.ObjectsCommandContext(_ch, inDungeon: true, inCombat: Engaged, Say, Lookup),
-            () => { SaveChar(); RefreshPack(); RefreshBuffers(); Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch)); });
+            () => { SaveChar(SaveCause.Command, "by a mod"); RefreshPack(); RefreshBuffers(); Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch)); });
         ModSlots.OnModsChanged(this, RefreshParty);   // a mod party column switched on or off
         // a mod freeing Objects & Spells and Party Information to any size (ModUI.FreeResize, the QoL's
         // Free window sizes), or holding them to their proportions again: as the mods ask now, and on every change
@@ -415,7 +415,7 @@ public partial class DungeonWindow
         Dragging.SourceLines(SheetSpellBox, i => i < _sheetSpells.Count ? DragPayload.Spell(SpellIndexOf(_sheetSpells[i].Spell)) with { Owner = _ch } : null);
         // the Companions page: a companion dragged onto another changes places with it
         // (picCompanion_DragDrop, FRMCHAR3.BAS:763-779), in a fight or out of one - it has no test
-        CompanionDrag.Wire(_companionPage.Pictures, () => _ch.Companions, Say, () => { SaveChar(); RefreshCompanions(); });
+        CompanionDrag.Wire(_companionPage.Pictures, () => _ch.Companions, Say, () => { SaveChar(SaveCause.ItemsMoved, "companions"); RefreshCompanions(); });
         // txtSpell_DragDrop (FRMCHAR3.BAS:845-849): a "SPELL" label dropped on the box puts its
         // caption, the spell's name (sub2424, FRMCHAR3.BAS:692), in it; anything else is ignored
         Dragging.Target(SheetSpellText, DragKind.Spell, p =>
@@ -471,7 +471,7 @@ public partial class DungeonWindow
             int onto = PackList.SelectedIndex;
             if (onto == p.Index) return;
             if (!_ch.SwapSlots(p.Index + 1, onto + 1)) return;   // SwapSlots takes the numbers you see
-            SaveChar();
+            SaveChar(SaveCause.ItemsMoved);
             RefreshPack();
             RefreshBufferButtons();
             Avalonia.Threading.Dispatcher.UIThread.Post(() => _charPanel.Show(_ch));
@@ -487,7 +487,7 @@ public partial class DungeonWindow
             if (slot < 0 || slot >= SpellBuffers.Count) return;
             // lblBuffer_DragDrop (FRMCHAR1.BAS:219-233), an empty slot included
             if (p.BufferValue(_ch) is int value) _ch.Buffers[slot] = value;
-            SaveChar();
+            SaveChar(SaveCause.ItemsMoved, "spell buffer");
             RefreshBufferButtons();
             // The Buffers page is rebuilt from scratch, and the button that just took the drop is
             // one of the ones thrown away - pulling it out of the tree while it is still handling

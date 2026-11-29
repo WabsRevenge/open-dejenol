@@ -128,18 +128,18 @@ public static partial class ModProbe
               System.Text.RegularExpressions.Regex.IsMatch(tw, @"Task MenuModsOpened\(\)\s*\{\s*var shut = Form\.Children\.OfType<Button>\(\)\.Where\(b => b != ExitBtn[^;]*;\s*foreach \(var b in shut\) b\.IsEnabled = false;[^}]*try \{ await ModStartup\.MainMenuOpened\(this\); \}\s*finally\s*\{[^}]*foreach \(var b in shut\) b\.IsEnabled = true;"), true);
         string city = PortSource("src/Mordor.App", "CityWindow.axaml.cs").Replace("\r\n", "\n");
         Check("the city raises Saved after its arrival save, and after its last save as it closes - each only when that save worked",
-              System.Text.RegularExpressions.Regex.IsMatch(city, @"RefreshSummary\(\); bool saved = Save\(\);\s*(//[^\n]*\n\s*)*if \(saved\) Mordor\.Modding\.ModHost\.Active\.SavePointReached\(Mordor\.Modding\.SavePointKind\.ArrivedInTown\);")
-              && System.Text.RegularExpressions.Regex.IsMatch(city, @"if \(_below != null\) \{ _below\.Close\(\); saved = Save\(\); \}\s*else \{ SaveWindowLayout\(\); saved = Save\(\); \}\s*(//[^\n]*\n\s*)*if \(saved\) Mordor\.Modding\.ModHost\.Active\.SavePointReached\(Mordor\.Modding\.SavePointKind\.GameEnded\);")
-              && System.Text.RegularExpressions.Regex.IsMatch(city, @"private bool Save\(\)\s*\{\s*try\s*\{\s*return _party\.TrySaveAll\(Saves\.DirFor\(_gameDir\)\);\s*\}\s*catch \{ return false;"), true);
+              System.Text.RegularExpressions.Regex.IsMatch(city, @"RefreshSummary\(\); bool saved = Save\(SaveCause\.ArrivalInTown\);\s*(//[^\n]*\n\s*)*if \(saved\) Mordor\.Modding\.ModHost\.Active\.SavePointReached\(Mordor\.Modding\.SavePointKind\.ArrivedInTown\);")
+              && System.Text.RegularExpressions.Regex.IsMatch(city, @"if \(_below != null\) \{ _below\.Close\(\); saved = Save\(SaveCause\.ExitToMainMenu\); \}\s*else \{ SaveWindowLayout\(\); saved = Save\(SaveCause\.ExitToMainMenu\); \}\s*(//[^\n]*\n\s*)*if \(saved\) Mordor\.Modding\.ModHost\.Active\.SavePointReached\(Mordor\.Modding\.SavePointKind\.GameEnded\);")
+              && System.Text.RegularExpressions.Regex.IsMatch(city, @"private bool Save\(string cause, string\? detail = null\)\s*\{\s*try\s*\{\s*return _party\.TrySaveAll\(Saves\.DirFor\(_gameDir\), cause, detail\);\s*\}\s*catch \{ return false;"), true);
         {
             // the city's Save says whether it worked (Party.TrySaveAll): a folder that cannot be made, or one member's file not written
             var two = new Party(new Character { Name = "Ann", Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } },
                                 new Character { Name = "Ben", Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } });
             string good = Path.Combine(dir, "saved-ok"), blocked = Path.Combine(dir, "saved-file"), partly = Path.Combine(dir, "saved-partly");
             File.WriteAllText(blocked, "a file where the folder would be");
-            Directory.CreateDirectory(new SaveFolder(partly).CharacterFile("Ben"));   // a folder in the way of Ben's save
+            Directory.CreateDirectory(new SaveFolder(partly).CharacterFile(Mordor.Core.Storage.WorldIds.Ensure(two.Members[1])));   // a folder in the way of Ben's save
             Check("Party.TrySaveAll: true when all are written; false when the folder cannot be made; false when one member's save fails, the other still written",
-                  $"{two.TrySaveAll(good)} {two.TrySaveAll(blocked)} {two.TrySaveAll(partly)} {File.Exists(new SaveFolder(partly).CharacterFile("Ann"))}",
+                  $"{two.TrySaveAll(good, SaveCause.ArrivalInTown)} {two.TrySaveAll(blocked, SaveCause.ArrivalInTown)} {two.TrySaveAll(partly, SaveCause.ArrivalInTown)} {File.Exists(new SaveFolder(partly).CharacterFile(two.Members[0].Id!))}",
                   "True False False True");
         }
         {

@@ -15,7 +15,7 @@ namespace Mordor.Core;
 /// The port keeps one file per character, which has no order of its own, so <c>world/roster.bin</c>
 /// stands in for the record order: one slot per record, each a character's id or blank
 /// (RosterCodec; docs/design/SAVES-0.2.md 3.2). This class still answers and takes names, as 0.1's
-/// did; the ids come from the characters' files (Storage.WorldIds, the bridge until step 6b).
+/// did; the ids are the names of the characters' logs (Storage.WorldIds).
 /// Characters it does not know follow in the order the caller found them.
 /// </summary>
 public static class Roster
@@ -105,83 +105,33 @@ public static class Roster
     }
 
     /// <summary>
-    /// Every saved character with its file, in record order - the port's MorgueList. Files the
-    /// roster does not know follow in file-name order, which is how the menu listed them before.
+    /// Every saved character that may be played, with its log, in record order - the port's
+    /// MorgueList. Characters the roster does not know follow in file-name order, which is how the
+    /// menu listed them before. The folder is scanned (Storage.CharacterFiles.Scan): a corrupted log,
+    /// and a character that waits for the Save Tool (a name to change, a review), are left out of
+    /// every list and told to the player at the main menu; a file held by something else for the
+    /// moment is left out of this list only.
     /// </summary>
     public static List<(string File, Character Ch)> Saved(string savesDir)
     {
         var found = new List<(string, Character)>();
         if (!Directory.Exists(savesDir)) return found;
-        // a folder a newer game wrote is read, never rearranged (SaveFormat)
-        bool mine = !SaveFormat.TooNew(savesDir, out _);
-        string[] listed;
-        try { listed = new SaveFolder(savesDir).CharacterCandidates(); }
-        catch { return found; }
-        foreach (string name in listed.OrderBy(f => f))
+        foreach (var e in CharacterFiles.Scan(savesDir))
         {
-            string f = name;
-            Character? c;
+            if (e.Status != CharacterFileStatus.Ok) continue;
             try
             {
-                c = Character.Load(f);
-                if (mine && !string.IsNullOrWhiteSpace(c.Name)) f = FileNamed(f, SaveFolder.CharacterFileName(c.Name));
+                var c = Character.Load(e.File);
+                if (!string.IsNullOrWhiteSpace(c.Name)) found.Add((e.File, c));
             }
-            catch (Exception ex) when (SafeFile.IsBusy(ex))
-            {
-                // held by something else past the read's retries (a virus scanner, a sync client): not
-                // damage - said in crash.log, and left out of this list only
-                if (SaveRecovery.MayBeCharacter(f)) SaveRecovery.Busy(f, ex);
-                continue;
-            }
+            catch (Exception ex) when (SafeFile.IsBusy(ex)) { SaveRecovery.Busy(e.File, ex); }
             catch (Exception ex)
             {
-                // a character file that will not read is reported and, if it can be, put back from
-                // its last good copy - never just left out (SaveRecovery)
-                c = SaveRecovery.MayBeCharacter(f) ? SaveRecovery.Damaged(f, ex) : null;
-                if (c != null && !string.IsNullOrWhiteSpace(c.Name)) found.Add((f, c));
-                continue;
+                // a log that replays but whose character the game cannot read (a race or guild not in MDATA1): said, and left out
+                SaveRecovery.Log?.Invoke($"character file {e.File} could not be read for play: {ex.GetType().Name}: {ex.Message}");
             }
-            if (string.IsNullOrWhiteSpace(c.Name)) continue;
-            SaveRecovery.Keep(f);
-            found.Add((f, c));
         }
         return Order(savesDir, found, p => p.Item2.Name);
-    }
-
-    /// <summary>
-    /// A file renamed to the name the game looks for it by, when a saves folder came from another
-    /// system: a Linux "Who?.json" is Who.json under the one rule (Character.SafeFileName), and a
-    /// Windows fifi.json holding "Fifi" is Fifi.json where case counts. On Windows a difference of
-    /// case alone is the same file, and is left as it is. A name already taken is left too, and said
-    /// in crash.log. The file as it now is.
-    /// </summary>
-    private static string FileNamed(string path, string want)
-    {
-        string have = Path.GetFileName(path);
-        if (want == SaveFolder.CharacterFileName("") || have == want) return path;
-        if (OperatingSystem.IsWindows() && string.Equals(have, want, StringComparison.OrdinalIgnoreCase)) return path;
-        string dir = Path.GetDirectoryName(Path.GetDirectoryName(path) ?? "") ?? "";
-        string target = new SaveFolder(dir).CharacterNamed(want);
-        bool caseOnly = string.Equals(have, want, StringComparison.OrdinalIgnoreCase);
-        try
-        {
-            if (!caseOnly && File.Exists(target))
-            {
-                SaveRecovery.Log?.Invoke($"{path} would be {want}, which is taken: left as it is");
-                return path;
-            }
-            File.Move(path, target);
-            SaveJournal.Renamed(path, target);
-            string good = SaveFolder.LastGoodCopyOf(path);
-            if (File.Exists(good)) File.Move(good, SaveFolder.LastGoodCopyOf(target), overwrite: true);
-            SaveRecovery.Log?.Invoke($"{have} renamed {want}, the name it is saved under on every system");
-            return target;
-        }
-        catch (Exception e)
-        {
-            SaveRecovery.Log?.Invoke($"{path} could not be renamed {want}: {e.Message}");
-            return path;
-        }
     }
 
     /// <summary>A deleted character's record is blanked, not removed (sub2D18). Nothing is written over a roster that could not be read.</summary>

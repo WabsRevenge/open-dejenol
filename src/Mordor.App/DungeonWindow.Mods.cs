@@ -353,7 +353,7 @@ public partial class DungeonWindow
         var before = Spot;
         var (cast, msg) = await CastSpellHere(spell, itemLevel: 0, caster, preset);
         if (cast && SpellEffect.Of(spell) != SpellEffect.Passwall) Audio.PlaySpell(spell);
-        SaveChar();
+        SaveChar(SaveCause.SpellCast, spell.Name + ", by a mod");
         ShowCastLine(msg);
         Redraw(sub0956: Spot != before);
         return cast;

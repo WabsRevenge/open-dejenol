@@ -43,8 +43,9 @@ public enum NameProblem
 /// The original refuses only an empty name and a <c>|</c> in <c>cmdSave_Click</c>
 /// (CHARCREA.BAS:125-130) and swallows <c>"</c> in <c>txtName_KeyPress</c> (CHARCREA.BAS:416-423),
 /// in a field of <c>String * 30</c> (MAIN.TXT:306). The rest is the port's, decided for 0.2
-/// (docs/FIDELITY.md). Not wired into character creation yet (step 6 of the design, which also
-/// swallows <c>"</c> in the name box as the original does).
+/// (docs/FIDELITY.md). Character creation uses it (CharacterCreationWindow, which also swallows a
+/// typed <c>"</c> as the original does), and so do the load-time checks of characters/
+/// (Storage.CharacterFiles: a stored name it would not store as it is is held back for the Save Tool).
 /// </summary>
 public static class NameRules
 {

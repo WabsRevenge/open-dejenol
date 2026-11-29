@@ -259,7 +259,7 @@ public static partial class SelfCheckProbe
             string saves = Folder("saves");
             Copy(trip, saves);
             new Character { Name = "Hob", Stats = new[] { 10, 11, 12, 13, 14, 15 }, Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } }
-                .Save(new SaveFolder(saves).CharacterFile("Hob"));
+                .Save(saves, SaveCause.Created);
             string backup = Folder("backup");
             Backups.Backup(saves, backup);
             Check("Backup: the level files and world.bin copied", Names(backup), Names(saves));

@@ -775,7 +775,7 @@ public partial class CityWindow
             }
         };
 
-        void RefreshAll() { RefreshShelf(); RefreshSummary(); Save(); stock.Save(SavesDir); }
+        void RefreshAll() { RefreshShelf(); RefreshSummary(); Save(SaveCause.Store); stock.Save(SavesDir); }
 
         // "You can also swap items and move items to the Store, Bank and the Buffer Window by
         // using Drag and Drop" (help, Items). The three DragDrop handlers (txtCombine at

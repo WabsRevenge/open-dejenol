@@ -234,20 +234,20 @@ public static partial class SelfCheckProbe
     {
         Console.WriteLine("\na teleport within one area still runs the change-of-area block (MAZEMOD.BAS:798-844)");
         string dun = PortSource("src/Mordor.App", "DungeonWindow.axaml.cs").Replace("\r\n", "\n");
-        string settle = Between(dun, "    private bool SettleArea()", "    private void Arrived()");
+        string settle = Between(dun, "    private bool SettleArea(string cause = SaveCause.EnteredArea)", "    private void Arrived()");
         Check("SettleArea takes the flag and clears it whatever happens",
               settle.Contains("bool forced = _forceSettle;\n        _forceSettle = false;"), true);
         Check("the same area, forced, runs the block", settle.Contains("if (forced && _loadedArea.Level >= 0) SameAreaReload();"), true);
         string reload = Between(dun, "    private void SameAreaReload()", "    /// <summary>");
         Check("the block: the room written, the leave round, the saves and sub09CC",
               reload.Contains("StoreRoom();") && reload.Contains("MonstersRound((AttackKind)2);")
-              && reload.Contains("SaveChar();\n        Arrived();"), true);
+              && reload.Contains("SaveChar(SaveCause.AreaReloaded);\n        Arrived();"), true);
         Check("and the room not read again: no sub0A91, no arrival round", reload.Contains("LoadArea(") || reload.Contains("ArrivalRound("), false);
         Check("the teleporter square sets gv1D6A",
-              Between(dun, "    private string TeleporterSquare(", "    private bool SettleArea()").Contains("_forceSettle = true;"), true);
+              Between(dun, "    private string TeleporterSquare(", "    private bool SettleArea(string cause = SaveCause.EnteredArea)").Contains("_forceSettle = true;"), true);
         Check("the chest's Teleporter trap sets it for a lone opener only, whose mdrmazShowMaze follows at once (MONSMOD.BAS:3591)",
               Between(dun, "    private void ChestTeleport(", "        if (!alone)").Contains("_forceSettle = alone;"), true);
-        string spell = Between(dun, "            switch (Teleporting.ForSpell(_dungeon, to.Level, to.X, to.Y))", "            if (to.Level != _level) ChangeLevel(to.Level, to.X, to.Y, settle: false);");
+        string spell = Between(dun, "            switch (Teleporting.ForSpell(_dungeon, to.Level, to.X, to.Y))", "            if (to.Level != _level) ChangeLevel(to.Level, to.X, to.Y, settle: false, cause: SaveCause.Teleported);");
         Check("the Teleport spell sets it only past the sky and the rock, so no exit leaves it set",
               spell.Contains("_forceSettle = true;") && spell.IndexOf("IntoRock", StringComparison.Ordinal) < spell.IndexOf("_forceSettle = true;", StringComparison.Ordinal), true);
         Check("and nothing else does", System.Text.RegularExpressions.Regex.Matches(dun, @"_forceSettle = (true|alone);").Count, 3);

@@ -52,7 +52,7 @@ static class BodyRecoveryCheck
                 var fallen = Make("Body fallen", 1); // a pit always deals at least one hit
                 // Exercise pruning both the leader and a second member.
                 var party = differentRoom ? new Party(rescuer, fallen) : new Party(fallen, rescuer);
-                party.SaveAll(scratch);
+                party.SaveAll(scratch, SaveCause.Created);
                 window = new DungeonWindow(party, new List<Floor> { floor }, game, 1, 1, 1);
                 window.Show(); Pump();
                 var flags = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -65,7 +65,7 @@ static class BodyRecoveryCheck
                 window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, "");
                 window.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, ""); Pump();
                 Check(scenario + ": the fall killed and unloaded the character", fallen.IsDead && party.Size == 1 && party.Leader == rescuer);
-                var saved = Character.Load(new SaveFolder(scratch).CharacterFile(fallen.Name));
+                var saved = Character.Load(new SaveFolder(scratch).CharacterFile(fallen.Id!));
                 Check(scenario + ": body saved on the fatal square and room",
                     saved.IsDead && saved.DungeonLevel == 1 && saved.X == 1 && saved.Y == 2 && saved.Area == (differentRoom ? 2 : 1));
                 window.KeyPress(Key.P, RawInputModifiers.None, PhysicalKey.None, "p");

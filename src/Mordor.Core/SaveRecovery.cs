@@ -1,46 +1,35 @@
 namespace Mordor.Core;
 
 /// <summary>
-/// A character save that will not read is never just passed over any more. The menu's lists
-/// (<see cref="Roster.Saved"/>) skipped it in silence while the name stayed taken - the file was
-/// there - so a character damaged by a crash simply vanished. A port necessity, as
+/// What the saves' handling has to tell the player and crash.log. A port necessity, as
 /// <see cref="SafeFile"/> is: the original has no such file to lose.
 ///
-/// Each character that reads keeps a copy of itself in the saves folder's <c>recovery/last-good</c>
-/// folder (<see cref="Keep"/>, at most every few minutes; until step 6b of the saves redesign, whose
-/// character logs retire it). One that does not read is reported in crash.log (<see cref="Log"/>) with
-/// why, and, when there is a copy, put back from it - the damaged file is kept in
-/// <c>recovery/damaged</c> for a bug report - and the player is told (<see cref="TakeNotices"/>, shown
-/// by the menu, which also shows the world files set aside: Storage.WorldFiles, <see cref="Tell"/>).
+/// A character's save is its log (Storage.CharacterFiles): a corrupted one, and one that waits for
+/// the Save Tool, is never loaded or written, and the player is told at the main menu
+/// (<see cref="TakeNotices"/>), as of a world file set aside (Storage.WorldFiles, <see cref="Tell"/>).
+/// The last good copies this class kept of each character before the logs (<c>recovery/last-good</c>)
+/// are retired: a crash costs at most the record being written, and a torn one is set aside in
+/// <c>recovery/damaged</c> (docs/design/SAVES-0.2.md 4.10).
 ///
-/// Only a file that reads and will not parse is damaged. One that cannot be opened because something
-/// else has it at that moment - a mod moving its own file over, a virus scanner - is tried again
-/// (<see cref="SafeFile.ReadAllText"/>) and, still held, is said in crash.log and left out of that
-/// one list (<see cref="Busy"/>): nothing is put back and the player is shown no box. Only a file in
-/// <c>characters/</c> is ever taken for a character (<see cref="MayBeCharacter"/>).
+/// A file that cannot be opened because something else has it at that moment - a mod moving its own
+/// file over, a virus scanner - is tried again (<see cref="SafeFile.ReadAllText"/>) and, still held,
+/// is said in crash.log and left out of that one list (<see cref="Busy"/>): no damage is known of it,
+/// and the player is shown no box. Only a log in <c>characters/</c> is ever taken for a character
+/// (<see cref="MayBeCharacter"/>).
 /// </summary>
 public static class SaveRecovery
 {
-    public const string GoodDir = SaveFolder.LastGoodName;
     public const string DamagedDir = SaveFolder.DamagedName;
-
-    /// <summary>How stale the last good copy may grow while a character is played and saved.</summary>
-    public static readonly TimeSpan KeepEvery = TimeSpan.FromMinutes(5);
 
     /// <summary>crash.log, set by the program.</summary>
     public static Action<string>? Log { get; set; }
 
     private static readonly object Gate = new();
     private static readonly List<string> Notices = new();
-    /// <summary>A damaged file is reported once a run for each state of it, not at every list.</summary>
-    private static readonly HashSet<string> Reported = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>A file in use is said once a run for each state of it, as a damaged one is.</summary>
     private static readonly HashSet<string> ReportedBusy = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The mods' own files in the saves folder (<see cref="ModDataFiles"/>), by name.</summary>
     private static readonly HashSet<string> ModFiles = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>A character file's last good copy (<see cref="SaveFolder.LastGoodCopyOf"/>).</summary>
-    public static string GoodPathFor(string path) => SaveFolder.LastGoodCopyOf(path);
 
     /// <summary>
     /// Files in the saves folder that a mod keeps for itself - the DPS Meter's dpsmeter.json, the
@@ -63,7 +52,7 @@ public static class SaveRecovery
     }
 
     /// <summary>
-    /// Whether a file that will not read as a character may be one: in 0.2 every <c>*.json</c> in
+    /// Whether a file that will not read as a character may be one: in 0.2 every log (<c>*.jsonl</c>) in
     /// <c>characters/</c>, where nothing else ever lives (docs/design/SAVES-0.2.md 3), and nothing else.
     /// </summary>
     public static bool MayBeCharacter(string path)
@@ -88,66 +77,6 @@ public static class SaveRecovery
         if (first)
             Log?.Invoke($"save file {path} was in use by something else and could not be read just now "
                       + $"({why.GetType().Name}: {why.Message}); it is left out of this list, not taken for damaged");
-    }
-
-    /// <summary>A character file that has just read: copied to last-good, unless that copy is recent.</summary>
-    public static void Keep(string path)
-    {
-        try
-        {
-            var file = new FileInfo(path);
-            var good = new FileInfo(GoodPathFor(path));
-            if (good.Exists && (good.LastWriteTimeUtc >= file.LastWriteTimeUtc
-                                || DateTime.UtcNow - good.LastWriteTimeUtc < KeepEvery)) return;
-            SafeFile.Copy(path, good.FullName);
-        }
-        catch { }
-    }
-
-    /// <summary>
-    /// A file that would not read (<paramref name="why"/>): reported, and put back from its last good
-    /// copy when there is one that reads. The character as put back, or null when there is none.
-    /// </summary>
-    public static Character? Damaged(string path, Exception why)
-    {
-        // a file in use is not a damaged one: said in crash.log, and nothing more
-        if (SafeFile.IsBusy(why)) { Busy(path, why); return null; }
-        string file = Path.GetFileName(path);
-        bool first;
-        lock (Gate)
-        {
-            string state = path + "|" + SafeStamp(path);
-            first = Reported.Add(state);
-        }
-        if (first) Log?.Invoke($"save file {path} could not be read: {why.GetType().Name}: {why.Message}");
-
-        string good = GoodPathFor(path);
-        if (File.Exists(good))
-        {
-            try
-            {
-                var copy = Character.Load(good);
-                if (!string.IsNullOrWhiteSpace(copy.Name))
-                {
-                    string damaged = SaveFolder.DamagedCopyOf(path, DateTime.Now);
-                    Directory.CreateDirectory(Path.GetDirectoryName(damaged)!);
-                    SafeFile.Copy(path, damaged);
-                    DateTime when = File.GetLastWriteTime(good);
-                    SafeFile.Copy(good, path);
-                    var restored = Character.Load(path);
-                    Log?.Invoke($"save file {path} put back from its last good copy of {when:yyyy-MM-dd HH:mm}; the damaged file is {damaged}");
-                    Notice($"{restored.Name}'s save file could not be read, so it has been put back as it was on "
-                         + $"{when:d MMMM yyyy} at {when:HH:mm}.\n\nThe damaged file is kept in the saves folder's "
-                         + $"\"{SaveFolder.RecoveryName}/{DamagedDir}\" folder, and what went wrong is in crash.log.");
-                    return restored;
-                }
-            }
-            catch (Exception e) { Log?.Invoke($"the last good copy {good} could not be put back: {e.GetType().Name}: {e.Message}"); }
-        }
-        if (first)
-            Notice($"The save file \"{file}\" could not be read, and there is no earlier copy of it to put back.\n\n"
-                 + "It has been left as it is. What went wrong is in crash.log - please attach both files to a bug report.");
-        return null;
     }
 
     private static string SafeStamp(string path)
