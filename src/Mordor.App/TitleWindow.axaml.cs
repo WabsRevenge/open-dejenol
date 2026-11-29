@@ -102,16 +102,9 @@ public partial class TitleWindow : Window
                 Quit();
                 return;
             }
-            // a folder of 0.1's files, with no Format 2 marker (docs/design/SAVES-0.2.md 7.1): this version
-            // cannot play them and never writes into it. The conversion that brings them into 0.2 is a
-            // later step; until then the title says so and closes, nothing changed. A port necessity.
-            if (Folder.Detect() == SaveFolder.Kind.V01)
-            {
-                SafeFile.RefuseWritesUnder(SavesDir);
-                await OriginalBox.Tell(this, "Saves", V01SavesText);
-                Quit();
-                return;
-            }
+            // a folder of 0.1's files, or a conversion cut short (docs/design/SAVES-0.2.md 7.1): the
+            // conversion offered, finished or the start stopped (TitleWindow.Conversion). A port necessity.
+            if (!await OpenSaves(loadFailed == null)) return;
             // the world is this game's while it runs: world.lock (WorldLock), refreshed every minute. A
             // second game on the same folder stops here, before it reads or writes anything else
             if (!WorldLock.TakeForGame(SavesDir, out var holder, out string? lockError))
@@ -159,6 +152,8 @@ public partial class TitleWindow : Window
             // either way said - the lists below would otherwise just leave it out (SaveRecovery)
             if (!OriginalBox.CanOwn(this)) return;
             var saved = SavedCharacters();
+            // characters held back for the Save Tool, stray 0.1 files: said with the notices (7.4, 7.5)
+            QueueConversionNotices();
             await ShowSaveNotices();
             if (!OriginalBox.CanOwn(this)) return;
             if (OfferLegacyImport)
@@ -199,12 +194,6 @@ public partial class TitleWindow : Window
         Updates.Found += OfferUpdate;
         Closed += (_, _) => Updates.Found -= OfferUpdate;
     }
-
-    /// <summary>The box over a saves folder of 0.1's (docs/design/SAVES-0.2.md 7.1): the conversion's offer takes its place in step 7.</summary>
-    public const string V01SavesText =
-        "Your saves are from OpenDejenol 0.1. This version keeps saves in a new form, and the conversion "
-        + "that brings 0.1 saves into it is not ready yet.\n\nNothing has been changed. Keep playing these "
-        + "saves with OpenDejenol 0.1 for now.";
 
     /// <summary>The box when another game has the world open (world.lock, <see cref="WorldLock"/>).</summary>
     public static string WorldOpenText(WorldLock.Holder holder) =>
