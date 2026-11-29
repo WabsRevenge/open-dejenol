@@ -33,11 +33,12 @@ public static partial class SelfCheckProbe
             BackupCrashChecks(scratch, template);
             BackupCapChecks(scratch, template);
             BackupLoadedLogChecks(scratch, template);
+            BackupGameCapChecks(scratch);
         }
         finally
         {
             WorldBackups.FaultAfter = null;
-            WorldBackups.LoadedLog = null;
+            WorldBackups.LoadedLog = CharacterFiles.OpenLogOf;   // the game's own, as it starts
             try { Directory.Delete(scratch, true); } catch { }
         }
     }
@@ -510,6 +511,51 @@ public static partial class SelfCheckProbe
             var s = stale.StateNode(); s["GoldOnHand"] = 78; stale.Append(s, "autosave");
             Check("backups loaded: ... a log changed since the backup is left", WorldBackups.CompactLogs(dir, "daily-x.zip", WorldBackups.ReadManifest(r.Backup!.Path)!, BackupT0).NotCompacted.Count(n => n.StartsWith(BackupIdA)), 1);
         }
-        finally { WorldBackups.LoadedLog = null; }
+        finally { WorldBackups.LoadedLog = CharacterFiles.OpenLogOf; }
+    }
+
+    // ------------------------------------------------------------------ the cap, from the game's own save
+
+    /// <summary>
+    /// The game's save (CharacterFiles.Save) checks the cap after each append (4.9): a log past it has a
+    /// daily backup taken out of schedule and is compacted through the game's own log, which the next
+    /// save appends to. The cap is lowered for the check; the game's is 5 MB.
+    /// </summary>
+    private static void BackupGameCapChecks(string scratch)
+    {
+        string dir = Path.Combine(scratch, "game-cap");
+        Directory.CreateDirectory(dir);
+        CharacterFiles.ForgetAll();
+        long capWas = WorldBackups.LogCapBytes;
+        WorldBackups.LogCapBytes = 6000;
+        try
+        {
+            var c = new Character { Name = "Capper", Id = "bk00000capr1", Guilds = { new GuildMembership { Guild = GuildData.StartingGuild, Level = 1 } } };
+            c.Save(dir, SaveCause.Created);
+            string path = new SaveFolder(dir).CharacterFile(c.Id!);
+            int saves = 0;
+            while (new FileInfo(path).Length <= WorldBackups.LogCapBytes && saves < 500 && WorldBackups.Dailies(dir).Count == 0)
+            {
+                c.Kills++;
+                c.Save(dir, SaveCause.FightWon);
+                saves++;
+            }
+            var dailies = WorldBackups.Dailies(dir);
+            var read = LogReader.Read(File.ReadAllBytes(path), c.Id);
+            Check("backups cap, the game's save: past the cap, a daily taken at once and the log compacted against it",
+                  $"{dailies.Count} {read.Entries.Count} {read.Entries[0].Cause} {read.Entries[0].History == dailies.FirstOrDefault()?.Name} {new FileInfo(path).Length < WorldBackups.LogCapBytes}",
+                  $"1 1 {SaveCause.Compacted} True True");
+            var inZip = RecordsOf(ZipContents(dailies[0].Path)[$"characters/{c.Id}.jsonl"], c.Id!);
+            Check("backups cap, the game's save: ... the daily holding every record, the last the one compacted", $"{inZip.Count} {inZip[^1].StartsWith(read.Seq + " ")}", $"{saves + 1} True");
+            c.Kills++;
+            c.Save(dir, SaveCause.FightWon);
+            var after = LogReader.Read(File.ReadAllBytes(path), c.Id);
+            Check("backups cap, the game's save: ... and the game's next save appends to the compacted log", $"{after.Ok} {after.Entries.Count} {after.Seq} {after.Entries[^1].Cause}", $"True 2 {read.Seq + 1} {SaveCause.FightWon}");
+        }
+        finally
+        {
+            WorldBackups.LogCapBytes = capWas;
+            CharacterFiles.ForgetAll();
+        }
     }
 }

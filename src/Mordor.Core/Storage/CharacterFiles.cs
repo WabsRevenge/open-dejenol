@@ -341,8 +341,34 @@ public static class CharacterFiles
         if (outcome == AppendOutcome.Refused) throw Refused(c, path, log.RefusedBecause ?? "refused");
         c.SavedLog = log;
         c.Format = Character.RecordFormat;
-        if (outcome == AppendOutcome.Written) SaveJournal.Appended(log.Id, log.Seq, log.Hash);
+        if (outcome == AppendOutcome.Written)
+        {
+            SaveJournal.Appended(log.Id, log.Seq, log.Hash);
+            AfterAppend(savesDir, log);
+        }
         return outcome;
+    }
+
+    /// <summary>
+    /// The 5 MB cap (docs/design/SAVES-0.2.md 4.9, 8): after the game appends to a log now past
+    /// <see cref="WorldBackups.LogCapBytes"/>, the daily backup's sequence out of schedule - a checked
+    /// backup, then the logs compacted against it, this one through the game's own object
+    /// (<see cref="WorldBackups.LoadedLog"/>). The save itself is done: a backup that cannot be made is
+    /// said in crash.log, and the game goes on.
+    /// </summary>
+    private static void AfterAppend(string savesDir, CharacterLog log)
+    {
+        if (log.Length <= WorldBackups.LogCapBytes) return;
+        try
+        {
+            var r = WorldBackups.AfterAppend(savesDir, log.Length, DateTime.Now);
+            if (r.Outcome != WorldBackups.DailyOutcome.NotDue)
+                SaveRecovery.Log?.Invoke($"character log {log.Id} passed {WorldBackups.LogCapBytes:N0} bytes: {r}");
+        }
+        catch (Exception e)
+        {
+            SaveRecovery.Log?.Invoke($"character log {log.Id} passed {WorldBackups.LogCapBytes:N0} bytes, and no backup could be made to compact it against: {e.GetType().Name}: {e.Message}");
+        }
     }
 
     private static IOException Refused(Character c, string path, string why)

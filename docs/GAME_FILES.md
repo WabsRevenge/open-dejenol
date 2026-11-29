@@ -378,7 +378,8 @@ a copy of the world as a folder tree, wherever the player chooses):
   the bytes in that zip is rewritten as one line naming the zip in `history` (CHARACTER_LOG.md); then
   the dailies beyond 20 are deleted. A crash before the rename leaves no backup and nothing compacted;
   after it, logs not yet compacted, done at the next backup; no record is ever lost that is not in a
-  checked zip. A log past about 5 MB runs the same sequence out of schedule (at most once an hour).
+  checked zip. A log past about 5 MB runs the same sequence out of schedule, checked after each of the game's saves
+  (at most once an hour; the log the game has open is compacted through the game's own object).
 - **Restore** (`WorldBackups.Restore`, for the Save Tool and the main menu only): the zip checked whole
   (a damaged one changes nothing), a `before-restore` backup of the world as it is, every file of the
   zip written, and only then the world files the zip lacks removed.
