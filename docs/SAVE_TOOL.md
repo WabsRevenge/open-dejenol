@@ -147,13 +147,13 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
 
 ### Characters
 
-**Edit...** opens the character's pages; **Save** writes them all as one record, and stays open with the
+**Edit...**, or a double-click on the character, opens the character's pages; **Save** writes them all as one record, and stays open with the
 refusal when one is refused.
 
 | Part | What can change | The game's rule held to |
 |---|---|---|
 | Stats and gold | the six stats; gold on hand and in the bank | a stat from the race's least to its most and five (`ItemUse.ApplyStatMods`: drains stop at the least, an item that raises a stat at the most + 5); gold within Currency, four places |
-| Guilds | level and experience; join, leave, make active (the first is the guild the character is in) | at least one guild; each in MDATA1, once; level 1 to the guild's highest; experience 0 or more; a guild joined here takes the race and alignment (MDATA1's masks; not the stats, which a member may lose) |
+| Guilds | every guild in MDATA1's order, each active, member or not joined; a member's level and experience; **Join** a guild not joined; **Make active** or **Leave** a member guild (the active one is left by making another active first) | at least one guild; each in MDATA1, once; level 1 to the guild's highest; experience 0 or more; a guild joined here takes the race and alignment (MDATA1's masks; not the stats, which a member may lose) |
 | Pack | put an item in a slot, empty a slot | slot 0 is the hands and never changes; a worn item is not taken out (wearing moves stats, curses and hands: take it off in the game); an item is put in unworn, fully known, with its MDATA3 charges and its curse, as a chest leaves it (sub0F01); the item in MDATA3; its alignment one MDATA3's AlignmentFlags allow; charges 0 or more |
 | Bank | the same, forty slots | at most forty; an emptied slot stays as an empty slot (item 0), as a withdrawal leaves it, and an item goes into the first such hole (`DepositToVault`) |
 | Location | town or a level, X and Y (from 0), facing | the level in MDATA11; the square inside it and not solid rock; facing 1 to 4. The character's area (`Area`, M59BB) becomes the square's, or -1 in town, as the game keeps it |

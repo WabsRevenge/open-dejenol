@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Mordor.Core;
 using Mordor.Core.Storage.Tool;
@@ -60,6 +61,9 @@ internal static class EditorWindowChecks
         main.CharacterList.SelectedItem = rows.First(r => r.Id == "kaizen.json");
         Pump();
         Check("Old Bran's 0.1 file: Upgrade and Delete on, Edit and Rename off", (main.UpgradeButton.IsEnabled, main.DeleteButton.IsEnabled, main.EditButton.IsEnabled, main.RenameButton.IsEnabled), (true, true, false, false));
+        main.CharacterList.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!));
+        Pump();
+        Check("...a double-click on it opens no editor (Edit is off)", main.OwnedWindows.OfType<CharacterEditWindow>().Count(), 0);
 
         // ---- the upgrade box: the rename box's check, a name asked only when one is needed, the shared file's warning
         var up = new RenameDialog(main.World!, main.Selected!, upgrade: true);
@@ -97,12 +101,43 @@ internal static class EditorWindowChecks
         // ---- the character editor, every page
         main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Mira"));
         Pump();
+        main.CharacterList.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!));
+        Pump();
+        var tapped = main.OwnedWindows.OfType<CharacterEditWindow>().ToList();
+        Check("a double-click on Mira opens her editor, as Edit... does", tapped.Count, 1);
+        foreach (var w in tapped) w.Close();
+        Pump();
         var e = main.OpenEditor();
         if (e == null) { Fail("the character editor", "it did not open"); return; }
         e.Show(main);
         Pump();
         Check("the editor's pages", string.Join(", ", e.Tabs.Items.OfType<TabItem>().Select(t => t.Header)), "Stats and gold, Guilds, Pack, Bank, Location, Ailments, Companions, Raw JSON");
         Check("...Mira's stats and gold in its boxes", (e.StatBoxes[1].Text, e.GoldBox.Text), ("13", "1,500"));
+        var statTexts = e.Tabs.Items.OfType<TabItem>().First().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Check("...each stat's range said as \"X to Y\" alone", statTexts.Count(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+ to \d+$")), 6);
+        True("...no race name, Currency or rule notes on the page, nothing on the foot line", !statTexts.Any(t => t.StartsWith("a ") || t.Contains("Currency") || t.Contains("held to")) && e.Verdict.Text == "", e.Verdict.Text);
+        // the guilds: all of MDATA1's, in its order, with a status; the buttons greyed where they do nothing
+        var guildRows = e.GuildRows();
+        Check("...the Guilds page lists every guild in MDATA1's order", string.Join(",", guildRows.Select(r => r.Guild)), string.Join(",", GuildData.All.Select(g => g.Name)));
+        Check("...exactly one active, her first guild", string.Join(",", guildRows.Where(r => r.Status == CharacterEditWindow.GuildRow.ActiveStatus).Select(r => r.Guild)), e.Draft.Guilds[0].Guild);
+        Check("...members and not joined as the draft has them", guildRows.Count(r => r.Status != CharacterEditWindow.GuildRow.NotJoinedStatus), e.Draft.Guilds.Count);
+        var notJoined = guildRows.First(r => r.M == null);
+        e.GuildList.SelectedIndex = guildRows.IndexOf(notJoined);
+        Pump();
+        Check("...a guild not joined chosen: Join on; Set, Make active, Leave off", (e.GuildJoin.IsEnabled, e.GuildSet.IsEnabled, e.GuildMakeActive.IsEnabled, e.GuildLeave.IsEnabled), (true, false, false, false));
+        e.GuildJoin.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Check("...Join: a member at level 1, in the same place on the list, Join off now, Make active and Leave on",
+              (e.GuildRows().First(r => r.Guild == notJoined.Guild) is { Status: CharacterEditWindow.GuildRow.MemberStatus, M.Level: 1 }, e.GuildList.SelectedIndex, e.GuildJoin.IsEnabled, e.GuildMakeActive.IsEnabled, e.GuildLeave.IsEnabled),
+              (true, guildRows.IndexOf(notJoined), false, true, true));
+        e.GuildList.SelectedIndex = e.GuildRows().FindIndex(r => r.IsActive);
+        Pump();
+        Check("...the active guild chosen: Set on; Join, Make active, Leave off", (e.GuildSet.IsEnabled, e.GuildJoin.IsEnabled, e.GuildMakeActive.IsEnabled, e.GuildLeave.IsEnabled), (true, false, false, false));
+        e.GuildList.SelectedIndex = guildRows.IndexOf(notJoined);
+        Pump();
+        e.GuildLeave.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Check("...Leave: not joined again, the draft's guilds as they were", (e.GuildRows().First(r => r.Guild == notJoined.Guild).Status, e.Draft.Guilds.Count), (CharacterEditWindow.GuildRow.NotJoinedStatus, guildRows.Count(r => r.M != null)));
         Check("...her pack's forty slots, the worn dagger marked", e.PackList.ItemsSource!.Cast<CharacterEditWindow.SlotRow>().Count(), 40);
         True("...the worn dagger marked", e.PackList.ItemsSource!.Cast<CharacterEditWindow.SlotRow>().Any(r => r.Slot == 1 && r.Item == "Test Dagger" && r.Note.Contains("worn")));
         string[] names = { "stats", "guilds", "pack", "bank", "location", "ailments", "companions", "raw" };

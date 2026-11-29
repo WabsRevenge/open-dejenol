@@ -73,7 +73,7 @@ public sealed class CharacterEditWindow : Window
         Tabs.Items.Add(Page("Companions", CompanionsPage()));
         Tabs.Items.Add(Page("Raw JSON", RawPage()));
 
-        Verdict = ToolUi.Text("Changes are kept here until Save. Save writes them as one record in the character's log, after a backup of the world.", ToolPalette.Muted, wrap: true);
+        Verdict = ToolUi.Text("", ToolPalette.Muted, wrap: true);
         SaveButton = new Button { Content = "Save", IsDefault = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
         var close = new Button { Content = "Close", IsCancel = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
         SaveButton.Click += (_, _) => Commit();
@@ -114,71 +114,95 @@ public sealed class CharacterEditWindow : Window
         {
             StatBoxes[i] = EditorUi.Box(Draft.Stats[i].ToString(CultureInfo.InvariantCulture), 70);
             s.Children.Add(EditorUi.Labelled(RaceData.StatNamesLong[i], StatBoxes[i],
-                hint: race == null ? null : $"a {race.Name}: {race.Min[i]} to {race.Max[i] + 5}"));
+                hint: race == null ? null : $"{race.Min[i]} to {race.Max[i] + 5}"));
         }
         s.Children.Add(ToolUi.Text("Gold", ToolPalette.Navy, bold: true));
-        s.Children.Add(EditorUi.Labelled("On hand", GoldBox, hint: "Currency: up to four decimal places"));
+        s.Children.Add(EditorUi.Labelled("On hand", GoldBox));
         s.Children.Add(EditorUi.Labelled("In the bank", BankGoldBox));
-        s.Children.Add(ToolUi.Text("A stat is held to the race's least and to its most and five, where an item that raises it stops. Hits, spell points and Att/Def follow in the game, not here.", ToolPalette.Muted, wrap: true));
         return new ScrollViewer { Content = s };
     }
 
     // ------------------------------------------------------------------ guilds
 
-    internal sealed record GuildRow(int Index, GuildMembership M)
+    /// <summary>
+    /// One guild of the page: every guild of MDATA1 in its order, then any the character is in that
+    /// MDATA1 does not have. <see cref="M"/> is null when the character has not joined it.
+    /// </summary>
+    internal sealed record GuildRow(string Guild, GuildMembership? M, bool IsActive)
     {
-        public string Active => Index == 0 ? "active" : "";
+        public const string ActiveStatus = "active", MemberStatus = "member", NotJoinedStatus = "not joined";
+        public string Status => IsActive ? ActiveStatus : M != null ? MemberStatus : NotJoinedStatus;
     }
+
+    internal Button GuildSet { get; private set; } = null!;
+    internal Button GuildMakeActive { get; private set; } = null!;
+    internal Button GuildLeave { get; private set; } = null!;
+    internal Button GuildJoin { get; private set; } = null!;
+
+    internal List<GuildRow> GuildRows() =>
+        GuildData.All.Select(g => g.Name)
+            .Concat(Draft.Guilds.Select(m => m.Guild).Where(n => GuildData.All.All(g => g.Name != n)))
+            .Select(n => new GuildRow(n, Draft.Guilds.FirstOrDefault(m => m.Guild == n), Draft.Guilds.Count > 0 && Draft.Guilds[0].Guild == n))
+            .ToList();
 
     private Control GuildsPage()
     {
-        var (panel, list) = EditorUi.Table<GuildRow>(new GridLength[] { new(1, GridUnitType.Star), new(80), new(160), new(80) },
-            new[] { "Guild", "Level", "Experience", "" },
-            r => new Control[] { ToolUi.Text(r.M.Guild), ToolUi.Text(r.M.Level.ToString(CultureInfo.InvariantCulture)), ToolUi.Text(EditorUi.N(r.M.Experience)), ToolUi.Text(r.Active, ToolPalette.Navy, bold: true) });
+        var (panel, list) = EditorUi.Table<GuildRow>(new GridLength[] { new(1, GridUnitType.Star), new(110), new(80), new(160) },
+            new[] { "Guild", "Status", "Level", "Experience" },
+            r => new Control[]
+            {
+                ToolUi.Text(r.Guild),
+                ToolUi.Text(r.Status, r.IsActive ? ToolPalette.Navy : r.M != null ? ToolPalette.Text : ToolPalette.Muted, bold: r.IsActive),
+                ToolUi.Text(r.M == null ? "" : r.M.Level.ToString(CultureInfo.InvariantCulture)),
+                ToolUi.Text(r.M == null ? "" : EditorUi.N(r.M.Experience)),
+            });
         GuildList = list;
         var level = EditorUi.Box("", 70);
         var exp = EditorUi.Box("", 140);
-        var join = EditorUi.Combo(GuildData.All.Select(g => g.Name), x => x, 160);
+        void Show()
+        {
+            var r = list.SelectedItem as GuildRow;
+            level.Text = r?.M?.Level.ToString(CultureInfo.InvariantCulture) ?? "";
+            exp.Text = r?.M?.Experience.ToString(CultureInfo.InvariantCulture) ?? "";
+            level.IsEnabled = exp.IsEnabled = GuildSet.IsEnabled = r?.M != null;
+            GuildMakeActive.IsEnabled = GuildLeave.IsEnabled = r is { M: not null, IsActive: false };
+            GuildJoin.IsEnabled = r is { M: null };
+        }
         void Refill()
         {
-            int keep = list.SelectedIndex;
-            list.ItemsSource = Draft.Guilds.Select((m, i) => new GuildRow(i, m)).ToList();
-            list.SelectedIndex = Math.Min(Math.Max(keep, 0), Draft.Guilds.Count - 1);
+            int keep = Math.Max(list.SelectedIndex, 0);
+            var rows = GuildRows();
+            list.ItemsSource = rows;
+            list.SelectedIndex = Math.Min(keep, rows.Count - 1);
+            Show();
         }
-        list.SelectionChanged += (_, _) =>
+        list.SelectionChanged += (_, _) => Show();
+        GuildSet = EditorUi.Small("Set", () =>
         {
-            if (list.SelectedItem is GuildRow r) { level.Text = r.M.Level.ToString(CultureInfo.InvariantCulture); exp.Text = r.M.Experience.ToString(CultureInfo.InvariantCulture); }
-        };
-        var set = EditorUi.Small("Set", () =>
-        {
-            if (list.SelectedItem is not GuildRow r) return;
+            if (list.SelectedItem is not GuildRow { M: GuildMembership m }) return;
             if (EditorUi.Int(level) is not int l || EditorUi.Long(exp) is not long x) { EditorUi.Say(Verdict, "Level and experience are whole numbers.", ToolPalette.Maroon); return; }
-            r.M.Level = l;
-            r.M.Experience = x;
+            m.Level = l;
+            m.Experience = x;
             Refill();
         });
-        var active = EditorUi.Small("Make active", () =>
+        GuildMakeActive = EditorUi.Small("Make active", () =>
         {
-            if (list.SelectedItem is not GuildRow { Index: > 0 } r) return;
-            Draft.Guilds.RemoveAt(r.Index);
-            Draft.Guilds.Insert(0, r.M);
-            list.SelectedIndex = 0;
+            if (list.SelectedItem is not GuildRow { M: GuildMembership m, IsActive: false }) return;
+            Draft.Guilds.Remove(m);
+            Draft.Guilds.Insert(0, m);
             Refill();
         });
-        var remove = EditorUi.Small("Leave", () =>
+        GuildLeave = EditorUi.Small("Leave", () =>
         {
-            if (list.SelectedItem is not GuildRow r) return;
-            if (Draft.Guilds.Count == 1) { EditorUi.Say(Verdict, "A character belongs to at least one guild.", ToolPalette.Maroon); return; }
-            Draft.Guilds.RemoveAt(r.Index);
+            if (list.SelectedItem is not GuildRow { M: GuildMembership m, IsActive: false }) return;
+            Draft.Guilds.Remove(m);
             Refill();
         });
-        var add = EditorUi.Small("Join", () =>
+        GuildJoin = EditorUi.Small("Join", () =>
         {
-            if (join.SelectedItem is not string g) return;
-            if (Draft.Guilds.Any(m => m.Guild == g)) { EditorUi.Say(Verdict, $"{Draft.Name} is in the {g} guild already.", ToolPalette.Maroon); return; }
-            Draft.Guilds.Add(new GuildMembership { Guild = g, Level = 1 });
+            if (list.SelectedItem is not GuildRow { M: null } r) return;
+            Draft.Guilds.Add(new GuildMembership { Guild = r.Guild, Level = 1 });
             Refill();
-            list.SelectedIndex = Draft.Guilds.Count - 1;
         });
         Refill();
         var side = new StackPanel
@@ -187,10 +211,8 @@ public sealed class CharacterEditWindow : Window
             Children =
             {
                 EditorUi.Labelled("Level", level, 90), EditorUi.Labelled("Experience", exp, 90),
-                EditorUi.Row(set, active, remove),
-                ToolUi.Text("Join another guild", ToolPalette.Navy, bold: true),
-                EditorUi.Row(join, add),
-                ToolUi.Text("The first guild is the one the character is in now. Levels run 1 to the guild's highest (MDATA1); a guild joined here must take the character's race and alignment.", ToolPalette.Muted, wrap: true),
+                EditorUi.Row(GuildSet, GuildMakeActive),
+                EditorUi.Row(GuildJoin, GuildLeave),
             },
         };
         return SideBySide(panel, side, 300);

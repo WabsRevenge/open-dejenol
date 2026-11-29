@@ -109,6 +109,7 @@ public sealed class ToolMainWindow : Window
                 ToolUi.Text(r.Records, ToolPalette.Muted), ToolUi.Text(r.Saved, ToolPalette.Muted))),
         };
         CharacterList.SelectionChanged += (_, _) => ShowSelected();
+        CharacterList.DoubleTapped += async (_, _) => { if (EditButton.IsEnabled) await EditSelected(); };
         FirstHeading = ToolUi.Text("Id", ToolPalette.Caption, bold: true);
         var heading = ToolUi.Row(Columns,
             FirstHeading, ToolUi.Text("Name", ToolPalette.Caption, bold: true), ToolUi.Text("Version", ToolPalette.Caption, bold: true),
