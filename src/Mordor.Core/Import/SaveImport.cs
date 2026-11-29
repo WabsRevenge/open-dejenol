@@ -5,8 +5,8 @@ namespace Mordor.Core.Import;
 /// <summary>
 /// Writes what <see cref="OriginalSaves"/> read into the port's saves folder. The safe way round:
 /// <list type="bullet">
-/// <item>the world the folder holds is copied first into <c>backups/before-import-&lt;time&gt;</c>
-/// inside it - a folder the Options window's Restore can bring back;</item>
+/// <item>the world the folder holds is kept first in a <c>backups/before-import-&lt;time&gt;.zip</c> event
+/// backup (Storage.WorldBackups), which the Save Tool can put back;</item>
 /// <item>a character is written only if asked for by name, and the caller asks only after the
 /// player has said so for each character whose name the port already has (<see cref="Plan"/>
 /// says which); the rest are left alone;</item>
@@ -26,7 +26,8 @@ public static class SaveImport
 
     public sealed record ImportPlan(List<CharacterChoice> Characters, List<WorldChoice> World);
 
-    public sealed record ImportResult(string? BackupDir, List<string> Written, List<string> Skipped);
+    /// <summary>What an import wrote: the before-import backup taken first (its zip; null when the folder had nothing to keep), the files written and the characters left out.</summary>
+    public sealed record ImportResult(string? Backup, List<string> Written, List<string> Skipped);
 
     /// <summary>What an import into <paramref name="savesDir"/> would do: which characters are new and which the port has.</summary>
     public static ImportPlan Plan(OriginalSaves src, string savesDir)
@@ -79,30 +80,14 @@ public static class SaveImport
     }
 
     /// <summary>
-    /// Copy the world the saves folder holds (<see cref="SaveFolder.WorldFilesToCopy"/>: the marker, the
-    /// characters, the world files, the mods' files) into a new <c>backups/before-import-yyyyMMdd-HHmmss</c>
-    /// inside it, each at its path. Null when there was nothing to keep. Throws when a copy fails, so
-    /// nothing is written over a folder that could not be kept.
+    /// The world the saves folder holds kept first in a <c>before-import</c> event backup
+    /// (<see cref="Storage.WorldBackups.TakeEvent"/>: <c>backups/before-import-yyyyMMdd-HHmmss.zip</c>,
+    /// checked before it is in place; it was a folder of copies until the 0.2 backups,
+    /// docs/design/SAVES-0.2.md 8). The zip's path, or null when there was nothing to keep. Throws
+    /// when it could not be made, so nothing is written over a world that could not be kept.
     /// </summary>
-    public static string? Backup(string savesDir, DateTime now)
-    {
-        if (!Directory.Exists(savesDir)) return null;
-        var folder = new SaveFolder(savesDir);
-        var files = folder.WorldFilesToCopy();
-        if (files.Count == 0) return null;
-        string first = folder.BeforeImportDir(now);
-        string dir = first;
-        for (int n = 2; Directory.Exists(dir); n++) dir = first + "-" + n;
-        var into = new SaveFolder(dir);
-        Directory.CreateDirectory(dir);
-        foreach (string f in files)
-        {
-            string to = into.Relative(f);
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to)!);
-            File.Copy(folder.Relative(f), to, overwrite: false);
-        }
-        return dir;
-    }
+    public static string? Backup(string savesDir, DateTime now) =>
+        Storage.WorldBackups.TakeEvent(savesDir, Storage.WorldBackups.Events.Import, now)?.Path;
 
     /// <summary>
     /// Write the chosen characters (by name, as <see cref="ImportedCharacter.Name"/>) and, with

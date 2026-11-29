@@ -20,8 +20,8 @@ namespace Mordor.App;
 /// what it found: the characters by name, the shared files, and anything the import has to say
 /// about them. Nothing is written until the player presses Import, and then:
 /// <list type="bullet">
-/// <item>the saves folder's world is copied first into <c>backups\before-import-&lt;time&gt;</c>, which the
-/// Options window's Restore can bring back;</item>
+/// <item>the saves folder's world is kept first in a <c>backups\before-import-&lt;time&gt;.zip</c> event backup,
+/// which the Save Tool can put back (docs/design/SAVES-0.2.md 8);</item>
 /// <item>a character whose name the port already has is unticked to begin with, and ticking it is
 /// asked about again, by name, before anything is replaced;</item>
 /// <item>the shared world (automap, rooms, store, Library, Hall of Records, guildmasters, pens,
@@ -98,11 +98,11 @@ public static class ImportWindow
         try
         {
             var res = SaveImport.Apply(src, savesDir, names, world, DateTime.Now);
-            CrashLog.Note($"imported from {data}: {string.Join(" ", res.Written)}" + (res.BackupDir != null ? $"; the saves folder was copied to {res.BackupDir} first" : ""));
+            CrashLog.Note($"imported from {data}: {string.Join(" ", res.Written)}" + (res.Backup != null ? $"; the saves folder was backed up to {res.Backup} first" : ""));
             string chars = names.Count == 0 ? "no characters" : string.Join(", ", names.Select(n => "\"" + n + "\""));
             await OriginalBox.Tell(owner, "Import Original Saves",
                 $"Imported {chars}" + (world ? " and the shared world" : "") + "."
-                + (res.BackupDir != null ? $"\n\nThe saves folder as it was is in\n{res.BackupDir}\n(Restore on this window brings it back)." : ""));
+                + (res.Backup != null ? $"\n\nThe saves folder as it was is in the backup\n{res.Backup}\n(the Save Tool puts it back)." : ""));
         }
         catch (Exception ex)
         {
@@ -214,7 +214,7 @@ public static class ImportWindow
                 Content = list,
             });
         }
-        body.Children.Add(Line("Before anything is written the saves folder is copied into backups\\before-import-<date and time> inside it. "
+        body.Children.Add(Line("Before anything is written the saves folder is backed up into backups\\before-import-<date and time>.zip inside it. "
                                + "The original's files are only read."));
 
         var ok = new Button { Content = "_Import", IsDefault = true, Width = 110, HorizontalContentAlignment = HorizontalAlignment.Center };

@@ -645,8 +645,16 @@ static class PlaythroughCheck
                 || level.IsMatch(p) || world.IsMatch(p)
                 || p == $"characters/{FirstName}.json" || p == $"characters/{SecondName}.json"
                 || p == $"recovery/last-good/{FirstName}.json" || p == $"recovery/last-good/{SecondName}.json"
-                || p.StartsWith("mods/", StringComparison.Ordinal);
+                || p.StartsWith("mods/", StringComparison.Ordinal)
+                || (p.StartsWith("backups/", StringComparison.Ordinal) && Mordor.Core.Storage.WorldBackups.ParseName(p["backups/".Length..]) != null);
             Check("the saves folder holds only the 0.2 world's files and this machine's", string.Join(" ", files.Where(p => !Allowed(p))), "");
+            // the daily backup (docs/design/SAVES-0.2.md 8): none at the first start, the world being empty,
+            // then one at the first save point that found characters; no other within the day
+            var dailies = Mordor.Core.Storage.WorldBackups.Dailies(_saves);
+            Check("... one daily backup of the world, checked whole, holding both characters",
+                  $"{dailies.Count} {(dailies.Count == 1 ? Mordor.Core.Storage.WorldBackups.Verify(dailies[0].Path) ?? "sound" : "-")} "
+                  + string.Join(",", (dailies.Count == 1 ? Mordor.Core.Storage.WorldBackups.ReadManifest(dailies[0].Path)?.Characters.Select(c => c.Name).OrderBy(n => n, StringComparer.Ordinal) : null) ?? Enumerable.Empty<string>()),
+                  $"1 sound {string.Join(",", new[] { FirstName, SecondName }.OrderBy(n => n, StringComparer.Ordinal))}");
             Check("... nothing at its top but the marker and the lock", string.Join(" ", files.Where(p => !p.Contains('/'))), "saves-format.json world.lock");
             Check("... no 0.1 file anywhere (no .json world file, no party file, no MDATA9.MDR), no .tmp left",
                   files.Count(p => p.EndsWith(".tmp") || p.EndsWith(".MDR", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(p).StartsWith("party-")

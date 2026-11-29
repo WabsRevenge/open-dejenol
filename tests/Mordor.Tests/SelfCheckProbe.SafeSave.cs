@@ -267,7 +267,6 @@ public static partial class SelfCheckProbe
             // Every write, copy or create must go through SafeFile, but for these, each named with why:
             var allowed = new (string File, string Text, string Why)[]
             {
-                ("SaveImport.cs", "File.Copy(folder.Relative(f), to, overwrite: false)", "copies into a new before-import folder, never over a save"),
                 ("WorldFiles.cs", "File.Copy(prev, aside + SaveFolder.PreviousSuffix, overwrite: false)", "a damaged world file's .prev copied beside it in recovery/damaged, never over anything"),
                 ("GuildLog.cs", "File.AppendAllText(print, sb.ToString())", "exports/GUILDLOG.TXT, a printout appended to"),
                 ("PortFiles.cs", "File.AppendAllText(p, text)", "crash.log and CHARSTAT.TXT, appended to"),

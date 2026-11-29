@@ -125,6 +125,9 @@ public partial class TitleWindow : Window
             // every world file read once, so one that will not read is set aside and said now, with
             // the character notices below, rather than first found mid-game (Storage.WorldFiles)
             Mordor.Core.Storage.WorldFiles.CheckAll(SavesDir);
+            // the port's own safety net (docs/design/SAVES-0.2.md 8): a daily backup of the world into
+            // backups/ when the newest is more than a day old, then the character logs compacted
+            GameBackups.AtStart(SavesDir, Updates.Version);
             // Sub Main's sub03E3 (MAINMOD2.BAS:6437), before the data is read and so before any box
             // of the menu's: the limited build's "Limitation Notice" (MsgBox 48), and then
             // Limited=True, so that it is not shown again (MODULE1.BAS:932-940; LimitedVersion). The
@@ -544,6 +547,13 @@ public partial class TitleWindow : Window
         if (_loaded is not { } ch || ch.Name.Trim() == "") return;
         if (!await OriginalBox.YesNo(this, "DELETE CHARACTER", "Delete " + ch.Name.TrimEnd() + "?")) return;
         using var journal = SaveJournal.Because("Delete Character");
+        // the port's own (docs/design/SAVES-0.2.md 8): the world as it is kept in a before-delete backup
+        // first; one that cannot be made stops the delete, said as a failed delete is (below)
+        if (GameBackups.Before(SavesDir, Mordor.Core.Storage.WorldBackups.Events.Delete) is { } noBackup)
+        {
+            StatusText.Text = "The character was not deleted: no backup could be made (" + noBackup + ")";
+            return;
+        }
 
         // the guildmasters first (178-185): every guild this character held loses the name, and sub0565
         // True refills every empty seat, not only the ones just vacated

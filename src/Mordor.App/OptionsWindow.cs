@@ -460,6 +460,9 @@ public sealed class OptionsWindow : Window
                 if (!await OriginalBox.YesNoDefaultNo(this, "Overwrite Files?",
                         "WARNING!\n\nRestoring these backup files from '" + shown
                         + "' will overwrite your current game files.  Are you sure you wish to proceed?")) return false;
+                // the port's own (docs/design/SAVES-0.2.md 8): the world as it is kept in a before-restore
+                // backup first; one that cannot be made throws into the error box below, nothing restored
+                Mordor.Core.Storage.WorldBackups.TakeEvent(saves, Mordor.Core.Storage.WorldBackups.Events.Restore, DateTime.Now);
                 Mordor.Core.Backups.Restore(dir, saves);
             }
             // a restore dates the "Last Backup" too (MAINMOD.BAS:1032), kept

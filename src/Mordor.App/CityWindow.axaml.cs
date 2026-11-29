@@ -195,6 +195,8 @@ public partial class CityWindow : Window
             // a mod hears that the game's saves are all on disk (docs/MODDING.md, Saved; API
             // version 17), only when they are; with none listening, nothing
             if (saved) Mordor.Modding.ModHost.Active.SavePointReached(Mordor.Modding.SavePointKind.GameEnded);
+            // and the daily backup of the world when one is due (docs/design/SAVES-0.2.md 8)
+            if (saved) GameBackups.AtSavePoint(SavesDir);
         };
 
         Audio.Init(gameDir);
@@ -3018,6 +3020,8 @@ public partial class CityWindow : Window
         // and, the arrival saved, that the saves are on disk (docs/MODDING.md, Saved; API version 17) -
         // only when the save worked: a mod told otherwise would act on saves that are not there
         if (saved) Mordor.Modding.ModHost.Active.SavePointReached(Mordor.Modding.SavePointKind.ArrivedInTown);
+        // and the daily backup of the world when one is due (docs/design/SAVES-0.2.md 8)
+        if (saved) GameBackups.AtSavePoint(SavesDir);
         if (_ch.CanLevelUp()) ShowGuild(null, null!);
         foreach (var line in rested) Log(line);
         if (depositLine != null) Log(depositLine);
