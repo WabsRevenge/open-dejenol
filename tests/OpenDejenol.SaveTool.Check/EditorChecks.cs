@@ -158,8 +158,10 @@ internal static class EditorChecks
             Check("...read back: Strength 13, 99 in the bank", (after.Stats[0], after.GoldInBank.ToDecimal()), (13, 99m));
             Check("...and nothing else changed", Diff(beforeState, afterState), "GoldInBank Stats");
         }
-        Refused("Strength 24 for a Plainfolk (18 and 5 at most)", ew, w => { var d = w.Draft(mira, out _)!; d.Stats[0] = 24; return w.SaveCharacter(d); }, "Strength 24 is outside what a Plainfolk can have: 5 to 23", data);
-        Refused("Wisdom 4, below the race's least", ew, w => { var d = w.Draft(mira, out _)!; d.Stats[2] = 4; return w.SaveCharacter(d); }, "Wisdom 4", data);
+        // the game world's rules are the player's to break (docs/SAVE_TOOL.md): a race's range is no refusal
+        if (Saved("Strength 24 and Wisdom 4 for a Plainfolk (5 to 23): outside the race's range, saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Stats[0] = 24; d.Stats[2] = 4; return w.SaveCharacter(d); }, "stats", data))
+            Check("...read back: Strength 24, Wisdom 4", (Reread(ew, "Mira").Ch.Stats[0], Reread(ew, "Mira").Ch.Stats[2]), (24, 4));
+        Saved("...and put back (13, 11)", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Stats[0] = 13; d.Stats[2] = 11; return w.SaveCharacter(d); }, "stats", data);
         Refused("gold past Currency", ew, w => { var d = w.Draft(mira, out _)!; d.GoldOnHand = 1e18m; return w.SaveCharacter(d); }, "Currency", data);
         Refused("nothing changed", ew, w => w.SaveCharacter(w.Draft(mira, out _)!), "Nothing was changed", data);
 
@@ -179,7 +181,19 @@ internal static class EditorChecks
         }
         Refused("guild level 0", ew, w => { var d = w.Draft(mira, out _)!; d.Guilds[0].Level = 0; return w.SaveCharacter(d); }, "Nomad level 0 is outside the guild's levels", data);
         Refused("a guild that is not in MDATA1", ew, w => { var d = w.Draft(mira, out _)!; d.Guilds.Add(new GuildMembership { Guild = "Astronaut", Level = 1 }); return w.SaveCharacter(d); }, "Astronaut", data);
-        Refused("a Tallkin joining the Chanters (MDATA1's race mask)", ew, w => { var d = w.Draft(ew.Id("Tobin"), out _)!; d.Guilds.Add(new GuildMembership { Guild = "Chanter", Level = 1 }); return w.SaveCharacter(d); }, "does not take a Tallkin", data);
+        if (Saved("a Tallkin joining the Chanters, whose race mask does not take one: saved all the same", ew, "Tobin", w => { var d = w.Draft(ew.Id("Tobin"), out _)!; d.Guilds.Add(new GuildMembership { Guild = "Chanter", Level = 1 }); return w.SaveCharacter(d); }, "guilds", data))
+            Check("...read back: a Chanter", Reread(ew, "Tobin").Ch.Guilds.Any(g => g.Guild == "Chanter"), true);
+        // race and alignment: any MDATA1 race, any alignment, whatever the guilds say
+        string otherRace = RaceData.All.First(r => r.Name != Reread(ew, "Tobin").Ch.Race).Name;
+        var tobinWas = Reread(ew, "Tobin");
+        var otherAlignment = tobinWas.Ch.Alignment == Alignment.Evil ? Alignment.Good : Alignment.Evil;
+        if (Saved($"Tobin made a {otherRace}, {otherAlignment}", ew, "Tobin", w => { var d = w.Draft(ew.Id("Tobin"), out _)!; d.Race = otherRace; d.Alignment = otherAlignment; return w.SaveCharacter(d); }, "race, alignment", data))
+        {
+            var (after, afterState, _) = Reread(ew, "Tobin");
+            Check("...read back: the race and the alignment", (after.Race, after.Alignment), (otherRace, otherAlignment));
+            Check("...and nothing else changed", Diff(tobinWas.State, afterState), "Alignment Race");
+        }
+        Refused("a race not in MDATA1", ew, w => { var d = w.Draft(ew.Id("Tobin"), out _)!; d.Race = "Elf"; return w.SaveCharacter(d); }, "no race \"Elf\" in MDATA1", data);
         Refused("no guild at all", ew, w => { var d = w.Draft(mira, out _)!; d.Guilds.Clear(); return w.SaveCharacter(d); }, "at least one guild", data);
 
         // ---- pack and bank
@@ -193,11 +207,14 @@ internal static class EditorChecks
             Check("...the worn dagger and the tonic where they were", (after.Pack[1]?.ItemId, after.Pack[1]?.Equipped, after.Pack[2]?.ItemId), ((short?)1, (bool?)true, (short?)11));
             Check("...and nothing else changed", Diff(beforeState, afterState), "Pack");
         }
-        Refused("an unaligned Test Sword (MDATA3 allows Good, Neutral, Evil)", ew, w => { var d = w.Draft(mira, out _)!; d.Pack[6] = CharacterDraft.NewSlot(sword, ItemAlignment.Unaligned); return w.SaveCharacter(d); }, "cannot be Unaligned", data);
+        if (Saved("an unaligned Test Sword, which MDATA3 does not allow: saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Pack[6] = CharacterDraft.NewSlot(sword, ItemAlignment.Unaligned); return w.SaveCharacter(d); }, "pack", data))
+            Check("...read back: the sword, Unaligned", (Reread(ew, "Mira").Ch.Pack[6]?.ItemId, Reread(ew, "Mira").Ch.Pack[6]?.Alignment), ((short?)sword.Id, (ItemAlignment?)ItemAlignment.Unaligned));
         Refused("an item that is not in MDATA3", ew, w => { var d = w.Draft(mira, out _)!; d.Pack[6] = new InventorySlot { ItemId = 999 }; return w.SaveCharacter(d); }, "no item 999 in MDATA3", data);
-        Refused("the worn dagger taken out", ew, w => { var d = w.Draft(mira, out _)!; d.Pack[1] = null; return w.SaveCharacter(d); }, "which is worn", data);
         Refused("the hands changed", ew, w => { var d = w.Draft(mira, out _)!; d.Pack[0] = CharacterDraft.NewSlot(sword, ItemAlignment.Good); return w.SaveCharacter(d); }, "hands", data);
-        Refused("an item put in worn", ew, w => { var d = w.Draft(mira, out _)!; var s = CharacterDraft.NewSlot(sword, ItemAlignment.Good); s.Equipped = true; d.Pack[7] = s; return w.SaveCharacter(d); }, "unworn", data);
+        if (Saved("an item put in worn: saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; var s = CharacterDraft.NewSlot(sword, ItemAlignment.Good); s.Equipped = true; d.Pack[7] = s; return w.SaveCharacter(d); }, "pack", data))
+            Check("...read back: worn", Reread(ew, "Mira").Ch.Pack[7]?.Equipped, (bool?)true);
+        if (Saved("the worn dagger taken out: saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Pack[1] = null; return w.SaveCharacter(d); }, "pack", data))
+            Check("...read back: slot 1 empty", (int)(Reread(ew, "Mira").Ch.Pack[1]?.ItemId ?? 0), 0);
         (_, beforeState, _) = Reread(ew, "Mira");
         if (Saved("the bank's cap withdrawn and a sword deposited", ew, "Mira", w =>
             {
@@ -227,7 +244,9 @@ internal static class EditorChecks
         }
         Refused("level 9 (MDATA11 has 3)", ew, w => { var d = w.Draft(mira, out _)!; d.DungeonLevel = 9; return w.SaveCharacter(d); }, "MDATA11 has levels 1 to 3", data);
         Refused("a square outside the level", ew, w => { var d = w.Draft(mira, out _)!; d.X = floor.Width; return w.SaveCharacter(d); }, "is outside level 1", data);
-        Refused("a square of solid rock", ew, w => { var d = w.Draft(mira, out _)!; (d.X, d.Y) = rock; return w.SaveCharacter(d); }, "solid rock", data);
+        if (Saved("a square of solid rock: saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; (d.X, d.Y) = rock; return w.SaveCharacter(d); }, "location", data))
+            Check("...read back: on the rock", (Reread(ew, "Mira").Ch.X, Reread(ew, "Mira").Ch.Y), rock);
+        Saved("...and moved back", ew, "Mira", w => { var d = w.Draft(mira, out _)!; (d.X, d.Y) = open; return w.SaveCharacter(d); }, "location", data);
         if (Saved("Tobin's facing turned in town", ew, "Tobin", w => { var d = w.Draft(ew.Id("Tobin"), out _)!; d.Facing = 3; return w.SaveCharacter(d); }, "location", data))
             Check("...read back: in town, the area -1, as the game keeps it there", (Reread(ew, "Tobin").Ch.DungeonLevel, Reread(ew, "Tobin").Ch.Area, Reread(ew, "Tobin").Ch.Facing), (0, (int?)-1, 3));
 
@@ -239,8 +258,8 @@ internal static class EditorChecks
             Check("...read back: not poisoned, level 0, not paralysed", (after.Poisoned, after.PoisonLevel, after.ParalysisLevel), (false, 0, 0));
             Check("...and nothing else changed (ADShift kept, as the city gate keeps it)", Diff(beforeState, afterState), "ParalysisLevel PoisonLevel Poisoned");
         }
-        Refused("not poisoned with a poison level left", ew, w => { var d = w.Draft(mira, out _)!; d.PoisonLevel = 3; return w.SaveCharacter(d); }, "poison level of 0", data);
-        Refused("paralysis put on", ew, w => { var d = w.Draft(mira, out _)!; d.ParalysisLevel = 4; return w.SaveCharacter(d); }, "only be lifted", data);
+        if (Saved("a poison level without poison, and paralysis put on: saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.PoisonLevel = 3; d.ParalysisLevel = 4; return w.SaveCharacter(d); }, "ailments", data))
+            Check("...read back: not poisoned at level 3, paralysis 4", (Reread(ew, "Mira").Ch.Poisoned, Reread(ew, "Mira").Ch.PoisonLevel, Reread(ew, "Mira").Ch.ParalysisLevel), (false, 3, 4));
 
         // ---- companions
         var bat = data.Monsters.First(m => m.Name == "Fixture Bat");
@@ -260,8 +279,9 @@ internal static class EditorChecks
             Check("...the goblin at 6 hits", after.Companions[0]?.Hits, 6);
             Check("...and nothing else changed", Diff(beforeState, afterState), "Companions");
         }
-        Refused("a companion past its most hits", ew, w => { var d = w.Draft(mira, out _)!; d.Companions[0]!.Hits = 99; return w.SaveCharacter(d); }, "outside 0 to", data);
-        Refused("a binding the game never gives", ew, w => { var d = w.Draft(mira, out _)!; d.Companions[0]!.BindingLevel = 50; return w.SaveCharacter(d); }, "binding 50", data);
+        if (Saved("a companion past its most hits, with a binding the game never gives: saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Companions[0]!.Hits = 99; d.Companions[0]!.BindingLevel = 50; return w.SaveCharacter(d); }, "companions", data))
+            Check("...read back: 99 hits, binding 50", (Reread(ew, "Mira").Ch.Companions[0]?.Hits, Reread(ew, "Mira").Ch.Companions[0]?.BindingLevel), ((int?)99, (int?)50));
+        Refused("a companion whose creature is not in MDATA5", ew, w => { var d = w.Draft(mira, out _)!; d.Companions[2] = CharacterDraft.NewCompanion(bat, 9999, ItemAlignment.Evil); return w.SaveCharacter(d); }, "no monster 9999 in MDATA5", data);
         if (Saved("the goblin let go", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Companions[0] = null; return w.SaveCharacter(d); }, "companions", data))
             Check("...read back: slot 1 empty, the bat still in slot 2", (Reread(ew, "Mira").Ch.Companions[0] == null, Reread(ew, "Mira").Ch.Companions[1]?.MonsterId), (true, (short?)bat.Id));
 
@@ -282,7 +302,9 @@ internal static class EditorChecks
         Refused("the raw JSON: the name changed", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Mira\"", "\"Myra\"")), "Rename", data);
         Refused("the raw JSON: a race not in MDATA1 (the game's loader)", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Plainfolk\"", "\"Elf\"")), "game would not load", data);
         Refused("the raw JSON: a field of the wrong kind", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Kills\": 5", "\"Kills\": \"many\"")), "game would not load", data);
-        Refused("the raw JSON: the editor's rules too (Strength 40)", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Stats\": [13,", "\"Stats\": [40,")), "Strength 40", data);
+        if (Saved("the raw JSON: Strength 40, past the race's range: saved all the same", ew, "Mira", w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Stats\": [13,", "\"Stats\": [40,")), "raw JSON: Stats", data))
+            Check("...read back: Strength 40", Reread(ew, "Mira").Ch.Stats[0], 40);
+        Refused("the raw JSON: the editor's refusals too (a guild not in MDATA1)", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Nomad\"", "\"Astronaut\"")), "Astronaut", data);
         Refused("the raw JSON unchanged", ew, w => w.SaveRaw(mira, w.RawText(mira)!), "Nothing was changed", data);
 
         // ---- held back, read-only, the lock, no game data, a log changed meanwhile

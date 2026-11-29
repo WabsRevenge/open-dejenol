@@ -16,6 +16,8 @@ public sealed class CharacterDraft
     /// <summary>The parts of a character the editor changes, each with the stored members it writes, in the order a record's detail names them.</summary>
     public static readonly IReadOnlyList<(string Part, string[] Members)> Parts = new (string, string[])[]
     {
+        ("race", new[] { "Race" }),
+        ("alignment", new[] { "Alignment" }),
         ("stats", new[] { "Stats" }),
         ("gold", new[] { "GoldOnHand", "GoldOnHandExact", "GoldInBank", "GoldInBankExact" }),
         ("guilds", new[] { "Guilds" }),
@@ -28,8 +30,8 @@ public sealed class CharacterDraft
 
     public string Id { get; }
     public string Name => Baseline.Name;
-    public string Race => Baseline.Race;
-    public Alignment Alignment => Baseline.Alignment;
+    public string Race { get; set; }
+    public Alignment Alignment { get; set; }
     /// <summary>The character as the game loaded it, before any change: what the parts are compared with.</summary>
     internal Character Baseline { get; }
     /// <summary>The state the draft was read from (the log's last record), for the change check.</summary>
@@ -68,6 +70,8 @@ public sealed class CharacterDraft
         Id = id;
         State = state;
         Baseline = loaded;
+        Race = loaded.Race;
+        Alignment = loaded.Alignment;
         Stats = (int[])loaded.Stats.Clone();
         GoldOnHand = loaded.GoldOnHand.ToDecimal();
         GoldInBank = loaded.GoldInBank.ToDecimal();
@@ -140,6 +144,8 @@ public sealed class CharacterDraft
     internal Character Applied(ToolGameData data)
     {
         var c = Character.FromSaveText(State.ToText(false), Id);
+        c.Race = Race;
+        c.Alignment = Alignment;
         c.Stats = (int[])Stats.Clone();
         c.GoldOnHand = VbCurrency.FromDecimal(GoldOnHand);
         c.GoldInBank = VbCurrency.FromDecimal(GoldInBank);
@@ -180,48 +186,32 @@ public sealed class CharacterDraft
     private static bool Same(JNode? a, JNode? b) => a == null ? b == null : b != null && a.DeepEquals(b);
 
     /// <summary>
-    /// The game's own rules for the parts that changed (docs/SAVE_TOOL.md, "The editor's rules"):
-    /// what each refusal says, empty when there is none. Only what changed is held to them, so a
-    /// value the game itself left outside a rule is not a reason to refuse an edit of something else.
+    /// What the editor refuses in the parts that changed (docs/SAVE_TOOL.md, "The editor's rules"): only
+    /// what the game could not load or the save cannot hold - a race, guild, item or creature the game
+    /// data does not have, a square off the level, a slot the character does not have. The game world's
+    /// own rules (a race's stats, a guild's door, an item's alignments, a worn item, solid rock) are the
+    /// player's to break here. Empty when there is nothing to refuse. Only what changed is looked at.
     /// </summary>
     internal static List<string> Problems(Character before, Character after, IReadOnlyCollection<string> parts, ToolGameData data)
     {
         var why = new List<string>();
-        Race? race = RaceData.All.FirstOrDefault(r => r.Name == after.Race);
-        if (parts.Contains("stats"))
-        {
-            if (after.Stats.Length != 6) why.Add("A character has six stats.");
-            else if (race != null)
-                for (int i = 0; i < 6; i++)
-                {
-                    // the stats a character can reach: the race's minimum (every drain stops there) to its
-                    // maximum and five, where an item that raises a stat stops (ItemUse.ApplyStatMods)
-                    int lo = race.Min[i], hi = race.Max[i] + 5;
-                    if (after.Stats[i] != before.Stats.ElementAtOrDefault(i) && (after.Stats[i] < lo || after.Stats[i] > hi))
-                        why.Add($"{RaceData.StatNamesLong[i]} {after.Stats[i]} is outside what a {race.Name} can have: {lo} to {hi} (the race's least, to its most and five, where an item that raises it stops).");
-                }
-        }
-        if (parts.Contains("guilds")) GuildProblems(before, after, race, why);
-        if (parts.Contains("pack")) SlotProblems("Pack", before.Pack, after.Pack, data, why, pack: true);
+        if (parts.Contains("race") && RaceData.All.All(r => r.Name != after.Race))
+            why.Add($"There is no race \"{after.Race}\" in MDATA1.");
+        if (parts.Contains("alignment") && !Enum.IsDefined(after.Alignment)) why.Add($"{after.Alignment} is not an alignment.");
+        if (parts.Contains("stats") && after.Stats.Length != 6) why.Add("A character has six stats.");
+        if (parts.Contains("guilds")) GuildProblems(before, after, why);
+        if (parts.Contains("pack")) SlotProblems(before.Pack, after.Pack, data, why, pack: true);
         if (parts.Contains("bank"))
         {
             if (after.Bank.Count > Character.BankSlots) why.Add($"The Bank holds {Character.BankSlots} items at most.");
-            SlotProblems("Bank", before.Bank.ToArray(), after.Bank.ToArray(), data, why, pack: false);
+            SlotProblems(before.Bank.ToArray(), after.Bank.ToArray(), data, why, pack: false);
         }
         if (parts.Contains("location")) LocationProblems(after, data, why);
-        if (parts.Contains("ailments"))
-        {
-            if (after.PoisonLevel < 0 || after.DiseaseLevel < 0) why.Add("A poison or disease level is never below 0.");
-            if (!after.Poisoned && after.PoisonLevel != 0) why.Add("A character who is not poisoned has a poison level of 0 (Cure Poison clears both).");
-            if (!after.Diseased && after.DiseaseLevel != 0) why.Add("A character who is not diseased has a disease level of 0 (Cure Disease clears both).");
-            if (after.ParalysisLevel != before.ParalysisLevel && after.ParalysisLevel != 0)
-                why.Add("Paralysis can only be lifted here (set to 0, as the city gate does): a monster's paralysis also takes Att and Def away, which the editor does not do.");
-        }
         if (parts.Contains("companions")) CompanionProblems(before, after, data, why);
         return why;
     }
 
-    private static void GuildProblems(Character before, Character after, Race? race, List<string> why)
+    private static void GuildProblems(Character before, Character after, List<string> why)
     {
         if (after.Guilds.Count == 0) { why.Add("A character belongs to at least one guild."); return; }
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -233,19 +223,10 @@ public sealed class CharacterDraft
             var was = before.Guilds.FirstOrDefault(g => g.Guild == m.Guild);
             if ((was == null || was.Level != m.Level) && (m.Level < 1 || m.Level > def.MaxLevel))
                 why.Add($"{m.Guild} level {m.Level} is outside the guild's levels, 1 to {def.MaxLevel} (MDATA1).");
-            if ((was == null || was.Experience != m.Experience) && m.Experience < 0)
-                why.Add($"{m.Guild} experience is never below 0.");
-            if (was == null)
-            {
-                // a guild joined here: the guild's own door (GuildDef.Unmet), bar the stats, which a
-                // member may lose after joining and so are not a rule of membership
-                if (!def.AllowsRace(after.Race)) why.Add($"The {m.Guild} guild does not take a {after.Race} (MDATA1's race mask).");
-                if (!def.AllowsAlignment(after.Alignment)) why.Add($"The {m.Guild} guild does not take a {after.Alignment} character (MDATA1).");
-            }
         }
     }
 
-    private static void SlotProblems(string where, InventorySlot?[] before, InventorySlot?[] after, ToolGameData data, List<string> why, bool pack)
+    private static void SlotProblems(InventorySlot?[] before, InventorySlot?[] after, ToolGameData data, List<string> why, bool pack)
     {
         int n = Math.Max(before.Length, after.Length);
         for (int i = 0; i < n; i++)
@@ -255,18 +236,10 @@ public sealed class CharacterDraft
             if (SameSlot(b, a)) continue;
             string slot = pack ? $"Pack slot {i}" : $"Bank slot {i + 1}";
             if (pack && i == 0) { why.Add("Pack slot 0 is the character's hands and never changes."); continue; }
-            if (b is { Equipped: true, ItemId: > 0 })
-            {
-                why.Add($"{slot} holds {data.ItemName(b.ItemId)}, which is worn: take it off in the game first (wearing changes stats, curses and the hands in use).");
-                continue;
-            }
             if (a == null || a.ItemId == 0) continue;   // emptied
-            if (a.Equipped) why.Add($"{slot}: the editor puts items in unworn; wear it in the game.");
             var it = data.Item(a.ItemId);
             if (it == null || a.ItemId < 0) { why.Add($"{slot}: there is no item {a.ItemId} in MDATA3."); continue; }
-            if (!Enum.IsDefined(a.Alignment) || !ToolGameData.AllowsAlignment(it, a.Alignment))
-                why.Add($"{slot}: {it.Name} cannot be {a.Alignment} (MDATA3 allows {AlignmentsOf(it)}).");
-            if (a.Charges < 0) why.Add($"{slot}: {it.Name} cannot have fewer than 0 charges.");
+            if (!Enum.IsDefined(a.Alignment)) why.Add($"{slot}: {a.Alignment} is not an alignment.");
             if (!Enum.IsDefined(a.Known)) why.Add($"{slot}: {a.Known} is not how well an item can be known.");
         }
     }
@@ -293,7 +266,6 @@ public sealed class CharacterDraft
             why.Add($"({c.X}, {c.Y}) is outside level {c.DungeonLevel}, which is {f.Width} by {f.Height} squares (0 to {f.Width - 1} across, 0 to {f.Height - 1} down).");
             return;
         }
-        if (f.Has(c.X, c.Y, Floor.ROCK)) why.Add($"({c.X}, {c.Y}) on level {c.DungeonLevel} is solid rock: nobody stands there alive.");
         if (c.Facing < 1 || c.Facing > 4) why.Add("Facing is 1 North, 2 East, 3 South or 4 West.");
     }
 
@@ -306,18 +278,12 @@ public sealed class CharacterDraft
             if (a == null) continue;   // let go
             string slot = $"Companion slot {i + 1}";
             var m = data.MonsterAt(a.Ref);
-            bool isNew = b == null || b.Ref != a.Ref;
-            if (isNew)
+            if (b == null || b.Ref != a.Ref)
             {
                 if (m == null) { why.Add($"{slot}: there is no monster {a.Ref} in MDATA5."); continue; }
                 if (a.MonsterId != m.Id) why.Add($"{slot}: a companion's Id is its creature's, {m.Id} for the {m.Name}.");
             }
-            if (a.MaxHits != (b?.MaxHits ?? a.MaxHits) && !isNew) why.Add($"{slot}: the most hits a companion has are its creature's; only its hits now change here.");
-            if (a.Hits < 0 || a.Hits > a.MaxHits) why.Add($"{slot}: hits {a.Hits} are outside 0 to its {a.MaxHits}.");
-            if ((isNew || a.BindingLevel != b!.BindingLevel) && !(a.BindingLevel >= 0 && a.BindingLevel <= Binding.Max || a.BindingLevel == Binding.ForLife))
-                why.Add($"{slot}: binding {a.BindingLevel} is none the game gives: 0 to {Binding.Max} from the Confinement, or {Binding.ForLife} for life.");
             if (!Enum.IsDefined(a.Alignment)) why.Add($"{slot}: {a.Alignment} is not an alignment.");
-            if (a.IdLevel < 0) why.Add($"{slot}: how well it is known is never below 0.");
         }
     }
 

@@ -23,7 +23,10 @@ public sealed class CharacterEditWindow : Window
     internal CharacterDraft Draft { get; }
 
     internal TabControl Tabs { get; }
+    internal ComboBox RaceBox { get; private set; } = null!;
+    internal ComboBox AlignmentBox { get; private set; } = null!;
     internal TextBox[] StatBoxes { get; } = new TextBox[6];
+    internal TextBlock[] StatRanges { get; } = new TextBlock[6];
     internal TextBox GoldBox { get; }
     internal TextBox BankGoldBox { get; }
     internal ListBox GuildList { get; private set; } = null!;
@@ -38,7 +41,7 @@ public sealed class CharacterEditWindow : Window
     internal TextBox PoisonLevelBox { get; private set; } = null!;
     internal CheckBox DiseasedBox { get; private set; } = null!;
     internal TextBox DiseaseLevelBox { get; private set; } = null!;
-    internal CheckBox ParalysedBox { get; private set; } = null!;
+    internal TextBox ParalysisLevelBox { get; private set; } = null!;
     internal TextBox RawBox { get; private set; } = null!;
     internal Picker<Item> PackItem { get; private set; } = null!;
     internal Picker<Item> BankItem { get; private set; } = null!;
@@ -46,7 +49,10 @@ public sealed class CharacterEditWindow : Window
     internal TextBlock Verdict { get; }
     internal Button SaveButton { get; }
 
-    private static readonly string[] Facings = { "1 North", "2 East", "3 South", "4 West" };
+    // the gold the character had: a fraction the game left (Currency) stays when the box is not changed
+    private readonly (decimal OnHand, decimal InBank) _goldAtOpen;
+
+    private static readonly string[] Facings ={ "1 North", "2 East", "3 South", "4 West" };
 
     public CharacterEditWindow(ToolWorld world, CharacterDraft draft, ToolGameData data)
     {
@@ -61,6 +67,7 @@ public sealed class CharacterEditWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ToolApp.Dress(this);
 
+        _goldAtOpen = (draft.GoldOnHand, draft.GoldInBank);
         GoldBox = EditorUi.Box(CharacterDraft.Money(draft.GoldOnHand), 200);
         BankGoldBox = EditorUi.Box(CharacterDraft.Money(draft.GoldInBank), 200);
         Tabs = new TabControl();
@@ -107,15 +114,33 @@ public sealed class CharacterEditWindow : Window
 
     private Control StatsPage()
     {
-        var race = RaceData.All.FirstOrDefault(r => r.Name == Draft.Race);
         var s = new StackPanel { Spacing = 6 };
+        // the race's names from MDATA1, and the character's own if MDATA1 does not have it
+        var races = RaceData.All.Select(r => r.Name).ToList();
+        if (!races.Contains(Draft.Race)) races.Insert(0, Draft.Race);
+        RaceBox = EditorUi.Combo(races, x => x, 200);
+        RaceBox.SelectedItem = Draft.Race;
+        AlignmentBox = EditorUi.Combo(Enum.GetValues<Alignment>(), a => a.ToString(), 200);
+        AlignmentBox.SelectedItem = Draft.Alignment;
+        s.Children.Add(EditorUi.Labelled("Race", RaceBox));
+        s.Children.Add(EditorUi.Labelled("Alignment", AlignmentBox));
         s.Children.Add(ToolUi.Text("Stats", ToolPalette.Navy, bold: true));
+        // each stat's usual range for the race chosen: its least to its most and five (ItemUse.ApplyStatMods)
         for (int i = 0; i < 6; i++)
         {
             StatBoxes[i] = EditorUi.Box(Draft.Stats[i].ToString(CultureInfo.InvariantCulture), 70);
-            s.Children.Add(EditorUi.Labelled(RaceData.StatNamesLong[i], StatBoxes[i],
-                hint: race == null ? null : $"{race.Min[i]} to {race.Max[i] + 5}"));
+            StatRanges[i] = ToolUi.Text("", ToolPalette.Muted);
+            var row = EditorUi.Labelled(RaceData.StatNamesLong[i], StatBoxes[i]);
+            row.Children.Add(StatRanges[i]);
+            s.Children.Add(row);
         }
+        void Ranges()
+        {
+            var race = RaceData.All.FirstOrDefault(r => r.Name == RaceBox.SelectedItem as string);
+            for (int i = 0; i < 6; i++) StatRanges[i].Text = race == null ? "" : $"{race.Min[i]} to {race.Max[i] + 5}";
+        }
+        RaceBox.SelectionChanged += (_, _) => Ranges();
+        Ranges();
         s.Children.Add(ToolUi.Text("Gold", ToolPalette.Navy, bold: true));
         s.Children.Add(EditorUi.Labelled("On hand", GoldBox));
         s.Children.Add(EditorUi.Labelled("In the bank", BankGoldBox));
@@ -281,28 +306,25 @@ public sealed class CharacterEditWindow : Window
         p.List = list; p.Item = picker; p.Align = align; p.Known = known; p.Charges = charges;
         if (pack) { PackList = list; PackItem = picker; } else { BankList = list; BankItem = picker; }
 
-        void Allow(Item it) => align.ItemsSource = ItemAlignments.All.Where(a => ToolGameData.AllowsAlignment(it, a)).ToList();
         bool showing = false;
-        // another item chosen for the slot: its alignments, its charges, completely identified, as a chest gives it
+        // another item chosen for the slot: the first alignment MDATA3 gives it, its charges, completely identified, as a chest gives it
         picker.Changed += () =>
         {
             if (showing || picker.Chosen is not Item it) return;
-            Allow(it);
-            align.SelectedIndex = 0;
+            align.SelectedItem = ItemAlignments.All.FirstOrDefault(a => ToolGameData.AllowsAlignment(it, a));
             known.SelectedItem = IdLevel.All;
             charges.Text = Math.Clamp(it.Charges, 0, short.MaxValue).ToString(CultureInfo.InvariantCulture);
         };
-        // a slot chosen: its item, alignment, identification and charges in the boxes; the hands and a worn item stay as they are
+        // a slot chosen: its item, alignment, identification and charges in the boxes; the hands stay as they are
         void Show()
         {
             var r = list.SelectedItem as SlotRow;
             bool held = r?.S is { ItemId: > 0 };
-            bool fixedSlot = r == null || pack && r.Slot == 0 || r.S is { Equipped: true, ItemId: > 0 };
+            bool fixedSlot = r == null || pack && r.Slot == 0;
             showing = true;
             if (held && _data.Item(r!.S!.ItemId) is Item it)
             {
                 picker.Chosen = it;
-                Allow(it);
                 align.SelectedItem = r.S.Alignment;
                 known.SelectedItem = r.S.Known;
                 charges.Text = r.S.Charges.ToString(CultureInfo.InvariantCulture);
@@ -310,7 +332,7 @@ public sealed class CharacterEditWindow : Window
             else
             {
                 picker.Chosen = null;
-                align.ItemsSource = Array.Empty<ItemAlignment>();
+                align.SelectedItem = null;
                 known.SelectedItem = null;
                 charges.Text = "";
             }
@@ -335,9 +357,9 @@ public sealed class CharacterEditWindow : Window
             if (picker.Chosen is not Item it || align.SelectedItem is not ItemAlignment a || known.SelectedItem is not IdLevel k)
             { EditorUi.Say(Verdict, "Pick an item, its alignment and how well it is identified first.", ToolPalette.Maroon); return; }
             if (EditorUi.Int(charges) is not int c) { EditorUi.Say(Verdict, "Charges is a whole number.", ToolPalette.Maroon); return; }
-            // the same item keeps its slot's curse; another is put in as a chest leaves it (sub0F01)
+            // the same item keeps its slot's curse and stays worn if it was; another is put in as a chest leaves it (sub0F01)
             var slot = r.S is { ItemId: var id } old && id == it.Id
-                ? new InventorySlot { ItemId = old.ItemId, SlotCursed = old.SlotCursed }
+                ? new InventorySlot { ItemId = old.ItemId, SlotCursed = old.SlotCursed, Equipped = old.Equipped }
                 : CharacterDraft.NewSlot(it, a);
             slot.Alignment = a;
             slot.Known = k;
@@ -352,7 +374,7 @@ public sealed class CharacterEditWindow : Window
         });
         p.Empty = EditorUi.Small("Empty", () =>
         {
-            if (list.SelectedItem is not SlotRow { S: { ItemId: > 0, Equipped: false } } r || pack && r.Slot == 0) return;
+            if (list.SelectedItem is not SlotRow { S: { ItemId: > 0 } } r || pack && r.Slot == 0) return;
             if (pack) Draft.Pack[r.Slot] = null;
             else if (r.Slot < Draft.Bank.Count) Draft.Bank[r.Slot] = new InventorySlot();   // as a withdrawal leaves it (Party.cs, M5860.Ref = False)
             Refill();
@@ -395,7 +417,6 @@ public sealed class CharacterEditWindow : Window
                 EditorUi.Labelled("X (across)", XBox, hint: "from 0"),
                 EditorUi.Labelled("Y (down)", YBox, hint: "from 0"),
                 EditorUi.Labelled("Facing", FacingBox),
-                ToolUi.Text($"Now: {(Draft.DungeonLevel == 0 ? "in town" : $"level {Draft.DungeonLevel} at ({Draft.X}, {Draft.Y})")}. A square must be inside the level (MDATA11) and not solid rock; the character's area becomes the square's, as the game keeps it.", ToolPalette.Muted, wrap: true),
             },
         };
     }
@@ -406,15 +427,9 @@ public sealed class CharacterEditWindow : Window
         PoisonLevelBox = EditorUi.Box(Draft.PoisonLevel.ToString(CultureInfo.InvariantCulture), 70);
         DiseasedBox = new CheckBox { Content = "Diseased", IsChecked = Draft.Diseased, Foreground = ToolPalette.Text, Width = 130 };
         DiseaseLevelBox = EditorUi.Box(Draft.DiseaseLevel.ToString(CultureInfo.InvariantCulture), 70);
-        ParalysedBox = new CheckBox
-        {
-            Content = Draft.ParalysisLevel != 0 ? $"Paralysed (level {Draft.ParalysisLevel}): untick to free" : "Not paralysed",
-            IsChecked = Draft.ParalysisLevel != 0,
-            IsEnabled = Draft.ParalysisLevel != 0,
-            Foreground = ToolPalette.Text,
-        };
-        PoisonedBox.IsCheckedChanged += (_, _) => { if (PoisonedBox.IsChecked != true) PoisonLevelBox.Text = "0"; };
-        DiseasedBox.IsCheckedChanged += (_, _) => { if (DiseasedBox.IsChecked != true) DiseaseLevelBox.Text = "0"; };
+        ParalysisLevelBox = EditorUi.Box(Draft.ParalysisLevel.ToString(CultureInfo.InvariantCulture), 70);
+        var paralysis = ToolUi.Text("Paralysis");
+        paralysis.Width = 130;
         return new StackPanel
         {
             Spacing = 10,
@@ -422,9 +437,8 @@ public sealed class CharacterEditWindow : Window
             {
                 EditorUi.Row(PoisonedBox, ToolUi.Text("level"), PoisonLevelBox),
                 EditorUi.Row(DiseasedBox, ToolUi.Text("level"), DiseaseLevelBox),
-                ParalysedBox,
+                EditorUi.Row(paralysis, ToolUi.Text("level"), ParalysisLevelBox, ToolUi.Text("0 is none", ToolPalette.Muted)),
                 ToolUi.Text(Draft.IsDead ? (Draft.Stoned ? "Turned to stone: " : "Dead: ") + "raised in the Morgue, not here." : "Alive.", Draft.IsDead ? ToolPalette.Maroon : ToolPalette.Muted),
-                ToolUi.Text("Unticking poison or disease clears its level too, as Cure Poison and Cure Disease do. Paralysis is only lifted here, as the city gate lifts it.", ToolPalette.Muted, wrap: true),
             },
         };
     }
@@ -495,7 +509,6 @@ public sealed class CharacterEditWindow : Window
                 picker,
                 EditorUi.Labelled("Alignment", align, 80),
                 add,
-                ToolUi.Text($"A companion comes as the Confinement sells one: its creature's hits, bound at 5 and its floor (at most 10). Binding runs 0 to {Binding.Max}, or {Binding.ForLife} for life.", ToolPalette.Muted, wrap: true),
             },
         };
         return SideBySide(panel, side, 300);
@@ -532,13 +545,16 @@ public sealed class CharacterEditWindow : Window
     /// <summary>The boxes of the pages read into the draft; false (with why on the verdict line) when one does not read.</summary>
     internal bool ReadBoxes()
     {
+        if (RaceBox.SelectedItem is string race) Draft.Race = race;
+        if (AlignmentBox.SelectedItem is Alignment alignment) Draft.Alignment = alignment;
         for (int i = 0; i < 6; i++)
         {
             if (EditorUi.Int(StatBoxes[i]) is not int v) { Tabs.SelectedIndex = 0; EditorUi.Say(Verdict, $"{RaceData.StatNamesLong[i]} is a whole number.", ToolPalette.Maroon); return false; }
             Draft.Stats[i] = v;
         }
-        if (EditorUi.Money(GoldBox) is not decimal g || EditorUi.Money(BankGoldBox) is not decimal b) { Tabs.SelectedIndex = 0; EditorUi.Say(Verdict, "Gold is a number, with up to four decimal places.", ToolPalette.Maroon); return false; }
-        if (decimal.Round(g, 4) != g || decimal.Round(b, 4) != b) { Tabs.SelectedIndex = 0; EditorUi.Say(Verdict, "Gold is Currency: four decimal places at most.", ToolPalette.Maroon); return false; }
+        if (EditorUi.Money(GoldBox) is not decimal g || EditorUi.Money(BankGoldBox) is not decimal b
+            || g != _goldAtOpen.OnHand && g != decimal.Truncate(g) || b != _goldAtOpen.InBank && b != decimal.Truncate(b))
+        { Tabs.SelectedIndex = 0; EditorUi.Say(Verdict, "Gold is a whole number.", ToolPalette.Maroon); return false; }
         Draft.GoldOnHand = g;
         Draft.GoldInBank = b;
         if (LevelBox.SelectedIndex < 0 || EditorUi.Int(XBox) is not int x || EditorUi.Int(YBox) is not int y || FacingBox.SelectedIndex < 0)
@@ -547,13 +563,13 @@ public sealed class CharacterEditWindow : Window
         Draft.X = x;
         Draft.Y = y;
         Draft.Facing = FacingBox.SelectedIndex + 1;
-        if (EditorUi.Int(PoisonLevelBox) is not int pl || EditorUi.Int(DiseaseLevelBox) is not int dl)
-        { Tabs.SelectedIndex = 5; EditorUi.Say(Verdict, "A poison or disease level is a whole number.", ToolPalette.Maroon); return false; }
+        if (EditorUi.Int(PoisonLevelBox) is not int pl || EditorUi.Int(DiseaseLevelBox) is not int dl || EditorUi.Int(ParalysisLevelBox) is not int pa)
+        { Tabs.SelectedIndex = 5; EditorUi.Say(Verdict, "A poison, disease or paralysis level is a whole number.", ToolPalette.Maroon); return false; }
         Draft.Poisoned = PoisonedBox.IsChecked == true;
         Draft.PoisonLevel = pl;
         Draft.Diseased = DiseasedBox.IsChecked == true;
         Draft.DiseaseLevel = dl;
-        if (ParalysedBox.IsChecked != true) Draft.ParalysisLevel = 0;
+        Draft.ParalysisLevel = pa;
         return true;
     }
 

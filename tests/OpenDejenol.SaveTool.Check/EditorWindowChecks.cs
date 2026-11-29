@@ -116,6 +116,18 @@ internal static class EditorWindowChecks
         var statTexts = e.Tabs.Items.OfType<TabItem>().First().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
         Check("...each stat's range said as \"X to Y\" alone", statTexts.Count(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+ to \d+$")), 6);
         True("...no race name, Currency or rule notes on the page, nothing on the foot line", !statTexts.Any(t => t.StartsWith("a ") || t.Contains("Currency") || t.Contains("held to")) && e.Verdict.Text == "", e.Verdict.Text);
+        Check("...her race and alignment in their boxes, every MDATA1 race offered", $"{e.RaceBox.SelectedItem} {e.AlignmentBox.SelectedItem} {e.RaceBox.ItemsSource!.Cast<string>().Count()}", $"{e.Draft.Race} {e.Draft.Alignment} {RaceData.All.Count}");
+        var otherRace = RaceData.All.First(r => r.Name != e.Draft.Race);
+        e.RaceBox.SelectedItem = otherRace.Name;
+        Pump();
+        Check("...another race chosen: the ranges are that race's", e.StatRanges[0].Text, $"{otherRace.Min[0]} to {otherRace.Max[0] + 5}");
+        e.RaceBox.SelectedItem = e.Draft.Race;
+        Pump();
+        // whole gold only: a fraction refused in the window before anything is written
+        e.GoldBox.Text = "12.5";
+        True("...gold 12.5: refused, \"Gold is a whole number.\"", e.Commit() == null && e.Verdict.Text == "Gold is a whole number." && e.IsVisible, e.Verdict.Text);
+        e.GoldBox.Text = "1,500";
+        e.Verdict.Text = "";
         // the guilds: all of MDATA1's, in its order, with a status; the buttons greyed where they do nothing
         var guildRows = e.GuildRows();
         Check("...the Guilds page lists every guild in MDATA1's order", string.Join(",", guildRows.Select(r => r.Guild)), string.Join(",", GuildData.All.Select(g => g.Name)));
@@ -148,21 +160,24 @@ internal static class EditorWindowChecks
             Both(e, "edit-" + names[i]);
         }
         // a refusal stays in the window
-        e.Tabs.SelectedIndex = 0;
-        e.StatBoxes[0].Text = "40";
+        string xWas = e.XBox.Text ?? "";
+        e.XBox.Text = "999";
         Pump();
         var refused = e.Commit();
-        True("Strength 40 saved from the editor: refused, said in the window", refused is { Ok: false } && e.Verdict.Text?.Contains("Strength 40") == true && e.IsVisible, e.Verdict.Text);
+        True("a square off the level saved from the editor: refused, said in the window", refused is { Ok: false } && e.Verdict.Text?.Contains("(999,") == true && e.IsVisible, e.Verdict.Text);
         Both(e, "edit-refused");
         // then a save through it: gold, and a sword put in the pack
-        e.StatBoxes[0].Text = "12";
+        e.XBox.Text = xWas;
         e.GoldBox.Text = "2,750";
         e.Tabs.SelectedIndex = 2;
         var pp = e.PackPage;
         Check("...the pack's columns: an Identified one", string.Join(",", pp.List.Parent is Border { Parent: DockPanel dp } ? dp.GetLogicalDescendants().OfType<TextBlock>().Take(6).Select(t => t.Text) : Array.Empty<string>()), "Slot,Item,Alignment,Identified,Charges,");
         pp.List.SelectedIndex = 1;
         Pump();
-        Check("...the worn dagger chosen: shown in the boxes, nothing to change there", $"{pp.Item.Chosen?.Name} {pp.Set.IsEnabled} {pp.Empty.IsEnabled} {pp.Align.IsEnabled} {pp.Known.IsEnabled} {pp.Charges.IsEnabled}", "Test Dagger False False False False False");
+        Check("...the worn dagger chosen: shown in the boxes, and open to change", $"{pp.Item.Chosen?.Name} {pp.Set.IsEnabled} {pp.Empty.IsEnabled} {pp.Align.IsEnabled} {pp.Known.IsEnabled} {pp.Charges.IsEnabled}", "Test Dagger True True True True True");
+        pp.List.SelectedIndex = 0;
+        Pump();
+        Check("...the hands chosen: nothing to change", $"{pp.Set.IsEnabled} {pp.Empty.IsEnabled} {pp.Align.IsEnabled}", "False False False");
         pp.List.SelectedIndex = 5;
         Pump();
         Check("...an empty slot chosen: the boxes clear, Set on, Empty off", $"{pp.Item.Chosen == null} [{pp.Charges.Text}] {pp.Known.SelectedItem == null} {pp.Set.IsEnabled} {pp.Empty.IsEnabled}", "True [] True True False");
@@ -170,7 +185,9 @@ internal static class EditorWindowChecks
         Pump();
         pp.Item.Matches.SelectedIndex = 0;
         Pump();
-        Check("...the sword picked: its first alignment, Completely identified", $"{pp.Align.SelectedIndex} {pp.Known.SelectedItem}", $"0 {IdLevel.All}");
+        Check("...the sword picked: the first alignment MDATA3 gives it, Completely identified; every alignment offered",
+              $"{pp.Align.SelectedItem} {pp.Known.SelectedItem} {pp.Align.ItemsSource!.Cast<ItemAlignment>().Count()}",
+              $"{ItemAlignments.All.First(a => ToolGameData.AllowsAlignment(pp.Item.Chosen!, a))} {IdLevel.All} {ItemAlignments.All.Count()}");
         pp.Set.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Pump();
         True("...Set: the sword put in slot 5, unworn, completely identified", e.Draft.Pack[5] is { ItemId: 3, Known: IdLevel.All, Equipped: false }, $"{e.Draft.Pack[5]?.ItemId} {e.Draft.Pack[5]?.Known}");

@@ -150,16 +150,21 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
 **Edit...**, or a double-click on the character, opens the character's pages; **Save** writes them all as one record, and stays open with the
 refusal when one is refused.
 
-| Part | What can change | The game's rule held to |
+The editor is a powerful one: the game world's own rules (a race's stats, a guild's door, an item's
+alignments, a worn item, solid rock, the Confinement's binding) are the player's to break. It refuses
+only what the game could not load or the save cannot hold: a race, guild, item or creature the game
+data does not have, a square off its level, a slot the character does not have.
+
+| Part | What can change | Refused |
 |---|---|---|
-| Stats and gold | the six stats; gold on hand and in the bank | a stat from the race's least to its most and five (`ItemUse.ApplyStatMods`: drains stop at the least, an item that raises a stat at the most + 5); gold within Currency, four places |
-| Guilds | every guild in MDATA1's order, each active, member or not joined; a member's level and experience; **Join** a guild not joined; **Make active** or **Leave** a member guild (the active one is left by making another active first) | at least one guild; each in MDATA1, once; level 1 to the guild's highest; experience 0 or more; a guild joined here takes the race and alignment (MDATA1's masks; not the stats, which a member may lose) |
-| Pack | a slot chosen shows its item, alignment, identification (Completely, Mostly, Partially or Barely, the game's words) and charges; **Set** writes them back, **Empty** empties it | slot 0 is the hands and never changes; a worn item is not changed or taken out (wearing moves stats, curses and hands: take it off in the game); the same item set again keeps its curse; another item is put in unworn, completely identified, with its MDATA3 charges and its curse, as a chest leaves it (sub0F01), before the boxes change it; the item in MDATA3; its alignment one MDATA3's AlignmentFlags allow; charges 0 or more |
-| Bank | the same, forty slots | at most forty; an emptied slot stays as an empty slot (item 0), as a withdrawal leaves it, and an item goes into the first such hole (`DepositToVault`) |
-| Location | town or a level, X and Y (from 0), facing | the level in MDATA11; the square inside it and not solid rock; facing 1 to 4. The character's area (`Area`, M59BB) becomes the square's, or -1 in town, as the game keeps it |
-| Ailments | poison and disease (on or off, and their level); paralysis lifted | not poisoned means poison level 0 (Cure Poison clears both), the same for disease; paralysis is only lifted (to 0, as the city gate does, leaving `ADShift` as the gate leaves it), never put on. Dead and stone are shown, not changed (the Morgue raises) |
-| Companions | hits and binding; let one go; add one | a new one as the Confinement sells it (its creature's place in MDATA5 and Id, its hits, bound at 5 and its floor up to 10); hits 0 to its most; binding 0 to 12, or 100 for life; its most hits not changed |
-| Raw JSON | any field of the replayed state | one JSON object; `Name` only by Rename; `Id` and `Format` not at all; the game's loader takes it (every field of its kind, race and guilds in MDATA1); each part above that changed held to the same rules |
+| Stats and gold | race (any of MDATA1's) and alignment; the six stats, each shown with the chosen race's usual range (its least to its most and five, `ItemUse.ApplyStatMods`); gold on hand and in the bank | a race not in MDATA1; gold that is not a whole number (a fraction the game left stays while the box is untouched), or past Currency |
+| Guilds | every guild in MDATA1's order, each active, member or not joined; a member's level and experience; **Join** a guild not joined; **Make active** or **Leave** a member guild (the active one is left by making another active first) | no guild at all; a guild not in MDATA1, or twice; a level outside 1 to the guild's highest |
+| Pack | a slot chosen shows its item, alignment, identification (Completely, Mostly, Partially or Barely, the game's words) and charges; **Set** writes them back, **Empty** empties it. The same item set again keeps its curse and stays worn if it was; another item goes in unworn, completely identified, with its MDATA3 charges, its curse and the first alignment MDATA3 gives it, as a chest leaves it (sub0F01), before the boxes change it | slot 0, the hands; an item not in MDATA3 |
+| Bank | the same, forty slots; an emptied slot stays as an empty slot (item 0), as a withdrawal leaves it | more than forty; an item not in MDATA3 |
+| Location | town or a level, X and Y (from 0), facing. The character's area (`Area`, M59BB) becomes the square's, or -1 in town, as the game keeps it | a level not in MDATA11; a square outside the level; a facing other than 1 to 4 |
+| Ailments | poison and disease (on or off, and their level); the paralysis level (0 is none). Dead and stone are shown, not changed (the Morgue raises) | - |
+| Companions | hits and binding; let one go; add one, as the Confinement sells it (its creature's place in MDATA5 and Id, its hits, bound at 5 and its floor up to 10) | a creature not in MDATA5 |
+| Raw JSON | any field of the replayed state | not one JSON object; `Name` but by Rename; `Id` and `Format`; what the game's loader does not take (a field of the wrong kind, a race or guild not in MDATA1); each part above that changed refused as there |
 
 **Delete...**: as the game's Delete Character (sub2D18, `TitleWindow.OnDelete`), after a `before-delete`
 backup: every guild the character holds by id loses its master and the seeded master is put back
