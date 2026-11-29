@@ -68,7 +68,7 @@ public static partial class ModProbe
         var kz = off.Discovered.FirstOrDefault(d => d.Id == "Kaizen");
         Check("Kaizen manifest found, no problem", kz != null && kz.Problem == null, true);
         Check("its two toggles, both off by default", string.Join(",", kz?.Manifest.Settings.Select(t => $"{t.Key}={t.Default}") ?? Array.Empty<string>()), "BuffOnEntry=False,HealBeforeTown=False");
-        Check("version 1.3.1 (1.3.0: the heal-out uses the guild crests; 1.3.1: the arrow a shape)", kz?.Manifest.Version, "1.3.1");
+        Check("version 1.4.0 (1.3.0: the heal-out uses the guild crests; 1.3.1: the arrow a shape; 1.4.0: the lists and targets by character id, 0.1's brought over)", kz?.Manifest.Version, "1.4.0");
         Check("no table for the Mods page: the buff lists are in the Kaizen window", kz?.Manifest.Tables.Count, 0);
         Check("QoL has no table", off.Discovered.First(d => d.Id == "QoL").Manifest.Tables.Count, 0);
         Check("not enabled by default", off.IsEnabled("Kaizen"), false);
@@ -116,16 +116,16 @@ public static partial class ModProbe
         var kindType = asm.GetType("Mordor.Mod.Kaizen.BuffKind")!;
         // the mod's own lists (kaizen.json beside this run's settings.ini), and lists of the probe's own
         object modLists = lm.Instance.GetType().GetProperty("Lists")!.GetValue(lm.Instance)!;
-        object NewLists(string? path) => Activator.CreateInstance(listsType, new object?[] { path, null })!;
+        object NewLists(string? path) => Activator.CreateInstance(listsType, new object?[] { path, null, (Func<IReadOnlyList<CharacterRef>>)ProbeCharacters, null, null })!;
         void SetList(object lists, string who, params (string Kind, string Name, string Target)[] rs)
         {
             var arr = Array.CreateInstance(rowType, rs.Length);
             for (int i = 0; i < rs.Length; i++)
-                arr.SetValue(Activator.CreateInstance(rowType, Enum.Parse(kindType, rs[i].Kind), rs[i].Name, rs[i].Target), i);
-            listsType.GetMethod("Set")!.Invoke(lists, new object[] { who, arr });
+                arr.SetValue(Activator.CreateInstance(rowType, Enum.Parse(kindType, rs[i].Kind), rs[i].Name, rs[i].Target == "" ? "" : Pid(rs[i].Target)), i);
+            listsType.GetMethod("Set")!.Invoke(lists, new object[] { Pid(who), arr });
         }
-        string ListOf(object lists, string who) => string.Join(" / ", ((System.Collections.IEnumerable)listsType.GetMethod("For")!.Invoke(lists, new object[] { who })!)
-            .Cast<object>().Select(r => $"{rowType.GetProperty("Kind")!.GetValue(r)}:{rowType.GetProperty("Name")!.GetValue(r)}>{rowType.GetProperty("Target")!.GetValue(r)}"));
+        string ListOf(object lists, string who) => string.Join(" / ", ((System.Collections.IEnumerable)listsType.GetMethod("For")!.Invoke(lists, new object[] { Pid(who) })!)
+            .Cast<object>().Select(r => $"{rowType.GetProperty("Kind")!.GetValue(r)}:{rowType.GetProperty("Name")!.GetValue(r)}>{ProbeName((string)rowType.GetProperty("Target")!.GetValue(r)!)}"));
         string AsksOf((string Kind, string Name, string Target) r, Character c) =>
             buffs.GetMethod("AsksTarget")!.Invoke(null, new object[] { Activator.CreateInstance(rowType, Enum.Parse(kindType, r.Kind), r.Name, r.Target)!, c, (IReadOnlyList<Spell>)spells, lookup })?.ToString() ?? "";
         void RunLists(FakeDungeon f, Party p, object lists) =>
@@ -349,7 +349,7 @@ public static partial class ModProbe
         if (mapSpell != null) casRows.Add(("Spell", mapSpell.Name, ""));
         SetList(bl, "Cas", casRows.ToArray());
         SetList(bl, "Zed", ("Spell", q, "Cas"));       // a character not in the party: their list is not looked at
-        Check("a list read back as set, by the name without regard to case", ListOf(bl, " gon "), $"Spell:{q}>Cas / Spell:{q}>Oto");
+        Check("a list read back as set, by the character's id", ListOf(bl, "Gon"), $"Spell:{q}>Cas / Spell:{q}>Oto");
         var bf = new FakeDungeon { OnCast = (c, s, _) => s != unknown };
         RunLists(bf, buffParty, bl);
         // the wand casts a party-wide spell: its row's target is not passed
@@ -437,7 +437,7 @@ public static partial class ModProbe
         // ---- the Kaizen window: what a drop adds, and what it refuses ----
         Console.WriteLine("Kaizen window: a drop from the Spells list or the pack takes only known spells and items at All:");
         var verdictType = buffs.GetNestedType("DropVerdict")!;
-        string RowText(object? r) => r == null ? "-" : $"{rowType.GetProperty("Kind")!.GetValue(r)}:{rowType.GetProperty("Name")!.GetValue(r)}>{rowType.GetProperty("Target")!.GetValue(r)}";
+        string RowText(object? r) => r == null ? "-" : $"{rowType.GetProperty("Kind")!.GetValue(r)}:{rowType.GetProperty("Name")!.GetValue(r)}>{ProbeName((string)rowType.GetProperty("Target")!.GetValue(r)!)}";
         string Judged(ModDragged d, Character owner)
         {
             var v = buffs.GetMethod("Judge")!.Invoke(null, new object[] { d, owner, (IReadOnlyList<Spell>)Spellbook.Known(owner, spells), (IReadOnlyList<Spell>)spells, lookup })!;
@@ -544,16 +544,16 @@ public static partial class ModProbe
         string editsJson = Path.Combine(scratch, "kaizen-edits.json");
         if (File.Exists(editsJson)) File.Delete(editsJson);
         var kept = NewLists(editsJson);
-        listsType.GetMethod("Set")!.Invoke(kept, new object[] { "Cas", Rows("A", "B", "C") });
-        object Now() => listsType.GetMethod("For")!.Invoke(kept, new object[] { "Cas" })!;
-        void Put(object rs) => listsType.GetMethod("Set")!.Invoke(kept, new object[] { "Cas", rs });
+        listsType.GetMethod("Set")!.Invoke(kept, new object[] { Pid("Cas"), Rows("A", "B", "C") });
+        object Now() => listsType.GetMethod("For")!.Invoke(kept, new object[] { Pid("Cas") })!;
+        void Put(object rs) => listsType.GetMethod("Set")!.Invoke(kept, new object[] { Pid("Cas"), rs });
         Put(Edit("Move", Now(), 0, 3));
         Put(Edit("Insert", Now(), 1, D));
         Put(Edit("Retarget", Now(), 0, "Oto"));
         Put(Edit("Remove", Now(), 3));
-        Check("each edit written at once: a fresh load reads the list as left", Names(listsType.GetMethod("For")!.Invoke(NewLists(editsJson), new object[] { "cas" })!), "B>Oto,D,C");
+        Check("each edit written at once: a fresh load reads the list as left", Names(listsType.GetMethod("For")!.Invoke(NewLists(editsJson), new object[] { Pid("Cas") })!), "B>Oto,D,C");
         Put(Edit("Remove", Edit("Remove", Edit("Remove", Now(), 0), 0), 0));
-        Check("... the last row removed: the character leaves the file", File.ReadAllText(editsJson).Contains("\"Cas\""), false);
+        Check("... the last row removed: the character leaves the file", File.ReadAllText(editsJson).Contains($"\"{Pid("Cas")}\""), false);
 
         // ---- an anti-magic square ends the moment ----
         Console.WriteLine("Kaizen: \"Anti-Magic area!\" ends the run at once:");
@@ -636,11 +636,11 @@ public static partial class ModProbe
         SetList(modLists, "Cas", ("Spell", q, "Oto"), ("Spell", q, "Zed"));
         string kaizenJson = Path.Combine(SaveFolder.OfSettingsFile(ini).ModDataDirectory("Kaizen"), "kaizen.json");
         Check("the lists kept by the game in kaizen.json in its own folder, mods/Kaizen (its DataDirectory)", File.Exists(kaizenJson), true);
-        Check("... keyed by the character's name, the kind spelt out", File.Exists(kaizenJson) && File.ReadAllText(kaizenJson).Contains("\"Cas\"") && File.ReadAllText(kaizenJson).Contains("\"Kind\": \"Spell\""), true);
-        Check("... read back by a fresh load", ListOf(NewLists(kaizenJson), "CAS"), $"Spell:{q}>Oto / Spell:{q}>Zed");
+        Check("... keyed by the character's id (1.4.0), the kind spelt out", File.Exists(kaizenJson) && File.ReadAllText(kaizenJson).Contains($"\"{Pid("Cas")}\"") && File.ReadAllText(kaizenJson).Contains("\"Kind\": \"Spell\""), true);
+        Check("... read back by a fresh load, each target an id (Zed, no character here, shows as the id kept)", ListOf(NewLists(kaizenJson), "Cas"), $"Spell:{q}>Oto / Spell:{q}>{Pid("Zed")}");
         Check("... and nothing of them in settings.ini (the old BuffList setting is gone)", new ModSettingsStore(ini).Read("Kaizen", "BuffList"), null);
         SetList(modLists, "Hal");
-        Check("an emptied list leaves the file", File.ReadAllText(kaizenJson).Contains("\"Hal\""), false);
+        Check("an emptied list leaves the file", File.ReadAllText(kaizenJson).Contains($"\"{Pid("Hal")}\""), false);
         string garbled = Path.Combine(Path.GetDirectoryName(kaizenJson)!, "garbled-kaizen.json");
         File.WriteAllText(garbled, "{ not json");
         var garbledLists = NewLists(garbled);
@@ -655,9 +655,9 @@ public static partial class ModProbe
         Check("entering: done at once (the casts await nothing)", entered.IsCompleted, true);
         Check("... Cas's list cast", string.Join(" | ", hf.Calls), $"cast Cas {q} Oto");
         Check("... the row for Zed, not in the party, passed over without a word", hf.Said.Count, 0);
-        on.CharacterDeleted(null, "cas");
+        on.CharacterDeleted(Pid("Cas"), "Cas");
         Check("a character deleted on the main menu: their list dropped, and from the file",
-              $"{ListOf(modLists, "Cas") == ""} {File.ReadAllText(kaizenJson).Contains("\"Cas\"")}", "True False");
+              $"{ListOf(modLists, "Cas") == ""} {File.ReadAllText(kaizenJson).Contains($"\"{Pid("Cas")}\"")}", "True False");
         Check("... the main menu tells the mods after the delete",
               PortSource("src/Mordor.App", "TitleWindow.axaml.cs").Contains("Mordor.Modding.ModHost.Active.CharacterDeleted(ch.Id, ch.Name.TrimEnd());"), true);
         string? setting = null;
@@ -696,7 +696,7 @@ public static partial class ModProbe
         Check("... and on the row's target when one is (a double-click changing it)", startedOn, 2);
         game.AskCastOnWho(someSpell, "the window", "Nobody").GetAwaiter().GetResult();
         Check("... and on the first when the target is not in the party", startedOn, 0);
-        Check("the Kaizen window asks with the row's target", PortSource("src/Mods", "Mordor.Mod.Kaizen", "KaizenView.cs").Contains("game.AskCastOnWho(spell, rootRef, row.Target)"), true);
+        Check("the Kaizen window asks with the row's target", PortSource("src/Mods", "Mordor.Mod.Kaizen", "KaizenView.cs").Contains("game.AskCastOnWho(spell, rootRef, TargetName(row.Target))"), true);
         // the help line had read "uncanard"'s Spells list: a closing quote and an apostrophe together
         Check("the Kaizen window's text puts no apostrophe straight after a quoted name",
               PortSource("src/Mods", "Mordor.Mod.Kaizen", "KaizenView.cs").Contains("}\\\"'s"), false);

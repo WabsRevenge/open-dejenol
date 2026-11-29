@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Mordor.Core;
+using Mordor.Modding;
 
 namespace Mordor.Mod.DpsMeter;
 
@@ -20,20 +21,31 @@ public sealed record DpsRow(long Physical, long Magical, long Companion, long Ki
 }
 
 /// <summary>
-/// Every character's tally, kept by the game in <c>dpsmeter.json</c> in the saves folder (beside
-/// settings.ini), keyed by the character's name (matched without regard to case or surrounding
-/// spaces):
+/// Every character's tally, kept by the game in <c>dpsmeter.json</c> in the mod's own folder
+/// (<see cref="IModContext.DataDirectory"/>, <c>mods/DpsMeter/</c>), keyed by the character's id
+/// (<see cref="Character.Id"/>, fixed for life; version 2, 1.2.0):
 ///
 /// <code>
 /// {
-///   "Version": 1,
+///   "Version": 2,
 ///   "Characters": {
-///     "Cas": { "Physical": 1520, "Magical": 340, "Companion": 75, "Kills": 12, "XpDamage": 4100, "XpChests": 250 }
+///     "k7m2q9x4h1za": { "Physical": 1520, "Magical": 340, "Companion": 75, "Kills": 12, "XpDamage": 4100, "XpChests": 250 }
+///   },
+///   "Unmatched": {
+///     "Gone": { "Physical": 300, ... }
 ///   }
 /// }
 /// </code>
 ///
-/// A file written before the experience was kept has no XpDamage or XpChests: they read as nought.
+/// <b>From 0.1.</b> 0.1 kept the file (version 1) in the saves folder itself, keyed by the character's
+/// name. On the mod's first load after the world was converted, with no file of its own yet, it reads
+/// 0.1's from <see cref="IModContext.LegacyDataDirectory"/> (never changing it), gives each name the id
+/// of the one character in the world called so (<see cref="ModGame.SavedCharacters"/>; case and
+/// surrounding spaces aside, as 0.1 matched them), and writes its own version 2 file at once - which
+/// is what makes it happen only once. A name that matches no character, or more than one, is kept as
+/// it was under <c>Unmatched</c>: nothing is lost, and nothing of it is shown. A version 1 file found in
+/// the mod's own folder is re-keyed the same way. A file written before the experience was kept has no
+/// XpDamage or XpChests: they read as nought.
 ///
 /// Read once when the mod loads. A blow or a kill only marks the tallies changed: the file is
 /// written once things have been quiet for <see cref="SaveDelay"/> (a second by default), on a
@@ -48,8 +60,7 @@ public sealed record DpsRow(long Physical, long Magical, long Companion, long Ki
 /// kaizen.json. A file only in use by something else at that moment (<see cref="SafeFile.IsBusy"/>,
 /// after the read's retries) is not one that will not read: it is left where it is, the tallies
 /// count on in memory, and before the first write it is read again and what it holds added in
-/// (<see cref="Unread"/>). The mod's mod.json names the file (<c>dataFiles</c>), so the game never
-/// takes it for a character. No Avalonia here, so the probe can check it.
+/// (<see cref="Unread"/>). No Avalonia here, so the probe can check it.
 ///
 /// Changed on the game's thread (the events come from the combat round); the timer's write runs on
 /// a thread of its own and reads the tallies under the same lock.
@@ -57,13 +68,19 @@ public sealed record DpsRow(long Physical, long Magical, long Companion, long Ki
 public sealed class DpsTally : IDisposable
 {
     public const string FileName = "dpsmeter.json";
+    /// <summary>The file's layout: 2 keys the characters by id (1.2.0); 1, 0.1's, by name.</summary>
+    public const int Version = 2;
 
     /// <summary>How long after the last change the file is written, unless asked otherwise.</summary>
     public static readonly TimeSpan DefaultSaveDelay = TimeSpan.FromSeconds(1);
 
-    private readonly Dictionary<string, DpsRow> _rows = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DpsRow> _rows = new(StringComparer.Ordinal);
+    /// <summary>0.1's tallies whose name matched no character, or several: kept, never shown.</summary>
+    private readonly Dictionary<string, DpsRow> _unmatched = new(StringComparer.OrdinalIgnoreCase);
     private readonly Action<string, Exception>? _error;
-    /// <summary>Guards <see cref="_rows"/> and <see cref="_dirty"/>.</summary>
+    private readonly Action<string>? _info;
+    private readonly Func<IReadOnlyList<CharacterRef>> _characters;
+    /// <summary>Guards <see cref="_rows"/>, <see cref="_unmatched"/> and <see cref="_dirty"/>.</summary>
     private readonly object _gate = new();
     /// <summary>One write at a time, each of the tallies as they are when it starts.</summary>
     private readonly object _io = new();
@@ -74,13 +91,19 @@ public sealed class DpsTally : IDisposable
     /// <param name="path">The file; null keeps the tallies in memory only.</param>
     /// <param name="error">Where a failure to read or write the file is reported.</param>
     /// <param name="saveDelay">How long after the last change the file is written (<see cref="DefaultSaveDelay"/>).</param>
-    public DpsTally(string? path, Action<string, Exception>? error = null, TimeSpan? saveDelay = null)
+    /// <param name="characters">The world's characters, to re-key a version 1 file's names by (<see cref="ModGame.SavedCharacters"/>); none by default.</param>
+    /// <param name="legacyDirectory">Where 0.1's files are (<see cref="IModContext.LegacyDataDirectory"/>), or null: its dpsmeter.json is read once when there is no file at <paramref name="path"/>.</param>
+    /// <param name="info">Where a migration is said.</param>
+    public DpsTally(string? path, Action<string, Exception>? error = null, TimeSpan? saveDelay = null,
+                    Func<IReadOnlyList<CharacterRef>>? characters = null, string? legacyDirectory = null, Action<string>? info = null)
     {
         Path = path;
         _error = error;
+        _info = info;
+        _characters = characters ?? (() => Array.Empty<CharacterRef>());
         SaveDelay = saveDelay ?? DefaultSaveDelay;
         _timer = new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
-        Load();
+        Load(legacyDirectory);
     }
 
     public string? Path { get; }
@@ -92,18 +115,24 @@ public sealed class DpsTally : IDisposable
     /// <summary>Changes not yet written.</summary>
     public bool Dirty { get { lock (_gate) return _dirty; } }
 
+    /// <summary>Where this session's tallies came from 0.1's file (<see cref="IModContext.LegacyDataDirectory"/>), or null.</summary>
+    public string? MigratedFrom { get; private set; }
+
     /// <summary>A tally changed (a blow, a kill, experience, Reset, a character dropped).</summary>
     public event Action? Changed;
 
-    private static string Key(string? character) => (character ?? "").Trim();
+    private static string Key(string? id) => (id ?? "").Trim();
 
-    /// <summary>The characters with a tally, as the file names them.</summary>
+    /// <summary>The ids of the characters with a tally.</summary>
     public IReadOnlyList<string> Characters { get { lock (_gate) return _rows.Keys.ToList(); } }
 
-    /// <summary>A character's tally (zero when they have none).</summary>
-    public DpsRow For(string character)
+    /// <summary>0.1's tallies kept under the name that matched no character, or several (never shown).</summary>
+    public IReadOnlyDictionary<string, DpsRow> Unmatched { get { lock (_gate) return new Dictionary<string, DpsRow>(_unmatched, StringComparer.OrdinalIgnoreCase); } }
+
+    /// <summary>A character's tally by their id (zero when they have none).</summary>
+    public DpsRow For(string? id)
     {
-        lock (_gate) return _rows.TryGetValue(Key(character), out var r) ? r : DpsRow.Zero;
+        lock (_gate) return _rows.TryGetValue(Key(id), out var r) ? r : DpsRow.Zero;
     }
 
     /// <summary>
@@ -121,15 +150,16 @@ public sealed class DpsTally : IDisposable
         e.Source == ExperienceSource.Damage ? e.Amount : 0,
         e.Source == ExperienceSource.Chest ? e.Amount : 0);
 
-    /// <summary>Count one event (<see cref="Of"/>) for its character; the file follows after <see cref="SaveDelay"/>.</summary>
-    public void Add(CombatDamage d) => Add(d.Character.Name, Of(d));
+    /// <summary>Count one event (<see cref="Of"/>) for its character, by id; the file follows after <see cref="SaveDelay"/>.</summary>
+    public void Add(CombatDamage d) => Add(d.Character.Id, Of(d));
 
-    /// <summary>Count one award of experience (<see cref="Of(CombatExperience)"/>) for its character.</summary>
-    public void Add(CombatExperience e) => Add(e.Character.Name, Of(e));
+    /// <summary>Count one award of experience (<see cref="Of(CombatExperience)"/>) for its character, by id.</summary>
+    public void Add(CombatExperience e) => Add(e.Character.Id, Of(e));
 
-    public void Add(string character, DpsRow add)
+    /// <summary>Add to the tally of the character with this id; a character with no id (none in a 0.2 world) is not counted.</summary>
+    public void Add(string? id, DpsRow add)
     {
-        string key = Key(character);
+        string key = Key(id);
         if (key == "" || add == DpsRow.Zero) return;
         lock (_gate)
         {
@@ -141,22 +171,24 @@ public sealed class DpsTally : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>Every tally back to nothing, damage and experience (the window's Reset), and the file written empty at once.</summary>
+    /// <summary>Every tally back to nothing, damage and experience (the window's Reset) - 0.1's unmatched ones too - and the file written empty at once.</summary>
     public void Reset()
     {
-        lock (_gate) { _rows.Clear(); _dirty = true; if (_unread) { _resetUnread = true; _droppedUnread.Clear(); } }
+        lock (_gate) { _rows.Clear(); _unmatched.Clear(); _dirty = true; if (_unread) { _resetUnread = true; _droppedUnread.Clear(); } }
         Flush();
         Changed?.Invoke();
     }
 
-    /// <summary>A character's tally dropped (the character was deleted), and the file written at once.</summary>
-    public void Remove(string character)
+    /// <summary>A character's tally dropped by id (the character was deleted), and the file written at once.</summary>
+    public void Remove(string? id)
     {
+        string key = Key(id);
+        if (key == "") return;
         lock (_gate)
         {
             // a file not read yet may hold them: dropped from it too, when it is
-            if (!_rows.Remove(Key(character)) && !_unread) return;
-            if (_unread) _droppedUnread.Add(Key(character));
+            if (!_rows.Remove(key) && !_unread) return;
+            if (_unread) _droppedUnread.Add(key);
             _dirty = true;
         }
         Flush();
@@ -168,15 +200,16 @@ public sealed class DpsTally : IDisposable
     {
         lock (_io)
         {
-            Dictionary<string, DpsRow> snapshot;
+            Dictionary<string, DpsRow> snapshot, unmatched;
             lock (_gate)
             {
                 if (!_dirty) return;
                 _dirty = false;
                 _timer.Change(Timeout.Infinite, Timeout.Infinite);
-                snapshot = new Dictionary<string, DpsRow>(_rows, StringComparer.OrdinalIgnoreCase);
+                snapshot = new Dictionary<string, DpsRow>(_rows, StringComparer.Ordinal);
+                unmatched = new Dictionary<string, DpsRow>(_unmatched, StringComparer.OrdinalIgnoreCase);
             }
-            Save(snapshot);
+            Save(snapshot, unmatched);
         }
     }
 
@@ -192,8 +225,9 @@ public sealed class DpsTally : IDisposable
 
     private sealed class FileShape
     {
-        public int Version { get; set; } = 1;
+        public int Version { get; set; } = DpsTally.Version;
         public Dictionary<string, RowShape> Characters { get; set; } = new();
+        public Dictionary<string, RowShape>? Unmatched { get; set; }
     }
 
     private sealed class RowShape
@@ -212,19 +246,108 @@ public sealed class DpsTally : IDisposable
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private void Load()
+    /// <summary>A file's tallies: by id, and 0.1's kept by name; whether names were re-keyed (a version 1 file).</summary>
+    private sealed record Parsed(Dictionary<string, DpsRow> Rows, Dictionary<string, DpsRow> Unmatched, bool ReKeyed);
+
+    private static DpsRow RowOf(RowShape r) => new(r.Physical, r.Magical, r.Companion, r.Kills, r.XpDamage, r.XpChests);
+
+    /// <summary>The text of a dpsmeter.json, version 1 re-keyed by <paramref name="characters"/>. Throws on text that is no tally file.</summary>
+    private static Parsed Parse(string text, Func<IReadOnlyList<CharacterRef>> characters)
+    {
+        var shape = JsonSerializer.Deserialize<FileShape>(text, Options) ?? throw new JsonException("the file holds no tallies (null)");
+        var rows = new Dictionary<string, DpsRow>(StringComparer.Ordinal);
+        var unmatched = new Dictionary<string, DpsRow>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, r) in shape.Unmatched ?? new())
+            if (name.Trim() != "" && r != null) unmatched[name.Trim()] = RowOf(r);
+        if (shape.Version >= 2)
+        {
+            foreach (var (id, r) in shape.Characters ?? new())
+                if (Key(id) != "" && r != null) rows[Key(id)] = RowOf(r);
+            return new Parsed(rows, unmatched, false);
+        }
+        // version 1: 0.1's, by name - each name to the one character so called, or kept as it was
+        var world = characters();
+        foreach (var (name, r) in shape.Characters ?? new())
+        {
+            if (name.Trim() == "" || r == null) continue;
+            var row = RowOf(r);
+            if (IdOfName(world, name) is string id) rows[id] = (rows.TryGetValue(id, out var had) ? had : DpsRow.Zero).Plus(row);
+            else unmatched[name.Trim()] = (unmatched.TryGetValue(name.Trim(), out var had) ? had : DpsRow.Zero).Plus(row);
+        }
+        return new Parsed(rows, unmatched, true);
+    }
+
+    /// <summary>
+    /// The id of the one character called <paramref name="name"/> (case and surrounding spaces aside, as
+    /// 0.1 matched the names), or null when none is, or more than one.
+    /// </summary>
+    public static string? IdOfName(IReadOnlyList<CharacterRef> world, string name)
+    {
+        var ids = world.Where(c => c.Id.Trim() != "" && string.Equals(c.Name.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase))
+                       .Select(c => c.Id.Trim()).Distinct(StringComparer.Ordinal).ToList();
+        return ids.Count == 1 ? ids[0] : null;
+    }
+
+    private void Load(string? legacyDirectory)
     {
         _rows.Clear();
-        if (Path == null || !File.Exists(Path)) return;
+        _unmatched.Clear();
+        if (Path == null) return;
+        if (!File.Exists(Path))
+        {
+            Migrate(legacyDirectory);
+            return;
+        }
         var read = Read(out var busy);
         _unread = busy != null;
         if (_unread)
             _error?.Invoke($"{Path} was in use by something else and could not be read; it is left as it is, the tallies "
                          + "count on in memory, and it is read again - what it holds added in - before it is written",
                            busy!);
-        if (read != null) foreach (var (k, r) in read) _rows[k] = r;
+        if (read == null) return;
+        foreach (var (k, r) in read.Rows) _rows[k] = r;
+        foreach (var (k, r) in read.Unmatched) _unmatched[k] = r;
+        // a version 1 file in the mod's own folder: re-keyed, and written so at once
+        if (read.ReKeyed) { _dirty = true; Flush(); }
+    }
+
+    /// <summary>
+    /// The mod's first load after the conversion (no file of its own yet): 0.1's dpsmeter.json, if
+    /// there is one in <paramref name="legacyDirectory"/>, read - never changed - re-keyed by id, and
+    /// written as this mod's own at once, so it is done once. One that will not read is said, and an
+    /// empty file written, so it is not tried again; 0.1's stays where it is.
+    /// </summary>
+    private void Migrate(string? legacyDirectory)
+    {
+        if (legacyDirectory == null) return;
+        string old = System.IO.Path.Combine(legacyDirectory, FileName);
+        if (!File.Exists(old)) return;
+        string text;
+        try { text = SafeFile.ReadAllText(old); }
+        catch (Exception ex)
+        {
+            // held by something else: left for the next load, nothing written
+            _error?.Invoke($"0.1's {old} could not be read ({ex.Message}); it is tried again at the next start", ex);
+            return;
+        }
+        try
+        {
+            var p = Parse(text, _characters);
+            foreach (var (k, r) in p.Rows) _rows[k] = r;
+            foreach (var (k, r) in p.Unmatched) _unmatched[k] = r;
+            _info?.Invoke($"{FileName} brought over from 0.1 ({old}, left as it was): {p.Rows.Count} characters by id"
+                          + (p.Unmatched.Count == 0 ? "" : $", {p.Unmatched.Count} kept unmatched ({string.Join(", ", p.Unmatched.Keys.Order(StringComparer.OrdinalIgnoreCase))})"));
+        }
+        catch (Exception ex)
+        {
+            _error?.Invoke($"0.1's {old} could not be read as tallies; it is left as it was, and the tallies start empty", ex);
+        }
+        MigratedFrom = old;
+        _dirty = true;
+        Flush();
     }
 
     /// <summary>
@@ -234,7 +357,7 @@ public sealed class DpsTally : IDisposable
     /// tallies count on in memory, and it is read again - and what it holds added in - before the
     /// first write over it (<see cref="_unread"/>).
     /// </summary>
-    private Dictionary<string, DpsRow>? Read(out Exception? busy)
+    private Parsed? Read(out Exception? busy)
     {
         busy = null;
         if (Path == null || !File.Exists(Path)) return null;
@@ -242,18 +365,7 @@ public sealed class DpsTally : IDisposable
         try { text = SafeFile.ReadAllText(Path); }
         catch (Exception ex) when (SafeFile.IsBusy(ex)) { busy = ex; return null; }
         catch (Exception ex) { Garbled(ex); return null; }
-        try
-        {
-            var shape = JsonSerializer.Deserialize<FileShape>(text, Options);
-            var rows = new Dictionary<string, DpsRow>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (name, r) in shape?.Characters ?? new())
-            {
-                string key = Key(name);
-                if (key == "" || r == null) continue;
-                rows[key] = new DpsRow(r.Physical, r.Magical, r.Companion, r.Kills, r.XpDamage, r.XpChests);
-            }
-            return rows;
-        }
+        try { return Parse(text, _characters); }
         catch (Exception ex) { Garbled(ex); return null; }
     }
 
@@ -281,7 +393,7 @@ public sealed class DpsTally : IDisposable
     /// </summary>
     private bool _unread;
     private bool _resetUnread;
-    private readonly HashSet<string> _droppedUnread = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _droppedUnread = new(StringComparer.Ordinal);
 
     /// <summary>Whether the file is still to be read, having been in use (<see cref="_unread"/>).</summary>
     public bool Unread { get { lock (_gate) return _unread; } }
@@ -292,7 +404,7 @@ public sealed class DpsTally : IDisposable
     /// <summary>A file that could not be read nor moved aside is never written over.</summary>
     private bool _readOnly;
 
-    private void Save(Dictionary<string, DpsRow> rows)
+    private void Save(Dictionary<string, DpsRow> rows, Dictionary<string, DpsRow> unmatched)
     {
         if (Path == null || _readOnly) return;
         bool unread;
@@ -313,21 +425,27 @@ public sealed class DpsTally : IDisposable
                 }
                 _unread = false;
                 if (read != null && !_resetUnread)
-                    foreach (var (k, r) in read)
+                {
+                    foreach (var (k, r) in read.Rows)
                         if (!_droppedUnread.Contains(k))
                             _rows[k] = r.Plus(_rows.TryGetValue(k, out var mine) ? mine : DpsRow.Zero);
+                    foreach (var (k, r) in read.Unmatched)
+                        if (!_unmatched.ContainsKey(k)) _unmatched[k] = r;
+                }
                 _resetUnread = false;
                 _droppedUnread.Clear();
-                rows = new Dictionary<string, DpsRow>(_rows, StringComparer.OrdinalIgnoreCase);
+                rows = new Dictionary<string, DpsRow>(_rows, StringComparer.Ordinal);
+                unmatched = new Dictionary<string, DpsRow>(_unmatched, StringComparer.OrdinalIgnoreCase);
             }
             Changed?.Invoke();
             if (_readOnly) return;   // garbled, and it could not be moved aside
         }
+        RowShape Shape(DpsRow r) => new() { Physical = r.Physical, Magical = r.Magical, Companion = r.Companion, Kills = r.Kills, XpDamage = r.XpDamage, XpChests = r.XpChests };
         var shape = new FileShape
         {
-            Characters = rows.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(p => p.Key, p => new RowShape { Physical = p.Value.Physical, Magical = p.Value.Magical, Companion = p.Value.Companion, Kills = p.Value.Kills,
-                                                      XpDamage = p.Value.XpDamage, XpChests = p.Value.XpChests }),
+            Characters = rows.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => Shape(p.Value)),
+            Unmatched = unmatched.Count == 0 ? null
+                      : unmatched.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Key, p => Shape(p.Value)),
         };
         try
         {

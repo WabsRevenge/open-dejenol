@@ -46,14 +46,17 @@ public sealed class KaizenMod : IMod, IModLifecycle
     {
         var s = ctx.Settings;
         void Report(string what, Exception ex) { try { ctx.Log.Error(what, ex); } catch { } }
-        Lists = new BuffLists(System.IO.Path.Combine(ctx.DataDirectory, BuffLists.FileName), Report);
+        // keyed by id (1.4.0): 0.1's kaizen.json, keyed by name, brought over once from 0.1-files
+        var game = ctx.Game;
+        Lists = new BuffLists(System.IO.Path.Combine(ctx.DataDirectory, BuffLists.FileName), Report,
+                              () => game.SavedCharacters, ctx.LegacyDataDirectory, line => { try { ctx.Log.Info(line); } catch { } });
         var lists = Lists;
         ctx.Actions.EnteredDungeonFromTown = d =>
             s.Get(BuffOnEntry) ? Buffs.Run(d, lists) : Task.CompletedTask;
         ctx.Actions.LeavingByStairs = d =>
             s.Get(HealBeforeTown) ? HealOut.Run(d) : Task.CompletedTask;
         // a character deleted on the main menu takes their list with them
-        ctx.Events.CharacterDeleted += who => lists.Set(who.Name, Array.Empty<BuffRow>());
+        ctx.Events.CharacterDeleted += who => lists.Set(who.Id, Array.Empty<BuffRow>());
         ctx.UI.AddWindow(WindowTitle, () => Draw.View(ctx.Game, lists, s, Report));
         ctx.Log.Info("ready");
     }

@@ -67,6 +67,8 @@ internal sealed class ModContext : IModContext
         DataDirectory = folder.ModDataDirectory(mod.Id);
         LocalDirectory = folder.ModLocalDirectory(mod.Id);
         LegacyDataDirectory = folder.LegacyFilesDirectory();
+        // read-only by contract, and so by the game's safe write too: 0.2 never writes into 0.1's files
+        if (LegacyDataDirectory != null) Mordor.Core.SafeFile.RefuseWritesUnder(LegacyDataDirectory);
     }
 
     public ModGame Game { get; }

@@ -1620,7 +1620,7 @@ Console.WriteLine("\nthe mods' windows, children of the game's frame:");
         Check("ModWin: the Mods page offers no Open button (the windows open from the toolbar)", OpenButtons(menuPage).Count, 0);
         // each mod: its name and version as the heading (its description the tooltip), then the Enabled box
         var dpsGroup = menuPage.GetVisualDescendants().OfType<StackPanel>()
-            .First(p => p.Children.OfType<TextBlock>().Any(t => t.Text == "DPS Meter 1.1.1"));
+            .First(p => p.Children.OfType<TextBlock>().Any(t => t.Text == "DPS Meter 1.2.0"));
         var dpsLines = ((StackPanel)dpsGroup.Children[1]).Children.Where(c => c.IsVisible).ToList();
         Check("ModWin: a mod's group is its heading, its description the heading's tooltip, then the Enabled box (no inline description)",
               (dpsLines.Count, (dpsLines[0] as CheckBox)?.Content, ToolTip.GetTip(dpsGroup.Children[0]) as string),
@@ -1989,6 +1989,7 @@ Console.WriteLine("\nthe DPS Meter window:");
         {
             var c = Character.Create(name, RaceData.All[0], Alignment.Neutral, Sex.Male, new[] { 12, 12, 12, 12, 12, 12 });
             c.ClearPack();
+            c.Id = "id-" + name.ToLowerInvariant();   // the tallies are kept by id (DPS Meter 1.2.0)
             return c;
         }
         var anna = Member("Anna"); var bert = Member("Bert"); var cara = Member("Cara");
@@ -1997,8 +1998,8 @@ Console.WriteLine("\nthe DPS Meter window:");
         var iflags = BindingFlags.NonPublic | BindingFlags.Instance;
         typeof(Mordor.Modding.ModGame).GetMethod("Set", iflags)!.Invoke(modGame, new object?[] { party, Array.Empty<Spell>(), (Func<short, Item?>)(_ => null) });
         var tally = new Mordor.Mod.DpsMeter.DpsTally(null);
-        tally.Add("Anna", new Mordor.Mod.DpsMeter.DpsRow(600, 300, 100, 4));
-        tally.Add("Bert", new Mordor.Mod.DpsMeter.DpsRow(0, 250, 0, 1));
+        tally.Add(anna.Id, new Mordor.Mod.DpsMeter.DpsRow(600, 300, 100, 4));
+        tally.Add(bert.Id, new Mordor.Mod.DpsMeter.DpsRow(0, 250, 0, 1));
         var reported = new List<string>();
         string? keptMode = null;
         var view = (Control)Mordor.Mod.DpsMeter.DpsView.Build(modGame, tally, (what, ex) => reported.Add(what + ": " + ex.Message), () => keptMode, m => keptMode = m);
@@ -2127,7 +2128,7 @@ Console.WriteLine("\nthe DPS Meter window:");
         var reset = (Button)Tagged(view, "Reset")!;
         ClickOn(reset);
         Check("DPS Meter: Reset clears every tally at once, no question", (TotalText("Anna"), TotalText("Bert"), KillsText("Anna"), tally.Characters.Count(), reset.IsVisible), ("0", "0", "0", 0, true));
-        Check("DPS Meter: the experience too", (tally.For("Anna").XpTotal, tally.For("Bert").XpTotal), (0L, 0L));
+        Check("DPS Meter: the experience too", (tally.For(anna.Id).XpTotal, tally.For(bert.Id).XpTotal), (0L, 0L));
         Check("DPS Meter: no Yes or No left", (Tagged(view, "ResetYes"), Tagged(view, "ResetNo")), ((Control?)null, (Control?)null));
         Check("DPS Meter: nothing in the window took the keyboard", view.GetVisualDescendants().OfType<Button>().All(b => !b.Focusable), true);
         Check("DPS Meter: no handler failed", string.Join("; ", reported), "");

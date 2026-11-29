@@ -360,7 +360,7 @@ static class ContrastCheck
                 CityWindow? modTown = null;
                 try
                 {
-                    ModHost.Active = windowsHost ??= WindowsHost(scratch, game, hero.Name);
+                    ModHost.Active = windowsHost ??= WindowsHost(scratch, game, hero.Name, hero.Id ?? "");
                     modTown = new CityWindow(new Party(hero), game) { Width = 1400, Height = 1000 };
                     modTown.Show(); Pump();
                     var icons = (Panel)typeof(Toolbar).GetField("_icons", Any)!.GetValue(modTown.FindControl<Toolbar>("Tools"))!;
@@ -484,12 +484,12 @@ static class ContrastCheck
     /// <summary>
     /// A mod host with Kaizen and Auto-combat switched on, its settings and Kaizen's buff lists in a
     /// folder of their own under the pass's scratch folder, and something in each window to read:
-    /// <paramref name="who"/>'s buff list - a spell that asks "Cast on Who?" aimed at
+    /// <paramref name="who"/>'s buff list, by their id <paramref name="whoId"/> (Kaizen 1.4.0) - a spell that asks "Cast on Who?" aimed at
     /// <paramref name="who"/> (the arrow and the name), the same aimed at someone not in the party (the
     /// warning after it), and one that asks nobody ("(party)") - and two rules, one with conditions, a
     /// spell and a target, one with none. The spells are the game's own (MDATA2.MDR).
     /// </summary>
-    static ModHost WindowsHost(string scratch, string game, string who)
+    static ModHost WindowsHost(string scratch, string game, string who, string whoId)
     {
         string dir = Path.Combine(scratch, "mod-windows");
         Directory.CreateDirectory(dir);
@@ -499,7 +499,7 @@ static class ContrastCheck
         string Row(string name, string target) => $"{{ \"Kind\": \"Spell\", \"Name\": {System.Text.Json.JsonSerializer.Serialize(name)}, \"Target\": {System.Text.Json.JsonSerializer.Serialize(target)} }}";
         Directory.CreateDirectory(new SaveFolder(dir).ModDataDirectory("Kaizen"));
         File.WriteAllText(Path.Combine(new SaveFolder(dir).ModDataDirectory("Kaizen"), "kaizen.json"),
-            $"{{ \"Version\": 1, \"Characters\": {{ {System.Text.Json.JsonSerializer.Serialize(who)}: [ {Row(aimed, who)}, {Row(aimed, "Elsewhere")}, {Row(party, "")} ] }} }}");
+            $"{{ \"Version\": 2, \"Characters\": {{ {System.Text.Json.JsonSerializer.Serialize(whoId)}: [ {Row(aimed, whoId)}, {Row(aimed, "Elsewhere")}, {Row(party, "")} ] }} }}");
         var store = new ModSettingsStore(Path.Combine(dir, "settings.ini"));
         // Who, PartyBelow, PartyAtLeast, SelfBelow, SpAtLeast, GroupsAtLeast, GroupsAtMost, Shown, Do, What, Targets
         store.Write("AutoCombat", "Rules", ModSettings.EncodeRows(new[]

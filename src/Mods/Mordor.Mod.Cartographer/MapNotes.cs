@@ -37,9 +37,10 @@ public static class Palette
 }
 
 /// <summary>
-/// What the player has written on the map, kept per world in <c>cartographer.json</c> in the saves
-/// folder (beside settings.ini and automap.json - the shared automap is the saves folder's, so the
-/// notes are too): each square's colour, and each waypoint, a source square linked to one destination
+/// What the player has written on the map, kept per world in <c>cartographer.json</c> in the mod's own
+/// folder of the world (<see cref="IModContext.DataDirectory"/>, <c>mods/Cartographer/</c> - the shared
+/// automap is the world's, so the notes are too; 0.1's is copied over once, <see cref="CopyFromV01"/>):
+/// each square's colour, and each waypoint, a source square linked to one destination
 /// square on any level.
 ///
 /// <code>
@@ -76,6 +77,31 @@ public sealed class MapNotes
     }
 
     public string? Path { get; }
+
+    /// <summary>
+    /// The mod's first load after the world was converted from 0.1 (1.3.0): with no file at
+    /// <paramref name="path"/> yet, 0.1's <c>cartographer.json</c> in <paramref name="legacyDirectory"/>
+    /// (<see cref="IModContext.LegacyDataDirectory"/>) is copied there as it is - the notes have no names
+    /// in them, and the layout is the same - and 0.1's is left as it was. The copy is what makes it happen
+    /// once. True when it was copied; a failure is said and copies nothing (tried again at the next start).
+    /// </summary>
+    public static bool CopyFromV01(string path, string? legacyDirectory, Action<string>? info = null, Action<string, Exception>? error = null)
+    {
+        if (legacyDirectory == null || File.Exists(path)) return false;
+        string old = System.IO.Path.Combine(legacyDirectory, FileName);
+        if (!File.Exists(old)) return false;
+        try
+        {
+            Mordor.Core.SafeFile.WriteAllBytes(path, Mordor.Core.SafeFile.ReadAllBytes(old));
+            info?.Invoke($"{FileName} brought over from 0.1 ({old}, left as it was)");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error?.Invoke($"0.1's {old} could not be copied to {path}; it is tried again at the next start", ex);
+            return false;
+        }
+    }
 
     /// <summary>Something was marked or unmarked.</summary>
     public event Action? Changed;

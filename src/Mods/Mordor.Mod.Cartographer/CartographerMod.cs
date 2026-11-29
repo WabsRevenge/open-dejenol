@@ -132,7 +132,10 @@ public sealed class CartographerMod : IMod, IModLifecycle
     public void Load(IModContext ctx)
     {
         void Report(string what, Exception ex) { try { ctx.Log.Error(what, ex); } catch { } }
-        Notes = new MapNotes(System.IO.Path.Combine(ctx.DataDirectory, MapNotes.FileName), Report);
+        string notes = System.IO.Path.Combine(ctx.DataDirectory, MapNotes.FileName);
+        // 0.1's cartographer.json, kept in 0.1-files by the conversion, copied over once (1.3.0)
+        MapNotes.CopyFromV01(notes, ctx.LegacyDataDirectory, line => { try { ctx.Log.Info(line); } catch { } }, Report);
+        Notes = new MapNotes(notes, Report);
         Notes.Changed += () => _notesVersion++;
         _settings = ctx.Settings;
         ctx.UI.AutomapMenu = Menu;

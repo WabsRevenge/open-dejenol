@@ -70,7 +70,7 @@ public static partial class ModProbe
         var dps = h.Loaded.Single(m => m.Id == "DpsMeter");
         dynamic tally = ((dynamic)dps.Instance!).Tally;
         var hitter = party.Members[0];
-        long Total() => (long)((dynamic)tally.For(hitter.Name)).Total;
+        long Total() => (long)((dynamic)tally.For(hitter.Id)).Total;
         long t0 = Total();
         h.DamageDealt(new CombatDamage(hitter, 9, DamageKind.Physical, 0, true));
         Check("DPS on: a blow counted once", Total() - t0, 9);

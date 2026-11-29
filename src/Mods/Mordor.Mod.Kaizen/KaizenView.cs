@@ -108,11 +108,25 @@ internal static class KaizenView
             said.IsVisible = !string.IsNullOrEmpty(text);
         }
 
+        // the world's characters by id, read once a drawing when a row's target is not in the party
+        Dictionary<string, string>? names = null;
+
+        // a row's target as the player knows it: the party member with that id, else the saved character
+        // (ModGame.SavedCharacters), else the text itself (a target 0.1 named that matched nobody)
+        string TargetName(string target)
+        {
+            string t = target.Trim();
+            if (t == "") return "";
+            if (game.Party?.Members.FirstOrDefault(m => string.Equals(m.Id, t, StringComparison.Ordinal)) is { } m) return m.Name.TrimEnd();
+            names ??= game.SavedCharacters.GroupBy(c => c.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
+            return names.TryGetValue(t, out var n) ? n : t;
+        }
+
         void Save(List<BuffRow> now)
         {
             if (shown == null) return;
             rows = now;
-            lists.Set(shown.Name, rows);
+            lists.Set(shown.Id, rows);
         }
 
         // the gap a drop at this point lands in: above the row whose upper half it is over, and
@@ -157,7 +171,8 @@ internal static class KaizenView
             note.IsVisible = false;
             help.Text = Gestures;
             help.IsVisible = true;
-            rows = lists.For(shown.Name).ToList();
+            rows = lists.For(shown.Id).ToList();
+            names = null;
             if (rows.Count == 0)
                 rowsPanel.Children.Add(new TextBlock { Text = "No rows yet.", Foreground = faint, Margin = new Thickness(2, 4) });
             for (int r = 0; r < rows.Count; r++)
@@ -196,7 +211,7 @@ internal static class KaizenView
             else if (row.Target.Trim() != "")
             {
                 Arrow();
-                runs.Add(new Run(row.Target.Trim()));
+                runs.Add(new Run(TargetName(row.Target)));
                 if (game.Party == null || Buffs.Member(game.Party.Members, row.Target) == null)
                     runs.Add(new Run(" (not in the party)") { Foreground = Warn });
             }
@@ -291,13 +306,13 @@ internal static class KaizenView
             if (SpellThrown.WhoToAsk(spell) == SpellThrown.Ask.None) { Say($"\"{row.Name.Trim()}\" asks nobody: it is cast on the whole party."); return; }
             Character? who;
             asking = true;
-            try { who = await game.AskCastOnWho(spell, rootRef, row.Target); }   // the box starts on the row's target
+            try { who = await game.AskCastOnWho(spell, rootRef, TargetName(row.Target)); }   // the box starts on the row's target
             finally { asking = false; }
             // the one in command or the list changed while the box was up: the answer is for nothing now
             if (who == null || !ReferenceEquals(shown, owner)) return;
-            var now = lists.For(owner.Name).ToList();
+            var now = lists.For(owner.Id).ToList();
             if (at >= now.Count || now[at] != row) return;
-            Save(BuffEdits.Retarget(now, at, who.Name));
+            Save(BuffEdits.Retarget(now, at, who.Id ?? ""));
             Draw();
         }
 
@@ -308,7 +323,7 @@ internal static class KaizenView
             if (shown is not { } owner || asking) return;
             Say(null);
             // the list as the gap was measured on: if it changes while the box is up, the gap means nothing
-            var before = lists.For(owner.Name);
+            var before = lists.For(owner.Id);
             BuffRow? row;
             string? refusal;
             asking = true;
@@ -320,7 +335,7 @@ internal static class KaizenView
             finally { asking = false; }
             if (refusal != null) { Say(refusal); return; }
             if (row == null || !ReferenceEquals(shown, owner)) return;
-            var now = lists.For(owner.Name);
+            var now = lists.For(owner.Id);
             Save(BuffEdits.Insert(now, BuffEdits.GapAfter(before, now, gap), row));
             Draw();
         }

@@ -24,7 +24,7 @@ public static partial class ModProbe
         c.MaxHits = c.CurHits = 1_000_000;
         c.RecalcSpellPoints(refill: true);
         c.MaxSpellPoints = c.CurSpellPoints = 1_000_000;
-        return c;
+        return Identified(c);
     }
 
     /// <summary>The hits taken off these monsters since <paramref name="before"/>: what each had less what it has, not below nought.</summary>
@@ -44,7 +44,7 @@ public static partial class ModProbe
         var off = Host(Path.Combine(dpsDir, "off.ini"), log, bundled);
         var dm = off.Discovered.FirstOrDefault(d => d.Id == "DpsMeter");
         Check("DpsMeter manifest found, no problem", dm != null && dm.Problem == null, true);
-        Check("its name and version (1.1.1: a tally file in use is read again, not moved aside)", $"{dm?.Manifest.Name} {dm?.Manifest.Version}", "DPS Meter 1.1.1");
+        Check("its name and version (1.1.1: a tally file in use is read again, not moved aside; 1.2.0: the tallies by character id, 0.1's brought over)", $"{dm?.Manifest.Name} {dm?.Manifest.Version}", "DPS Meter 1.2.0");
         Check("its tally file, in its own folder (mods/DpsMeter), never taken for a character: by its path, nothing declared",
               SaveRecovery.MayBeCharacter(Path.Combine(new SaveFolder(dpsDir).ModDataDirectory("DpsMeter"), "dpsmeter.json")), false);
         Check("no toggles", dm?.Manifest.Settings.Count, 0);
@@ -311,8 +311,8 @@ public static partial class ModProbe
         var dpsAsm = Assembly.LoadFrom(Path.Combine(bundled, "DpsMeter", "Mordor.Mod.DpsMeter.dll"));
         var tallyType = dpsAsm.GetType("Mordor.Mod.DpsMeter.DpsTally", throwOnError: true)!;
         var ctor = tallyType.GetConstructors().Single();
-        dynamic NewTally(string? path, TimeSpan? delay = null) => ctor.Invoke(new object?[] { path, null, delay });
-        string Row(dynamic t, string name) { var r = t.For(name); return $"{r.Physical}/{r.Magical}/{r.Companion}/{r.Total}/{r.Kills}"; }
+        dynamic NewTally(string? path, TimeSpan? delay = null) => ctor.Invoke(new object?[] { path, null, delay, (Func<IReadOnlyList<CharacterRef>>)ProbeCharacters, null, null });
+        string Row(dynamic t, string name) { var r = t.For(Pid(name)); return $"{r.Physical}/{r.Magical}/{r.Companion}/{r.Total}/{r.Kills}"; }
         var a = Fighter("Anna", "Warrior", 1);
         var b = Fighter("Bert", "Warrior", 1);
         string file = Path.Combine(dpsDir, "tally", "dpsmeter.json");
@@ -324,7 +324,7 @@ public static partial class ModProbe
         t1.Add(new CombatDamage(a, 0, DamageKind.Companion, 1, false));
         t1.Add(new CombatDamage(b, 5, DamageKind.Physical, 0, false));
         Check("each kind in its column, kills (the companion's too) in Kills, shown or not", Row(t1, "Anna"), "12/30/7/49/2");
-        Check("names matched without case or spaces", Row(t1, " anna "), "12/30/7/49/2");
+        Check("keyed by the character's id (1.2.0): the name finds nothing", $"{(long)t1.For(a.Id).Total} {(long)t1.For("Anna").Total}", "49 0");
         // a burst: nothing written while it lasts, then one write once it is quiet
         for (int i = 0; i < 200; i++) t1.Add(new CombatDamage(b, 1, DamageKind.Companion, i % 10 == 0 ? 1 : 0, false));
         Check("a burst of 206 events: nothing written while it lasts", $"{File.Exists(file)} {t1.Writes} {t1.Dirty}", "False 0 True");
@@ -342,7 +342,7 @@ public static partial class ModProbe
         t4.Dispose();
         Check("closed: written, nothing lost", $"{Row(NewTally(file), "Anna")} {t4.Writes}", "12/1030/7/1049/5 1");
         t2 = NewTally(file);
-        t2.Remove("Bert");
+        t2.Remove(b.Id);
         Check("a deleted character dropped, and the file follows at once", Row(NewTally(file), "Bert"), "0/0/0/0/0");
         t2.Reset();
         Check("Reset: nothing left", Row(t2, "Anna"), "0/0/0/0/0");
@@ -447,7 +447,7 @@ public static partial class ModProbe
         // the tallies keep the experience, and a file from before it reads as nought
         {
             string xfile = Path.Combine(dpsDir, "xp", "dpsmeter.json");
-            string Xp(dynamic t, string name) { var r = t.For(name); return $"{r.XpDamage}/{r.XpChests}/{r.XpTotal}"; }
+            string Xp(dynamic t, string name) { var r = t.For(Pid(name)); return $"{r.XpDamage}/{r.XpChests}/{r.XpTotal}"; }
             var tx = NewTally(xfile, TimeSpan.FromMinutes(10));
             tx.Add(new CombatDamage(a, 12, DamageKind.Physical, 0, true));
             tx.Add(new CombatExperience(a, 300, ExperienceSource.Damage));
@@ -457,10 +457,11 @@ public static partial class ModProbe
             tx.Dispose();
             Check("written and read back, with the damage", $"{Xp(NewTally(xfile), "Anna")} {Row(NewTally(xfile), "Anna")}", "300/40/340 12/0/0/12/0");
             Check("an award of nothing adds no character", ((IEnumerable<string>)NewTally(xfile).Characters).Count(), 1);
+            var cas = Fighter("Cas", "Warrior", 1);
             File.WriteAllText(xfile, "{ \"Version\": 1, \"Characters\": { \"Cas\": { \"Physical\": 1520, \"Magical\": 340, \"Companion\": 75, \"Kills\": 12 } } }");
             var old = NewTally(xfile);
             Check("a file written before the experience was kept: its damage, and nought experience", $"{Row(old, "Cas")} {Xp(old, "Cas")}", "1520/340/75/1935/12 0/0/0");
-            old.Add(new CombatExperience(Fighter("Cas", "Warrior", 1), 9, ExperienceSource.Chest));
+            old.Add(new CombatExperience(cas, 9, ExperienceSource.Chest));
             old.Reset();
             Check("Reset clears the experience with the damage", $"{Row(old, "Cas")} {Xp(old, "Cas")}", "0/0/0/0/0 0/0/0");
         }
