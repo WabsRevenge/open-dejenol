@@ -632,9 +632,9 @@ has no `mods/ICloudSaves`, and `tools/pack-release.sh` refuses one. Placed by ha
   (`world/characters/k7m2q9x4h1za.jsonl`, `world/world/automap/01.bin`). A 0.1 Mac (format 1) reads a format 2
   snapshot as unreadable, which holds its save-point upload back and is never restored, so a mixed pair loses nothing.
   A format 1 snapshot from a 0.1 Mac is listed here as from 0.1 (`EntryState.FromV01`) and offered as **Convert and
-  restore**: proven whole as format 1 (plain 0.1 file names only), converted in memory to the 0.2 world
-  (`CloudSync.ConvertFromV01`, the hook the saves redesign's converter - step 7 - fills; until then its restore says it
-  cannot be converted yet and changes nothing), and restored the usual safe way. It is
+  restore**: proven whole as format 1 (plain 0.1 file names only), converted to the 0.2 world by the game's own
+  converter from 0.1 (`CloudSync.ConvertFromV01`, `ConvertWithGame`: the files in a scratch folder converted into another as
+  the Save Tool converts into an empty folder, read back and compared, the scratch folders removed after), and restored the usual safe way. It is
   written under a hidden `.nosync` name (iCloud Drive does not sync those), checked against the 16 MB limit (returning a
   clear message if oversized), read back and proven, then renamed into place, so no Mac sees half of one. The manifest
   also records the world it grew from (the uploading Mac's world at its last sync). Every upload is a new file; a Mac

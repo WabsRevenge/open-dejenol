@@ -734,10 +734,11 @@ public static partial class ModProbe
                   try { IcStatic("Snapshot", "Verify", bad); return false; } catch (Exception ex) { return ex.Message.Contains("may not be restored"); }
               }), true);
         var convert = IcType("CloudSync").GetProperty("ConvertFromV01")!;
+        object? gameConverter = convert.GetValue(null);
         convert.SetValue(null, null);
         r = c.Sync.Restore(Path.GetFileName(old));
-        Check("restored with no converter yet (the redesign's step 7 fills it): refused, nothing changed, no backup",
-              $"{(bool)r.Done} {((string)r.Message).Contains("cannot convert a 0.1 snapshot yet")} {c.AllFiles().Length} {c.Backups().Length}", "False True 0 0");
+        Check("restored with no converter (one a check takes away): refused, nothing changed, no backup",
+              $"{(bool)r.Done} {((string)r.Message).Contains("no converter from 0.1 is set here")} {c.AllFiles().Length} {c.Backups().Length}", "False True 0 0");
         convert.SetValue(null, Delegate.CreateDelegate(convert.PropertyType, typeof(ModProbe).GetMethod(nameof(ConvertForProbe), BindingFlags.NonPublic | BindingFlags.Static)!));
         try
         {
@@ -759,7 +760,34 @@ public static partial class ModProbe
             Check("at start: the question says it was saved by 0.1 and is converted, Convert and restore or Not now",
                   $"{menu.Asked.Count} {menu.Asked[0].Contains("saved by OpenDejenol 0.1")} {menu.Asked[0].EndsWith("[Convert and restore|Not now]")}", "1 True True");
         }
-        finally { convert.SetValue(null, null); }
+        finally { convert.SetValue(null, gameConverter); }
+
+        // the game's own converter (step 7), as the mod has it from the start: the 0.1.8 fixture's files
+        // as a 0.1 Mac uploaded them, converted on their way in and restored the usual way
+        Check("the mod's converter from 0.1 is the game's own from the start", gameConverter != null && ((Delegate)gameConverter).Method.Name == "ConvertWithGame", true);
+        string fixtureGame = Path.Combine(home, "fixture-game");
+        FixtureGame.Write(fixtureGame);
+        Mdata1.LoadFrom(fixtureGame); RaceData.LoadFrom(fixtureGame); GuildData.LoadFrom(fixtureGame);
+        try
+        {
+            var real = new Dictionary<string, string>();
+            using (var z18 = ZipFile.OpenRead(PortTree.At("tests", "fixtures", "saves-0.1.8.zip")))
+                foreach (var en in z18.Entries.Where(en => !en.FullName.Contains('/') && (bool)IcStatic("CloudSync", "IsSyncedByV01", en.FullName)! && en.FullName.EndsWith(".json") && en.FullName != "bob.json"))   // a snapshot holds one of Bob.json and bob.json, as a Mac's folder does
+                    using (var rd = new StreamReader(en.Open())) real[en.FullName] = rd.ReadToEnd();
+            string old18 = HandSnapshot(Path.Combine(cloud, "Snapshots"), "20261128T110000Z_Old-Mac.odsave", 1, "Old-Mac", t0.AddHours(1).AddMinutes(30), real);
+            var g = new FakeMac(home, "Tree-G", cloud, t0.AddHours(4));
+            r = g.Sync.Restore(Path.GetFileName(old18));
+            var gWorld = new SaveFolder(g.Saves);
+            var marker = File.Exists(gWorld.FormatFile) ? File.ReadAllText(gWorld.FormatFile) : "";
+            Check("the 0.1.8 fixture's snapshot, converted by the game's converter and restored: a 0.2 world, every character a one-line log \"converted from 0.1\", the marker saying so",
+                  $"{((bool)r.Done ? "True" : (string)r.Message)} {Directory.Exists(gWorld.CharactersDir) && Directory.GetFiles(gWorld.CharactersDir, "*.jsonl").Length > 5} "
+                  + $"{Directory.Exists(gWorld.CharactersDir) && Directory.GetFiles(gWorld.CharactersDir).All(p => File.ReadAllLines(p).Length == 1 && File.ReadAllText(p).Contains("\"cause\":\"converted from 0.1\""))} "
+                  + $"{marker.Contains("\"Format\":2") && marker.Contains("\"Kind\":\"0.1\"")} {File.Exists(gWorld.RosterFile)}",
+                  "True True True True True");
+            Check("... read back by the game's 0.2 reader, nothing damaged", Mordor.Core.Storage.V02Reader.Read(g.Saves).Notes.Count(n => n.Kind == Mordor.Core.Storage.SaveNoteKind.Damaged), 0);
+            Check("... and no scratch folder of the conversion left behind", Directory.GetDirectories(Path.GetTempPath(), "OpenDejenol-icloud-0.1-*").Length, 0);
+        }
+        finally { Mdata1.LoadFrom(_gameDir); RaceData.LoadFrom(_gameDir); GuildData.LoadFrom(_gameDir); }
 
         Console.WriteLine("iCloud Saves: this Mac's 0.1 record brought over once from 0.1-files:");
         var e = new FakeMac(home, "Tree-E", cloud, t0);

@@ -11,6 +11,8 @@ using Mordor.Modding;
 public static partial class ModProbe
 {
     private static int _failed;
+    /// <summary>The game folder the probes run on, for a check that reads other tables for a while to put them back.</summary>
+    private static string _gameDir = "";
 
     private static void Check(string what, object? got, object? want)
     {
@@ -29,6 +31,7 @@ public static partial class ModProbe
 
     public static int Run(string dir)
     {
+        _gameDir = dir;
         Mdata1.LoadFrom(dir); RaceData.LoadFrom(dir); GuildData.LoadFrom(dir);
         var items = MdrLoader.LoadItems(Path.Combine(dir, "MDATA3.MDR"));
         var byId = items.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());

@@ -206,14 +206,44 @@ public sealed class CloudSync
     public string StatePath => Path.Combine(StateDir, StateFileName);
 
     /// <summary>
-    /// The step the converter fills (docs/design/SAVES-0.2.md 7.3 and 9.3; the saves redesign's step 7): a
-    /// 0.1 snapshot's files, proven whole (<see cref="VerifiedSnapshot"/> of format 1, by 0.1 file name),
-    /// converted in memory into the 0.2 world's files by path (<c>characters/...</c>, <c>world/...</c>,
-    /// <c>saves-format.json</c>), which a restore then writes the usual safe way. Null until the converter
-    /// is there: a 0.1 snapshot is listed and offered, and its restore says it cannot be converted yet,
-    /// changing nothing.
+    /// A 0.1 snapshot's files, proven whole (<see cref="VerifiedSnapshot"/> of format 1, by 0.1 file name),
+    /// converted into the 0.2 world's files by path (<c>characters/...</c>, <c>world/...</c>,
+    /// <c>saves-format.json</c>), which a restore then writes the usual safe way (docs/design/SAVES-0.2.md
+    /// 9.3): <see cref="ConvertWithGame"/>, the game's own converter. Null - only a check sets it so - and
+    /// a 0.1 snapshot's restore says it cannot be converted, changing nothing.
     /// </summary>
-    public static Func<VerifiedSnapshot, IReadOnlyDictionary<string, byte[]>>? ConvertFromV01 { get; set; }
+    public static Func<VerifiedSnapshot, IReadOnlyDictionary<string, byte[]>>? ConvertFromV01 { get; set; } = ConvertWithGame;
+
+    /// <summary>
+    /// The game's converter from 0.1 (Mordor.Core.Storage.Converter, the saves redesign's step 7) run on a
+    /// 0.1 snapshot: its files put in a scratch folder of their own, converted into a second one exactly
+    /// as the Save Tool converts into an empty folder - every character given an id and a one-line log,
+    /// the world's files binary, the result read back and compared before it is done; a name the rules
+    /// refuse is converted and held back for the Save Tool, as at the title - and the 0.2 world's files
+    /// (those a backup holds) answered by path. The scratch folders are removed after. Throws when the
+    /// conversion does not finish; the restore then changes nothing.
+    /// </summary>
+    public static IReadOnlyDictionary<string, byte[]> ConvertWithGame(VerifiedSnapshot snapshot)
+    {
+        string scratch = Path.Combine(Path.GetTempPath(), "OpenDejenol-icloud-0.1-" + Guid.NewGuid().ToString("N")[..12]);
+        string from = Path.Combine(scratch, "0.1"), to = Path.Combine(scratch, "0.2");
+        try
+        {
+            Directory.CreateDirectory(from);
+            // the names were held to a 0.1 snapshot's (a plain file name at the top) by Snapshot.Verify
+            foreach (var (name, data) in snapshot.Files) File.WriteAllBytes(Path.Combine(from, name), data);
+            var report = new Mordor.Core.Storage.ConversionReport();
+            var outcome = Mordor.Core.Storage.Converter.Convert(from, to, new Mordor.Core.Storage.ConverterOptions { By = "iCloud Saves" }, report);
+            if (outcome != Mordor.Core.Storage.ConversionOutcome.Converted)
+                throw new IOException($"the conversion did not finish ({outcome}{(report.Problem != null ? ": " + report.Problem : "")})");
+            var world = new Mordor.Core.SaveFolder(to);
+            return Mordor.Core.Storage.WorldBackups.WorldFiles(to).ToDictionary(rel => rel, rel => File.ReadAllBytes(world.Relative(rel)), StringComparer.Ordinal);
+        }
+        finally
+        {
+            try { if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true); } catch { }
+        }
+    }
 
     /// <summary>A snapshot that can be restored from now: a 0.2 one, or a 0.1 one converted on the way (<see cref="EntryState.FromV01"/>).</summary>
     public static bool Restorable(EntryState s) => s is EntryState.Ready or EntryState.FromV01;
@@ -688,7 +718,7 @@ public sealed class CloudSync
         if (snap.Manifest.Format == Snapshot.V01Format)
         {
             if (ConvertFromV01 is not { } convert)
-                return new SyncResult(false, $"{fileName} was saved by OpenDejenol 0.1, and this version cannot convert a 0.1 snapshot yet. Nothing was changed.");
+                return new SyncResult(false, $"{fileName} was saved by OpenDejenol 0.1, and no converter from 0.1 is set here, so it cannot be restored. Nothing was changed.");
             try
             {
                 files = convert(snap);
