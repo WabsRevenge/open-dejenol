@@ -128,6 +128,7 @@ public sealed class CharacterEditWindow : Window
             var check = _world.CheckName(Draft.Id, NameBox.Text ?? "");
             NameVerdict.Text = check.Unchanged ? "" : check.Ok ? $"\"{check.Clean}\" is free." : check.Box.Text;
             NameVerdict.Foreground = check.Ok ? ToolPalette.Green : ToolPalette.Maroon;
+            Verdict.Text = "";   // a refusal of the last Save is old news once the name is typed again
         };
         s.Children.Add(nameRow);
         // the race's names from MDATA1, and the character's own if MDATA1 does not have it

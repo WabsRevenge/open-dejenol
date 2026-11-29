@@ -241,7 +241,7 @@ internal static class EditorWindowChecks
         True("...Save with it: refused, nothing asked", en.Pending() == null && en.Verdict.Text == NameRules.Box(NameProblem.Bar).Text, en.Verdict.Text);
         en.NameBox.Text = "  Tobiah ";
         Pump();
-        Check("...\"  Tobiah \": free, stored without its spaces", en.NameVerdict.Text, "\"Tobiah\" is free.");
+        Check("...\"  Tobiah \": free, stored without its spaces; the last refusal cleared", (en.NameVerdict.Text, en.Verdict.Text), ("\"Tobiah\" is free.", ""));
         Both(en, "edit-name");
         var renaming = en.Pending();
         Check("...the confirmation: the rename alone", renaming == null ? null : string.Join("|", renaming), "Name: Tobias → Tobiah");
