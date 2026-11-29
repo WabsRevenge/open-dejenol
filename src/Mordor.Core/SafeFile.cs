@@ -123,6 +123,21 @@ public static class SafeFile
         catch { }
     }
 
+    /// <summary>
+    /// A folder refused by <see cref="RefuseWritesUnder"/> written into again: the title's, once the
+    /// player has said to convert a 0.1 folder (docs/design/SAVES-0.2.md 7.2) or a cut-short conversion
+    /// is to be finished.
+    /// </summary>
+    public static void AllowWritesUnder(string dir)
+    {
+        try
+        {
+            string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+            lock (RefusedGate) RefusedDirs.RemoveAll(d => string.Equals(d, full, StringComparison.OrdinalIgnoreCase));
+        }
+        catch { }
+    }
+
     /// <summary>For the tests: every folder refused by <see cref="RefuseWritesUnder"/> let go again.</summary>
     public static void ClearRefused()
     {
