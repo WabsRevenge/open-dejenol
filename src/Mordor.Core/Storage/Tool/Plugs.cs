@@ -5,7 +5,7 @@ namespace Mordor.Core.Storage.Tool;
 // docs/design/SAVES-0.2.md 10, 13). Each is an interface and a registry that a later step fills:
 // the tool and the CLI ask the registry, and say plainly when this build has nothing there yet.
 //
-//   - conversions (steps 7, 10b, 11): IWorldConverter, registered in WorldConverters
+//   - conversions (steps 7, 10b, 11): IWorldConverter, every direction built in (BuiltInConverters)
 //   - event backups: none of its own - every write of the tool takes step 8's Storage.WorldBackups.TakeEvent
 //   - the editor's later pages (steps 12, 13): the GUI's ToolPages (OpenDejenol.SaveTool)
 
@@ -59,8 +59,6 @@ public enum ConvertStatus
     RenamesNeeded = 3,
     /// <summary>The output did not read back as the model: exit 4. Nothing of it is kept.</summary>
     OutputDidNotVerify = 4,
-    /// <summary>This build has no converter for the pair (<see cref="WorldConverters"/>): exit 5.</summary>
-    NotAvailable = 5,
 }
 
 /// <summary>A character the target cannot hold under its name.</summary>
@@ -91,20 +89,16 @@ public interface IWorldConverter
 }
 
 /// <summary>
-/// The converters this build has, by direction. The tool and <c>odj-save convert</c> look here and
-/// answer <see cref="ConvertStatus.NotAvailable"/> for a direction with none.
-/// <list type="bullet">
-/// <item>TODO(step 7): register the 0.1 to 0.2 converter (<c>Mordor.Core.Storage.Converter</c>; a null
-/// <see cref="ConvertRequest.Destination"/> is the conversion in place of 7.3).</item>
-/// <item>TODO(step 10b): the original's DATA to 0.2 (<c>OriginalSaves</c>, names as Windows-1252).</item>
-/// <item>TODO(step 11): 0.2 to 0.1 (<c>V01Writer</c>) and 0.2 to the original (<c>OriginalWriter</c>),
-/// each reading the 0.2 world with step 7's <c>V02Reader</c>.</item>
-/// </list>
+/// The converters, by direction. Every direction of 10.3 has one from the start
+/// (<see cref="BuiltInConverters"/>); <see cref="Register"/> puts another in a direction's place (the
+/// checks' stand-ins). The tool and <c>odj-save convert</c> look here; a direction with none (0.2 to
+/// 0.2, say) is not a conversion.
 /// </summary>
 public static class WorldConverters
 {
     private static readonly object Gate = new();
-    private static readonly Dictionary<(string, string), IWorldConverter> ByPair = new();
+    private static readonly Dictionary<(string, string), IWorldConverter> ByPair =
+        BuiltInConverters.All.ToDictionary(c => (c.From, c.To));
 
     /// <summary>A converter added (or put in place of the one there) for its direction.</summary>
     public static void Register(IWorldConverter converter)
@@ -112,10 +106,14 @@ public static class WorldConverters
         lock (Gate) ByPair[(converter.From, converter.To)] = converter;
     }
 
-    /// <summary>For the tests: a direction's converter taken away again.</summary>
-    public static void Unregister(string from, string to)
+    /// <summary>For the tests: a direction's built-in converter put back (<see cref="BuiltInConverters"/>), or the direction left without one.</summary>
+    public static void Reset(string from, string to)
     {
-        lock (Gate) ByPair.Remove((from, to));
+        lock (Gate)
+        {
+            if (BuiltInConverters.All.FirstOrDefault(c => c.From == from && c.To == to) is { } built) ByPair[(from, to)] = built;
+            else ByPair.Remove((from, to));
+        }
     }
 
     /// <summary>The converter for this direction, or null when this build has none.</summary>
@@ -124,15 +122,6 @@ public static class WorldConverters
         lock (Gate) return ByPair.TryGetValue((from, to), out var c) ? c : null;
     }
 
-    /// <summary>The step of the design that brings a direction this build lacks: for the message.</summary>
-    public static string StepFor(string from, string to) => (from, to) switch
-    {
-        (SaveForms.V01, SaveForms.V02) => "step 7, the 0.1 to 0.2 converter",
-        (SaveForms.Original, SaveForms.V02) => "step 10b, the original's saves to 0.2",
-        (SaveForms.V02, SaveForms.V01) => "step 11, 0.2 back to 0.1",
-        (SaveForms.V02, SaveForms.Original) => "step 11, 0.2 back to the original",
-        _ => "no step: this direction is not one of the converter's",
-    };
 }
 
 /// <summary>The event backup a write of the tool took first: its zip, or why none could be made.</summary>

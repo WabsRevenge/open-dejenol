@@ -73,13 +73,46 @@ public static partial class Converter
             try { w = V01Reader.Read(source); }
             catch (Exception e) { return Stop(report, ConversionOutcome.SourceUnreadable, $"{source} could not be read: {e.Message}"); }
             if (Refused(w) is string why) return Stop(report, ConversionOutcome.SourceUnreadable, why);
+            return ConvertWorld(w, destination, options, report, FromKind, Cause);
+        }
+        catch (Exception e)
+        {
+            return Stop(report, ConversionOutcome.Failed, $"{e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// A world already read - 0.1's by <see cref="Convert"/>, the original's by <c>OriginalReader</c> -
+    /// written as a 0.2 world into <paramref name="destination"/> (not there, or empty) as
+    /// <see cref="Convert"/> writes one: made ready (<see cref="Prepare"/>: ids, references, names, the
+    /// renames asked for), each character a one-line log with <paramref name="cause"/> and its source
+    /// file as detail, the marker saying it came from <paramref name="fromKind"/>; read back and
+    /// compared, and removed again when it does not compare. Never throws.
+    /// </summary>
+    public static ConversionOutcome ConvertWorld(SaveWorld w, string destination, ConverterOptions? options, ConversionReport report,
+                                                 string fromKind, string cause)
+    {
+        options ??= ConverterOptions.Default;
+        if (report.Source == "") report.Source = w.Source;
+        report.Destination = destination;
+        if (report.Started == default) report.Started = options.Clock();
+        report.FromKind = fromKind;
+        report.By = options.By;
+        try
+        {
+            if (File.Exists(destination) || (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any()))
+                return Stop(report, ConversionOutcome.DestinationNotEmpty, $"{destination} is not empty; a conversion only writes into an empty folder");
             Prepare(w, options, report);
+            if (options.StopForRenames && report.NeedRename.Any())
+                return Stop(report, ConversionOutcome.RenamesNeeded,
+                    $"{report.NeedRename.Count()} character(s) need a new name for the converted copy: "
+                    + string.Join("; ", report.NeedRename.Select(c => $"{c.FileName} {ConversionReport.Quote(c.Name)} {string.Join(", ", c.Reasons)}")));
 
             bool made = !Directory.Exists(destination);
             Directory.CreateDirectory(destination);
             try
             {
-                Write(w, destination, options, report);
+                Write(w, destination, options, report, fromKind, cause);
                 if (Verify(w, destination) is string differs)
                 {
                     Unwrite(destination, made);
@@ -165,6 +198,7 @@ public static partial class Converter
                 $"holds its own data, not the character \"{good.Name}\" who shared it: the character is converted from its last good copy, {good.FileName}"));
         }
         w.AssignIds(options.Ids);
+        Rename(w, options.Renames, report);
 
         var reasons = new Dictionary<SavedCharacter, List<string>>();
         foreach (var c in w.Characters)
@@ -236,6 +270,34 @@ public static partial class Converter
         _ => "has a character names may not have",
     };
 
+    /// <summary>
+    /// The new names asked for (<see cref="ConverterOptions.Renames"/>, by the source's file name or the
+    /// id) given in the model: the character's name, the guildmasters it holds by id, and the exact
+    /// matches of the old name in the Hall of Records and the Library's finders (history kept as name
+    /// text, 3.2). Each is said in the report's notes. The names are checked after, as every name is.
+    /// </summary>
+    private static void Rename(SaveWorld w, IReadOnlyDictionary<string, string> renames, ConversionReport report)
+    {
+        if (renames.Count == 0) return;
+        foreach (var c in w.Characters.Where(c => c.Status == CharacterStatus.Ok && c.Character != null))
+        {
+            if (!renames.TryGetValue(c.FileName, out var to) && (c.Id == null || !renames.TryGetValue(c.Id, out to))) continue;
+            string old = c.Character!.Name;
+            if (to == old) continue;
+            c.Character.Name = to;
+            RenameHeld(w, c.Id, to);
+            int records = 0, finders = 0;
+            if (w.Records != null)
+                foreach (var r in w.Records.Records.Values)
+                    if (r != null && string.Equals(r.Holder, old, StringComparison.Ordinal)) { r.Holder = to; records++; }
+            if (w.Library != null)
+                foreach (var e in w.Library.Entries.Values)
+                    if (e != null && string.Equals(e.Name, old, StringComparison.Ordinal)) { e.Name = to; finders++; }
+            report.Notes.Add($"{c.FileName}: renamed {ConversionReport.Quote(old)} to {ConversionReport.Quote(to)} in the converted copy"
+                             + (records + finders > 0 ? $" ({records} Hall of Records holder(s) and {finders} Library finder(s) with it)" : ""));
+        }
+    }
+
     /// <summary>A guildmaster who is this character shows the name it is stored under.</summary>
     private static void RenameHeld(SaveWorld w, string? id, string name)
     {
@@ -259,13 +321,13 @@ public static partial class Converter
     /// <c>mods/</c>, the 0.1 settings.ini as <c>config/settings.ini</c>, and <c>saves-format.json</c> last.
     /// The world files written are listed in <paramref name="report"/>.
     /// </summary>
-    internal static void Write(SaveWorld w, string dir, ConverterOptions o, ConversionReport report)
+    internal static void Write(SaveWorld w, string dir, ConverterOptions o, ConversionReport report, string fromKind = FromKind, string cause = Cause)
     {
         var f = new SaveFolder(dir);
         var logOptions = new CharacterLogOptions { Clock = () => o.Clock().ToUniversalTime(), By = o.By == "" ? null : o.By };
         Directory.CreateDirectory(f.CharactersDir);
         foreach (var c in Converted(w))
-            CharacterLog.Create(Path.Combine(f.CharactersDir, c.Id + CharacterLog.Extension), c.Id!, LogNode(c.Character!), Cause, c.FileName, logOptions);
+            CharacterLog.Create(Path.Combine(f.CharactersDir, c.Id + CharacterLog.Extension), c.Id!, LogNode(c.Character!), cause, c.FileName, logOptions);
 
         Directory.CreateDirectory(f.WorldDir);
         void Put(string path, byte[] bytes) => SafeFile.WriteAllBytes(path, bytes);
@@ -290,7 +352,7 @@ public static partial class Converter
         // the mods' folders begin empty: each bundled mod brings its own 0.1 file over itself (9.2)
         Directory.CreateDirectory(f.ModsDir);
         if (w.Entries.TryGetValue(SaveFolder.V01.SettingsName, out var settings)) Put(f.SettingsFile, settings);
-        Put(f.FormatFile, Marker(o.By, w.WrittenBy, o.Clock()));
+        Put(f.FormatFile, Marker(o.By, w.WrittenBy, o.Clock(), fromKind));
     }
 
     /// <summary>The characters a conversion writes: every one that read and has an id, in the source's order.</summary>
@@ -307,7 +369,7 @@ public static partial class Converter
     }
 
     /// <summary>The 0.2 marker of a converted world (docs/design/SAVES-0.2.md 3.3).</summary>
-    internal static byte[] Marker(string by, string fromVersion, DateTime now)
+    internal static byte[] Marker(string by, string fromVersion, DateTime now, string fromKind = FromKind)
     {
         var marker = new JsonObject
         {
@@ -315,7 +377,7 @@ public static partial class Converter
             ["WrittenBy"] = by,
             ["ConvertedFrom"] = new JsonObject
             {
-                ["Kind"] = FromKind,
+                ["Kind"] = fromKind,
                 ["WrittenBy"] = fromVersion,
                 ["At"] = now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
             },

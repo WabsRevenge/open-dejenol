@@ -10,14 +10,17 @@ namespace OpenDejenol.SaveTool;
 /// Convert (docs/design/SAVES-0.2.md 10.3): the world open written out in another form, into an empty
 /// folder; the source is only read. For 0.1 saves to 0.2, each character the 0.2 world cannot hold
 /// under its name asks for a new name for the converted copy here, checked as it is typed. The
-/// conversion itself is the converter's (<see cref="WorldConverters"/>): TODO(step 7) 0.1 to 0.2,
-/// TODO(step 11) 0.2 to 0.1 and to the original; this build says so when it has none.
+/// conversion itself is the converter's for the direction (<see cref="WorldConverters"/>,
+/// <see cref="BuiltInConverters"/>): 0.1 to 0.2; 0.2 to 0.1 and to the original (said not yet tried in
+/// the original game itself); the original's DATA to 0.2 and to 0.1. The game folder chosen in the
+/// main window gives the tables the original's records and 0.1's races are read against.
 /// </summary>
 public sealed class ConvertDialog : Window
 {
     private readonly ToolWorld _world;
     private readonly string _by;
     private readonly Dictionary<string, TextBox> _names = new(StringComparer.Ordinal);
+    private readonly StackPanel _renames = new() { Spacing = 6 };
 
     internal ComboBox Target { get; }
     internal TextBox Destination { get; }
@@ -34,8 +37,8 @@ public sealed class ConvertDialog : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ToolApp.Dress(this);
 
-        string from = world.Kind == WorldKind.V01 ? SaveForms.V01 : SaveForms.V02;
-        var targets = SaveForms.All.Where(t => t != from && (from == SaveForms.V02 || t == SaveForms.V02)).ToList();
+        string from = From;
+        var targets = SaveForms.All.Where(t => t != from && WorldConverters.Find(from, t) != null).ToList();
         Target = new ComboBox { ItemsSource = targets, SelectedIndex = 0, MinWidth = 120 };
         Destination = new TextBox { PlaceholderText = "an empty folder, or one that is not there yet", Background = ToolPalette.Field, Foreground = ToolPalette.Text };
         var browse = ToolUi.Button("Browse...", async () => await PickDestination());
@@ -47,7 +50,7 @@ public sealed class ConvertDialog : Window
         Destination.TextChanged += (_, _) => Update();
         Target.SelectionChanged += (_, _) => Update();
 
-        var renames = new StackPanel { Spacing = 6 };
+        var renames = _renames;
         if (world.Kind == WorldKind.V01 && world.V01 != null)
         {
             var plan = V01Preflight.Build(world.V01, null);
@@ -84,7 +87,10 @@ public sealed class ConvertDialog : Window
         Update();
     }
 
-    private string From => _world.Kind == WorldKind.V01 ? SaveForms.V01 : SaveForms.V02;
+    private string From => _world.Kind switch { WorldKind.V01 => SaveForms.V01, WorldKind.Original => SaveForms.Original, _ => SaveForms.V02 };
+
+    /// <summary>The game folder the tables are read from: the one chosen in the main window, else the one the tool was given.</summary>
+    private string? GameDir => _world.GameData?.Folder ?? _world.Options.GameDir;
     private string To => Target.SelectedItem as string ?? SaveForms.V02;
 
     private Dictionary<string, string> Renames() =>
@@ -104,10 +110,25 @@ public sealed class ConvertDialog : Window
             var still = plan.NeedingRename.ToList();
             if (still.Count > 0) why = string.Join("\n", still.Select(c => $"{c.FileName}: {string.Join("; ", c.Reasons)}"));
         }
-        Verdict.Text = why ?? $"Ready to convert to {To}. The source is only read.";
+        Verdict.Text = why ?? $"Ready to convert to {To}. The source is only read."
+                       + (To == SaveForms.Original ? "\n" + BuiltInConverters.OriginalUnverified : "");
         Verdict.Foreground = why == null ? ToolPalette.Green : ToolPalette.Maroon;
         ConvertButton.IsEnabled = why == null;
         return why;
+    }
+
+    /// <summary>A box for each character the target needs a new name for, beside the ones already asked.</summary>
+    private void AskNames(IReadOnlyList<NeededRename> needed)
+    {
+        if (_names.Count == 0)
+            _renames.Children.Add(ToolUi.Text("These characters need a new name in the converted copy:", ToolPalette.Warning, wrap: true));
+        foreach (var n in needed.Where(n => !_names.ContainsKey(n.Key)))
+        {
+            var box = new TextBox { Text = n.Name, Background = ToolPalette.Field, Foreground = ToolPalette.Text };
+            _names[n.Key] = box;
+            _renames.Children.Add(ToolUi.Row(new[] { new GridLength(260), new GridLength(1, GridUnitType.Star) },
+                ToolUi.Text($"{n.Key} ({n.Name})", ToolPalette.Text), box));
+        }
     }
 
     private async Task PickDestination()
@@ -122,18 +143,22 @@ public sealed class ConvertDialog : Window
         if (Update() != null) return new ConvertOutcome { Status = ConvertStatus.SourceUnreadable, Error = Verdict.Text };
         var converter = WorldConverters.Find(From, To);
         ConvertOutcome outcome = converter == null
-            ? new ConvertOutcome
-            {
-                Status = ConvertStatus.NotAvailable,
-                Error = $"This build cannot convert {From} to {To} yet: that comes with {WorldConverters.StepFor(From, To)} of the saves redesign. Nothing was written.",
-            }
+            ? new ConvertOutcome { Status = ConvertStatus.SourceUnreadable, Error = $"There is no conversion from {From} to {To}. Nothing was written." }
             : converter.Convert(new ConvertRequest
             {
-                From = From, To = To, Source = _world.Source, Destination = Destination.Text!.Trim(), Renames = Renames(), By = _by,
+                From = From, To = To, Source = _world.Source, Destination = Destination.Text!.Trim(), GameDir = GameDir, Renames = Renames(), By = _by,
             });
         Verdict.Text = outcome.Status == ConvertStatus.Done
             ? "Converted, and read back equal to the source. " + string.Join(" ", outcome.Report)
             : outcome.Error ?? outcome.Status.ToString();
+        // the target cannot hold some names (0.2 to 0.1 or the original, the original's to 0.2): a box for
+        // each new name, and Convert again
+        if (outcome.Status == ConvertStatus.RenamesNeeded && outcome.Renames.Count > 0)
+        {
+            AskNames(outcome.Renames);
+            Verdict.Text = "These characters need a new name in the converted copy (the source keeps theirs): "
+                           + string.Join("; ", outcome.Renames.Select(n => $"{n.Key} \"{n.Name}\": {n.Why}"));
+        }
         Verdict.Foreground = outcome.Status == ConvertStatus.Done ? ToolPalette.Green : ToolPalette.Maroon;
         return outcome;
     }

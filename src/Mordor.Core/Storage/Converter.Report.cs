@@ -22,6 +22,22 @@ public sealed class ConverterOptions
     /// </summary>
     public Action<string>? Fault { get; init; }
 
+    /// <summary>
+    /// New names for the converted copy (docs/design/SAVES-0.2.md 10.3, the tool's and odj-save's
+    /// <c>--rename</c>), by the source's file name for a character (a 0.1 <c>Bob.json</c>, the original's
+    /// <c>MDATA4.MDR record 5</c>) or by its id. Each is given after the ids are drawn and the references
+    /// resolved, and the exact matches of the old name in the Hall of Records and the Library's finders,
+    /// and the guildmasters the character holds, follow it. None at the title's conversion.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Renames { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// Write nothing while a character still needs a new name (<see cref="ConversionOutcome.RenamesNeeded"/>):
+    /// the tool's and odj-save's conversions into a new folder, which ask for the names instead
+    /// (10.3). The title's conversion in place holds such characters back instead (7.4).
+    /// </summary>
+    public bool StopForRenames { get; init; }
+
     public static readonly ConverterOptions Default = new();
 }
 
@@ -42,6 +58,8 @@ public enum ConversionOutcome
     NameTaken,
     /// <summary>In place: another game has the world open (world.lock). Nothing done.</summary>
     WorldOpen,
+    /// <summary>Into a new folder for the tool (<see cref="ConverterOptions.StopForRenames"/>): characters need a new name first (<see cref="ConversionReport.NeedRename"/>). Nothing written.</summary>
+    RenamesNeeded,
     /// <summary>Something failed that should not (a disk full, no access): <see cref="ConversionReport.Problem"/> says what.</summary>
     Failed,
 }
@@ -73,6 +91,8 @@ public sealed class ConversionReport
     /// <summary>When the conversion began (local time).</summary>
     public DateTime Started { get; set; }
     public string By { get; set; } = "";
+    /// <summary>What the source was: <see cref="Converter.FromKind"/> ("0.1") or "original".</summary>
+    public string FromKind { get; set; } = Converter.FromKind;
     /// <summary>The 0.1 version the source says wrote it ("0.1.8"), "" when it does not say.</summary>
     public string FromVersion { get; set; } = "";
     /// <summary>In place, in the player's saves folder (rather than into an empty folder).</summary>
@@ -109,7 +129,7 @@ public sealed class ConversionReport
         var sb = new StringBuilder();
         void Line(string s = "") => sb.Append(s).Append('\n');
         string Stamp(DateTime t) => t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-        Line("OpenDejenol: saves converted from 0.1 to 0.2");
+        Line($"OpenDejenol: saves converted from {(FromKind == Converter.FromKind ? "0.1" : "the original game")} to 0.2");
         Line();
         Line($"When:      {Stamp(Started)}");
         Line($"By:        OpenDejenol {By}");

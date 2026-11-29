@@ -15,8 +15,8 @@ namespace OpenDejenol.SaveTool.Cli;
 /// </summary>
 public static class OdjSave
 {
-    /// <summary>The exit codes (10.3), and 5 for a conversion this build does not have yet.</summary>
-    public const int Done = 0, ProblemsFound = 1, SourceUnreadable = 2, RenamesNeeded = 3, OutputDidNotVerify = 4, NotAvailable = 5;
+    /// <summary>The exit codes (10.3).</summary>
+    public const int Done = 0, ProblemsFound = 1, SourceUnreadable = 2, RenamesNeeded = 3, OutputDidNotVerify = 4;
 
     public static string Version =>
         typeof(OdjSave).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
@@ -26,14 +26,16 @@ public static class OdjSave
         "odj-save: OpenDejenol's saves converter, checker and inspector (docs/SAVE_TOOL.md)\n"
         + "\n"
         + "  odj-save convert --to 0.2|0.1|original <source> <dest> [--game <game folder>]\n"
-        + "                   [--rename <id or 0.1 file>=<name> ...] [--report <report.json>]\n"
+        + "                   [--rename <id, 0.1 file or MDATA4.MDR record N>=<name> ...] [--report <report.json>]\n"
+        + "      source: a 0.1 folder or zip, a 0.2 world (folder or zip), or the original's DATA folder;\n"
+        + "      --game: the Mordor folder (0.1's races and guilds, the original's items and monsters)\n"
         + "  odj-save check <folder|zip> [--game <game folder>]\n"
         + "  odj-save inspect <file.bin>\n"
         + "  odj-save history <id.jsonl | id> [--world <folder|zip>] [--from <seq>]\n"
         + "  odj-save --version\n"
         + "\n"
         + "exit codes: 0 done, 1 problems found, 2 source unreadable (or the command could not start),\n"
-        + "            3 renames needed, 4 the output did not verify, 5 this build cannot make that conversion yet\n";
+        + "            3 renames needed, 4 the output did not verify\n";
 
     public static int Run(string[] args, TextWriter o, TextWriter e)
     {
@@ -221,9 +223,9 @@ public static class OdjSave
                     pre = V01Preflight.Build(world.V01, renames);
                     break;
                 case WorldKind.V02: from = SaveForms.V02; break;
+                case WorldKind.Original: from = SaveForms.Original; break;
                 case WorldKind.TooNew: return Fail(e, $"{source} was written by a newer OpenDejenol ({world.WrittenBy})");
                 default:
-                    // TODO(step 10b): tell an original DATA folder (MDATA4 and the rest) and read it
                     return Fail(e, $"{source} holds no saves this version knows");
             }
         }
@@ -247,13 +249,9 @@ public static class OdjSave
         }
 
         var converter = WorldConverters.Find(from, to);
-        if (converter == null)
-        {
-            string why = $"this build cannot convert {from} to {to} yet: that comes with {WorldConverters.StepFor(from, to)} of the saves redesign. Nothing was written.";
-            o.WriteLine(why);
-            Report(reportPath, ConvertStatus.NotAvailable, null, null, why);
-            return NotAvailable;
-        }
+        if (converter == null) return Fail(e, $"there is no conversion from {from} to {to}");
+        // the original's DATA written by the port reads back in the port; the original game itself has not had it yet
+        if (to == SaveForms.Original) o.WriteLine("WARNING: " + BuiltInConverters.OriginalUnverified);
         var outcome = converter.Convert(new ConvertRequest
         {
             From = from, To = to, Source = source, Destination = dest, GameDir = game, Renames = renames, By = "odj-save " + Version,

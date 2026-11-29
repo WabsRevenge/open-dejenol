@@ -286,8 +286,7 @@ internal static class ApiChecks
         }
 
         // ---- the plug points
-        Check("no converter is registered in this build for 0.1 to 0.2 (step 7 brings it)", WorldConverters.Find(SaveForms.V01, SaveForms.V02), null);
-        Check("...nor 0.2 to 0.1 (step 11)", WorldConverters.Find(SaveForms.V02, SaveForms.V01), null);
+        True("every direction of 10.3 has its converter from the start (BuiltInConverters)", BuiltInConverters.All.All(c => WorldConverters.Find(c.From, c.To) == c) && BuiltInConverters.All.Count == 5);
         var launch = SaveToolLaunch.ToolStart(scratch, dir, 1234, appImage: null, windows: true);
         Check("the game finds no tool where there is none", launch, null);
         File.WriteAllText(Path.Combine(scratch, "OpenDejenol.SaveTool.exe"), "");

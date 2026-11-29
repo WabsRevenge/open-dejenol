@@ -128,6 +128,7 @@ public sealed partial class ToolWorld : IDisposable
         else if (w.Kind == WorldKind.V01) w.MakeReadOnly("It is a 0.1 saves folder: the tool never writes one. Convert it to 0.2 first.");
         else if (w.Kind == WorldKind.TooNew) w.MakeReadOnly("A newer OpenDejenol wrote it: this tool cannot change it safely.");
         else if (w.Kind == WorldKind.Empty) w.MakeReadOnly("There is no world in it.");
+        else if (w.Kind == WorldKind.Original) w.MakeReadOnly("It is the original game's saves (its DATA folder): the tool reads them only, to convert them.");
         else if (options.ReadOnly) w.MakeReadOnly("It was opened read-only.");
         else w.TakeLock();
         w.Load();

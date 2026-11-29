@@ -127,7 +127,7 @@ internal static class CliChecks
         Check("history of no such file: exit 2", Odj("history", Path.Combine(scratch, "zzzzzzzzzzzz.jsonl")).Code, OdjSave.SourceUnreadable);
         Check("history of an id a world has not: exit 2", Odj("history", "zzzzzzzzzzzz", "--world", tw.Dir).Code, OdjSave.SourceUnreadable);
 
-        // ---- convert
+        // ---- convert: every direction of 10.3 on the fixtures, each into a new folder, each read back
         string dest = Path.Combine(scratch, "converted");
         var cv = Odj("convert", "--to", "0.2", z18, dest, "--game", game, "--report", Path.Combine(scratch, "report.json"));
         Check("convert the 0.1.8 fixture to 0.2: renames needed, exit 3", cv.Code, OdjSave.RenamesNeeded);
@@ -139,42 +139,98 @@ internal static class CliChecks
         var renames = needing.Select((file, i) => $"{file}=Renamed{i}").ToList();
         var args = new List<string> { "convert", "--to", "0.2", z18, dest, "--game", game };
         foreach (string r in renames) { args.Add("--rename"); args.Add(r); }
-        var cn = Odj(args.ToArray());
-        Check("...every one given a new name: this build has no converter yet (step 7), exit 5", cn.Code, OdjSave.NotAvailable);
-        True("...said, naming the step", cn.Out.Contains("step 7"), cn.Out);
-        Check("...and still nothing written", Directory.Exists(dest), false);
         var clash = new List<string>(args) { "--rename", $"{needing[0]}=Aldric" };
         Check("a new name that is another's ignoring case: still exit 3", Odj(clash.ToArray()).Code, OdjSave.RenamesNeeded);
         var badName = new List<string>(args) { "--rename", $"{needing[0]}=Al|dric" };
         var bn = Odj(badName.ToArray());
         True("a new name the rules refuse: exit 3, with the game's box", bn.Code == OdjSave.RenamesNeeded && bn.Out.Contains(NameRules.Box(NameProblem.Bar).Text), bn.Out);
         Check("a --rename for no character: exit 3", Odj(new List<string>(args) { "--rename", "Nobody.json=X" }.ToArray()).Code, OdjSave.RenamesNeeded);
-        Check("convert the 0.1.7 fixture (nothing to rename): exit 5 in this build", Odj("convert", "--to", "0.2", z17, dest, "--game", game).Code, OdjSave.NotAvailable);
-        Check("convert a 0.2 world to 0.1: exit 5 in this build (step 11)", Odj("convert", "--to", "0.1", tw.Dir, dest).Code, OdjSave.NotAvailable);
-        Check("convert a 0.2 world to 0.2: exit 2", Odj("convert", "--to", "0.2", tw.Dir, dest).Code, OdjSave.SourceUnreadable);
-        Directory.CreateDirectory(dest);
-        File.WriteAllText(Path.Combine(dest, "theirs.txt"), "");
-        Check("convert into a folder that is not empty: exit 2, before anything is read", Odj("convert", "--to", "0.2", z17, dest, "--game", game).Code, OdjSave.SourceUnreadable);
-        File.Delete(Path.Combine(dest, "theirs.txt"));
-        Check("convert from nothing there: exit 2", Odj("convert", "--to", "0.2", Path.Combine(scratch, "no-such"), dest).Code, OdjSave.SourceUnreadable);
-        Check("convert --to something else: exit 2", Odj("convert", "--to", "0.3", z17, dest).Code, OdjSave.SourceUnreadable);
+        Check("...and still nothing written", Directory.Exists(dest), false);
+        var cn = Odj(args.ToArray());
+        Check("...every one given a new name: converted by step 7's converter, exit 0", cn.Code, OdjSave.Done);
+        var back18 = V02Reader.Read(dest);
+        var names18 = back18.Characters.Where(c => c.Character != null).Select(c => c.Character!.Name).ToList();
+        True("...a 0.2 world, read back: the new names in it, the old ones not, every first line \"converted from 0.1\"",
+             Converter.Survey(dest) == SavesState.World && needing.Select((_, i) => $"Renamed{i}").All(names18.Contains) && !names18.Contains("bob")
+             && Directory.GetFiles(new SaveFolder(dest).CharactersDir).All(f => File.ReadLines(f).First().Contains("\"cause\":\"converted from 0.1\"")),
+             string.Join(", ", names18));
+        True("...the marker says where it came from", File.ReadAllText(new SaveFolder(dest).FormatFile).Contains("\"ConvertedFrom\":{\"Kind\":\"0.1\""), File.ReadAllText(new SaveFolder(dest).FormatFile));
+        Check("...and the tool opens it as a 0.2 world, none needing a name, kaizen (whose file was the mod's) to be looked at", ((Func<string>)(() => { using var w = ToolWorld.Open(dest, ApiChecks.Options(readOnly: true)); return $"{w.Kind} {w.Characters.Count(c => c.Status is not (ToolCharacterStatus.Ok or ToolCharacterStatus.Review))} {string.Join(",", w.Characters.Where(c => c.Status == ToolCharacterStatus.Review).Select(c => c.Name))}"; }))(), "V02 0 kaizen");
+
+        string v17 = Path.Combine(scratch, "converted-17");
+        Check("convert the 0.1.7 fixture (nothing to rename) to 0.2: exit 0", Odj("convert", "--to", "0.2", z17, v17, "--game", game).Code, OdjSave.Done);
+        Check("convert a 0.2 world to 0.2: exit 2", Odj("convert", "--to", "0.2", v17, Path.Combine(scratch, "x")).Code, OdjSave.SourceUnreadable);
+
+        // 0.2 to 0.1 (step 11's V01Writer)
+        string back01 = Path.Combine(scratch, "back-to-0.1");
+        var to01 = Odj("convert", "--to", "0.1", v17, back01);
+        Check("convert a 0.2 world to 0.1: exit 0", to01.Code, OdjSave.Done);
+        Check("...a 0.1 folder the 0.1 reader reads, with the 0.2 world's characters",
+              $"{new SaveFolder(back01).Detect()} {V01Reader.Read(back01).Characters.Count(c => c.Character != null)}",
+              $"V01 {V02Reader.Read(v17).Characters.Count(c => c.Character != null)}");
+        var twins = Odj("convert", "--to", "0.1", tw.Dir, Path.Combine(scratch, "twins-0.1"));
+        True("a 0.2 world whose Bob and BOB would share a 0.1 file: exit 3, listed by id", twins.Code == OdjSave.RenamesNeeded && twins.Out.Contains(tw.Id("Bob")) && twins.Out.Contains(tw.Id("BOB")), twins.Out);
+
+        // 0.2 to the original (step 11's OriginalWriter): said not yet tried in the original game itself
+        string orig = Path.Combine(scratch, "to-original");
+        Check("convert a 0.2 world to the original without the game folder: exit 2", Odj("convert", "--to", "original", v17, orig).Code, OdjSave.SourceUnreadable);
+        var toOrig = Odj("convert", "--to", "original", v17, orig, "--game", game);
+        Check("...with it: exit 0", toOrig.Code, OdjSave.Done);
+        True("...with the warning that the original game has not tried it yet", toOrig.Out.Contains("WARNING: " + BuiltInConverters.OriginalUnverified), toOrig.Out);
+        True("...ten DATA files, MDATA4 among them", File.Exists(Path.Combine(orig, "MDATA4.MDR")) && Directory.GetFiles(orig).Length == 10, string.Join(" ", Directory.GetFiles(orig).Select(Path.GetFileName)));
+
+        // the original's DATA to 0.2 and to 0.1 (OriginalReader, then step 7's and step 11's writers)
+        string data = Path.Combine(scratch, "original-data");
+        ZipFile.ExtractToDirectory(At("tests", "fixtures", "original-data.zip"), data);
+        string dataHash = string.Join(",", Directory.GetFiles(data).Order(StringComparer.Ordinal).Select(f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f)))));
+        string fromOrig = Path.Combine(scratch, "from-original");
+        var oc = Odj("convert", "--to", "0.2", data, fromOrig, "--game", game);
+        True("convert the original's DATA to 0.2: Bob and bob need a new name, exit 3, by their records", oc.Code == OdjSave.RenamesNeeded && oc.Out.Contains("MDATA4.MDR record"), oc.Out);
+        var needOrig = WorldConverters.Find(SaveForms.Original, SaveForms.V02)!.Convert(new ConvertRequest
+        {
+            From = SaveForms.Original, To = SaveForms.V02, Source = data, Destination = fromOrig, GameDir = game,
+        }).Renames.Select(n => n.Key).ToList();
+        var oargs = new List<string> { "convert", "--to", "0.2", data, fromOrig, "--game", game };
+        for (int i = 0; i < needOrig.Count; i++) { oargs.Add("--rename"); oargs.Add($"{needOrig[i]}=Orig{i}"); }
+        Check("...each given a new name: exit 0", Odj(oargs.ToArray()).Code, OdjSave.Done);
+        True("...a 0.2 world, every first line \"imported from the original\", the marker saying so",
+             Converter.Survey(fromOrig) == SavesState.World
+             && Directory.GetFiles(new SaveFolder(fromOrig).CharactersDir).All(f => File.ReadLines(f).First().Contains("\"cause\":\"imported from the original\""))
+             && File.ReadAllText(new SaveFolder(fromOrig).FormatFile).Contains("\"Kind\":\"original\""), File.ReadAllText(new SaveFolder(fromOrig).FormatFile));
+        string origTo01 = Path.Combine(scratch, "original-to-0.1");
+        var o01args = new List<string>(oargs) { [2] = "0.1", [4] = origTo01 };
+        var o01 = Odj(o01args.ToArray());
+        Check("convert the original's DATA to 0.1, with the same renames: exit 0, a 0.1 folder", $"{o01.Code} {new SaveFolder(origTo01).Detect()}", $"{OdjSave.Done} V01");
+        Check("the original's DATA is untouched by all of it", string.Join(",", Directory.GetFiles(data).Order(StringComparer.Ordinal).Select(f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))))), dataHash);
+        Check("no direction answers the old \"not in this build\" exit 5: every one of 10.3 is registered",
+              string.Join(" ", new[] { (SaveForms.V01, SaveForms.V02), (SaveForms.Original, SaveForms.V02), (SaveForms.V02, SaveForms.V01), (SaveForms.V02, SaveForms.Original), (SaveForms.Original, SaveForms.V01) }
+                  .Where(p => WorldConverters.Find(p.Item1, p.Item2) == null)), "");
+
+        Directory.CreateDirectory(dest + "-full");
+        File.WriteAllText(Path.Combine(dest + "-full", "theirs.txt"), "");
+        Check("convert into a folder that is not empty: exit 2, before anything is read", Odj("convert", "--to", "0.2", z17, dest + "-full", "--game", game).Code, OdjSave.SourceUnreadable);
+        Check("convert from nothing there: exit 2", Odj("convert", "--to", "0.2", Path.Combine(scratch, "no-such"), Path.Combine(scratch, "y")).Code, OdjSave.SourceUnreadable);
+        Check("convert --to something else: exit 2", Odj("convert", "--to", "0.3", z17, Path.Combine(scratch, "y")).Code, OdjSave.SourceUnreadable);
 
         // the plug: a converter registered for the direction is what convert runs, and its outcome is the exit code
+        string fakeDest = Path.Combine(scratch, "fake");
         var fake = new FakeConverter();
         WorldConverters.Register(fake);
         try
         {
             fake.Answer = ConvertStatus.Done;
-            var ok = Odj("convert", "--to", "0.2", z17, dest, "--game", game);
-            Check("a registered converter runs: its Done is exit 0", ok.Code, OdjSave.Done);
-            Check("...given the source, the destination and the game", (fake.Last?.Source, fake.Last?.Destination, fake.Last?.GameDir), ((string?)z17, (string?)dest, (string?)game));
+            var ok = Odj("convert", "--to", "0.2", z17, fakeDest, "--game", game);
+            Check("a registered converter runs in the direction's place: its Done is exit 0", ok.Code, OdjSave.Done);
+            Check("...given the source, the destination and the game", (fake.Last?.Source, fake.Last?.Destination, fake.Last?.GameDir), ((string?)z17, (string?)fakeDest, (string?)game));
             fake.Answer = ConvertStatus.OutputDidNotVerify;
-            Check("...its OutputDidNotVerify is exit 4", Odj("convert", "--to", "0.2", z17, dest, "--game", game).Code, OdjSave.OutputDidNotVerify);
+            Check("...its OutputDidNotVerify is exit 4", Odj("convert", "--to", "0.2", z17, fakeDest, "--game", game).Code, OdjSave.OutputDidNotVerify);
             fake.Answer = ConvertStatus.RenamesNeeded;
-            Check("...its RenamesNeeded is exit 3", Odj("convert", "--to", "0.2", z17, dest, "--game", game).Code, OdjSave.RenamesNeeded);
-            Check("...and the renames given reach it", Odj(args.ToArray()).Code == OdjSave.RenamesNeeded && fake.Last?.Renames.Count == renames.Count, true);
+            Check("...its RenamesNeeded is exit 3", Odj("convert", "--to", "0.2", z17, fakeDest, "--game", game).Code, OdjSave.RenamesNeeded);
+            var fargs = new List<string>(args) { [4] = fakeDest };
+            Check("...and the renames given reach it", Odj(fargs.ToArray()).Code == OdjSave.RenamesNeeded && fake.Last?.Renames.Count == renames.Count, true);
         }
-        finally { WorldConverters.Unregister(SaveForms.V01, SaveForms.V02); }
+        finally { WorldConverters.Reset(SaveForms.V01, SaveForms.V02); }
+        True("...and the built-in one is back after", WorldConverters.Find(SaveForms.V01, SaveForms.V02) is not FakeConverter);
         Check("the 0.1.8 fixture is untouched by all of it", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(z18))), hash18);
     }
 

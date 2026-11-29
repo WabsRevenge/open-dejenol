@@ -14,6 +14,8 @@ public enum WorldKind
     V01,
     /// <summary>A marker whose <c>Format</c> is above this version's.</summary>
     TooNew,
+    /// <summary>The original game's saves: its <c>DATA</c> folder, MDATA4.MDR at the top and no marker. Read only, to convert.</summary>
+    Original,
 }
 
 /// <summary>
@@ -125,6 +127,9 @@ public sealed class WorldSnapshot
         catch (JsonException) { return (0, "", null); }
     }
 
+    /// <summary>The original's roster, MDATA4.MDR: a folder with it at the top is the original's DATA.</summary>
+    public const string OriginalRoster = "MDATA4.MDR";
+
     /// <summary>What the source is (<see cref="WorldKind"/>).</summary>
     public WorldKind Kind
     {
@@ -133,6 +138,8 @@ public sealed class WorldSnapshot
             var (format, _, _) = Marker();
             if (format > SaveFormat.Current) return WorldKind.TooNew;
             if (format >= SaveFormat.Current) return WorldKind.V02;
+            // the original's DATA holds an MDATA9.MDR too, as 0.1 does; never an MDATA4.MDR, which 0.1 does not write
+            if (Top.Contains(OriginalRoster, StringComparer.OrdinalIgnoreCase)) return WorldKind.Original;
             if (Top.Any(IsV01Entry)) return WorldKind.V01;
             if (Top.Contains(SaveFolder.CharactersName) || Top.Contains(SaveFolder.WorldName)) return WorldKind.V02;
             return WorldKind.Empty;

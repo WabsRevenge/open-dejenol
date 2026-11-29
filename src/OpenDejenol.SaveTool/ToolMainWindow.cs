@@ -246,6 +246,7 @@ public sealed class ToolMainWindow : Window
                                  + (w.GameDataCopy is { Length: > 0 } g ? $", played on the game data copy \"{g}\"" : ""),
                 WorldKind.V01 => "0.1 saves: read only here. Convert them to 0.2 to play them in this version.",
                 WorldKind.TooNew => $"Saves of a newer OpenDejenol ({w.WrittenBy})",
+                WorldKind.Original => "The original Mordor's saves (its DATA folder): read only here. Convert them to 0.2 (or 0.1) with the game folder chosen.",
                 _ => "No world in this folder",
             };
         }

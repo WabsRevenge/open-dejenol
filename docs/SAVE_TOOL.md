@@ -14,8 +14,9 @@ Two programs come with the game to look after them, in the game's own folder:
 lock), the character list, Rename, Clear Review, History, Check, `inspect`, the conversion's checks
 and rename prompts; the editor (below, "The editor"): a character's fields and raw JSON, Delete,
 Bring in, and the Parties, World, Mods and Backups pages; and the Game data page and its editors
-(below, "Game data"). The conversions themselves plug in with the later steps (below, "Plug points"); until
-they land the tool says plainly that this build cannot make that conversion yet, and writes nothing.
+(below, "Game data"). Every conversion of docs/design/SAVES-0.2.md 10.3 is here (below, "Plug
+points"): 0.1 to 0.2, the original's DATA to 0.2 and to 0.1, and 0.2 to 0.1 and to the original -
+the last said plainly, each time, to be not yet tried in the original game itself.
 
 ## Starting it
 
@@ -223,7 +224,7 @@ its files' hashes, sizes and written and created times the same from start to en
 ## odj-save
 
     odj-save convert --to 0.2|0.1|original <source> <dest> [--game <game folder>]
-                     [--rename <id or 0.1 file>=<name> ...] [--report <report.json>]
+                     [--rename <id, 0.1 file or MDATA4.MDR record N>=<name> ...] [--report <report.json>]
     odj-save check <folder|zip> [--game <game folder>]
     odj-save inspect <file.bin>
     odj-save history <id.jsonl | id> [--world <folder|zip>] [--from <seq>]
@@ -236,7 +237,6 @@ its files' hashes, sizes and written and created times the same from start to en
 | 2 | the source is unreadable, or the command could not start (no such file, bad arguments, an output folder that is not empty) |
 | 3 | renames needed: characters the target cannot hold under their names, none given a new one |
 | 4 | the output did not verify |
-| 5 | this build cannot make that conversion yet (until steps 7, 10b and 11 land) |
 
 - **check** reads a 0.2 world (folder or zip) or 0.1 saves (folder or zip) and never writes or locks
   anything. For a 0.2 world: every log replayed; every name to the rules and to the others; every
@@ -251,21 +251,29 @@ its files' hashes, sizes and written and created times the same from start to en
   checks every name: a character that needs one is listed and the command stops with exit 3 until
   each is given with `--rename <0.1 file>=<name>` (a 0.1 character has no id until the conversion
   draws one, so its 0.1 file name stands for it). There is no automatic renaming. Then it hands over
-  to the converter for the direction (below).
+  to the converter for the direction (below). The source may be a 0.1 folder or zip, a 0.2 world
+  (folder or zip) or the original's `DATA` folder (told by its `MDATA4.MDR`); `--game` gives the
+  Mordor folder whose MDATA1 (0.1's and the original's races and guilds) and MDATA3 and MDATA5 (the
+  original's items and monsters) the characters are read and written against. A character the
+  target cannot hold under its name stops it with exit 3, listed by its id (a 0.2 source) or its
+  source file (`Bob.json`, `MDATA4.MDR record 5`), until `--rename` gives each one a name; the
+  rename also follows into the copy's Hall of Records, Library finders and guildmasters. Converting
+  to `original` prints `WARNING: Not yet verified against the original game ...` first: the DATA
+  written reads back in the port, but the original Mordor itself has not had it yet.
 
 ## Plug points
 
 The tool's library is `src/Mordor.Core/Storage/Tool/` (Mordor.Core, so the game can use it too); the
-later steps plug in there, each where a `TODO(step N)` says:
+later steps plug in there:
 
 | Step | What | Where |
 |---|---|---|
 | 6b | characters as `characters/<id>.jsonl` | already what the tool reads and writes (`CharacterLog`); the 6a interim `characters/<name>.json` files list as unreadable |
-| 7 | 0.1 to 0.2 (and in place, with a null `Destination`) | an `IWorldConverter` with `From = "0.1"`, `To = "0.2"`, registered in `WorldConverters` |
+| 7 | 0.1 to 0.2 (and in place, with a null `Destination`) | in: `BuiltInConverters`, step 7's `Converter` (new names by 0.1 file through `ConverterOptions.Renames`) |
 | 8 | event backups (and the older history from the daily backups) | every write takes step 8's own `Storage.WorldBackups.TakeEvent` (`before-edit`) directly, checked whole before the write; `CharacterHistory.SaveBugReport` |
-| 10b | the original's DATA to 0.2 | an `IWorldConverter` `"original"` to `"0.2"`; `odj-save convert` telling a DATA folder |
+| 10b | the original's DATA to 0.2 and to 0.1 | in: `BuiltInConverters`, step 11's `OriginalReader` then step 7's `Converter.ConvertWorld` (first lines "imported from the original") or `V01Writer`; a DATA folder told by `WorldKind.Original` |
 | 10c | the two remedies for a corrupted log | the History window |
-| 11 | 0.2 to 0.1 and to the original | `IWorldConverter`s `"0.2"` to `"0.1"` and to `"original"`, each reading the 0.2 world with step 7's `V02Reader` |
+| 11 | 0.2 to 0.1 and to the original | in: `BuiltInConverters`, step 7's `V02Reader` then step 11's `V01Writer` or `OriginalWriter` (the latter with `BuiltInConverters.OriginalUnverified` said, until a run of the original on a converted folder) |
 | 12 | game data copies (in: the Game data page, `GameDataPage` and `GameDataEditor`, added by `GameDataPages.Register` from `ToolApp`) | a page added to `ToolPages.Extra` in the tool |
 | 13 | the editor (fields, parties, world, mods, backups) | here: `ToolWorld.Characters.cs` and `ToolWorld.WorldEdits.cs`, `CharacterDraft`, `ToolGameData`; the pages in `EditorPages` (registered in `ToolPages.Extra`) |
 
