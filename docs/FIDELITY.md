@@ -3915,15 +3915,20 @@ name, have no id and are nobody's: a character of that name sees them as anybody
 takes the chair by out-ranking them, with the fanfare. A renamed master keeps the seat. The
 levels, the crest and every word are the original's. The conversion from 0.1 maps a record to the
 character of exactly that name, except a record that is still its guild's seeded master (name and
-level, `Guildmasters.IsSeeded`), which stays nobody's (`SaveWorld.AssignIds`). **Until step 6 of
-the 0.2 saves work** the game still plays the 0.1 layout, where no character has an id, and there
-`IsHolder` compares names exactly as the three routines above: 0.1 play is unchanged.
+level, `Guildmasters.IsSeeded`), which stays nobody's (`SaveWorld.AssignIds`). **From step 6a of
+the 0.2 saves work** the game plays the 0.2 layout and every character it loads or saves has an id
+(given at creation, or to a file without one; `Storage.WorldIds`), so the rule above is the game's:
+the Original Saves import maps a holder to the character of that name the same way. `selfcheck`
+(the world's files section): a character called Crashland is not the Nomads' master.
 
 **Remembered parties by id from 0.2 - DEVIATION, decided for 0.2 (2026-11-28).** The original files
 a remembered party under the leader's name, fn179B (MULTIMOD.BAS:387-444), so a new character
 given a deleted leader's name inherits that leader's party. From 0.2 `world/parties.bin` keys it by
 the leader's id, and a deleted leader's party goes with the leader. The autoload's tests and lines
-are unchanged. Until step 6 the game keeps `party-<leader>.json` by name, as 0.1 does.
+are unchanged, but for one: a remembered member whose character has been deleted is named in the
+"An error occurred auto-loading ..." line by its id, the record holding no name. The game plays
+this from step 6a of the 0.2 saves work (deleting a leader removes its party, `Party.Forget`);
+`selfcheck` (the world's files section).
 
 Left unsettled: what a dead character in town may do. The original city form has no dead check at
 all (its Dungeon button just sets level 1), and the rest lives in routines not yet traced, so the
@@ -5149,7 +5154,8 @@ frmHall's heading, designed 12 points, is 8 points bold (11 pixels) with the def
 - **Loading.** A character that cannot be read loads silently: fn04CD returns only -1, 0 or -2, so the port's
   "Unknown error N" box could never have appeared. Unloading saves the character, as mdrcharUnload does.
 - **Roster order.** The lists follow the roster's record order: creation order, with a deleted character's record
-  reused by the next one made (fn04ED). The port keeps that order in roster.json beside the saves.
+  reused by the next one made (fn04ED). The port keeps that order in `world/roster.bin` (0.1: roster.json), by the
+  characters' ids, a deleted one's slot kept blank.
 - **Transfer Gold** reads its amount as CLng does: &H and &O forms, exponents, halves to even. A negative amount
   runs the transfer backwards, as in the original.
 
@@ -5310,7 +5316,7 @@ and the next fn0F88 writes anyway. `selfcheck` "the level's file written".
 **A file per level, written only when it changed - 2026-11-27.** The port kept every level's rooms in one
 dungeon.json and wrote all of it, 2.4 MB on a 12-level world, at each fn0F88 point and each autosave: up to three
 times on entering a room, on the UI thread, and the walk stuttered. The original Puts only the record it changed. Each
-level now has a file of its own (dungeon-01.json, ...; docs/GAME_FILES.md, "The dungeon's files"), and a save writes
+level now has a file of its own (dungeon-01.json, ...; from 0.2 `world/dungeon/01.bin`, ...; docs/GAME_FILES.md, "The dungeon's files"), and a save writes
 only the levels whose rooms or tally changed since their file was written - nothing at all when nothing did. Which
 points save, and what the files hold, did not change: every save point still writes what changed, at once, whole
 or not at all (SafeFile). `selfcheck` "the dungeon's files".

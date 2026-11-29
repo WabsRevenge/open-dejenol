@@ -239,9 +239,9 @@ nothing before the menu.
 With the developer's layout (`Desktop\mordor\port` beside `Desktop\mordor\game_files`) nothing of
 this is seen: the folder is found beside the port and nothing is written.
 
-## Saves (`Saves.DirFor`)
+## Saves (`Saves.DirFor`, `SaveFolder`)
 
-In order:
+Where the saves folder is, in order:
 
 1. `MORDOR_SAVES`, for the smoke tests' throwaway characters.
 2. `<game folder>\..\saves` - where the port has always kept them, as `Desktop\mordor\saves` sits
@@ -259,6 +259,84 @@ the Mac's place for an app's own files (`UserFolders.RoamingParentFor`) - unless
 the first macOS builds and already has `~/.config/OpenDejenol`: that folder, with its launch
 settings and per-user saves, goes on being used where it is. Nothing is moved, so nothing can be
 lost or split between the two. Checked with given inputs in `selfcheck` (the game files section).
+
+### What is in it (the 0.2 layout)
+
+From 0.2 the saves folder `S` holds a tree in which every kind of file has its own place
+(docs/design/SAVES-0.2.md, section 3). `SaveFolder` is the one owner of every path in it: no other
+code puts a saves-folder path together (a `selfcheck` scan of `src/` fails if any does).
+
+```
+S/saves-format.json          the marker: {"Format":2,"WrittenBy":"<version>"} (SaveFormat)
+S/world.lock                 present while a game has the world open (below)
+S/characters/<name>.json     one character each, the name under the one file-name rule
+S/world/roster.bin           the record order (MDATA4's), each slot a character's id or blank
+S/world/parties.bin          the remembered parties (MDATA12), by the leader's id
+S/world/world.bin            the deepest level anyone has reached (MDATA8 record 2)
+S/world/automap/01.bin ...   the automap (MDATA8), one file a level
+S/world/dungeon/01.bin ...   the rooms and respawn tally (MDATA10), one file a level
+S/world/library.bin          the Library (MDATA13)
+S/world/records.bin          the Hall of Records (MDATA14)
+S/world/store.bin            the General Store's shelves (MDATA6)
+S/world/confinement.bin      the Confinement's pens (MDATA15)
+S/world/guildmasters.bin     the guildmasters (MDATA7), by character id
+S/world/guildlog.bin         the guild log (MDATA9); guildlog-before-clean.bin, its copy before a clean
+S/mods/<mod id>/             each mod's own files (IModContext.DataDirectory)
+S/config/settings.ini        the Options, window places, mods switched on: this machine's
+S/logs/                      saves-journal.log, mods.log, crash.log
+S/recovery/damaged/          world files and characters that would not read, kept for a bug report
+S/recovery/last-good/        each character's last good copy
+S/backups/                   the import's copy of the world before it writes; Options' Backup starts here
+S/exports/GUILDLOG.TXT       the guild log clean's print
+```
+
+The world files are small binary files in one container format ([SAVE_FORMAT.md](SAVE_FORMAT.md)):
+the magic `ODJ` 0x1A, the kind and its version, the payload's length and the first 8 bytes of its
+SHA-256. Each is written whole, beside itself and moved over it (`SafeFile.WriteKeepingPrevious`),
+and the one it replaced stays as `<file>.prev`, so a crash part way through leaves the file whole and
+the save before it too. The automap and the dungeon write only the levels that changed since their
+files were written.
+
+**Characters, for now.** A character is still the JSON the port has always written, now in
+`characters/` and carrying its id (`"Id"`, twelve characters of lower-case Crockford base32): given
+at creation, and to a file that has none the first time it is read or saved in a run, the same for
+the rest of the run, written at its next save (`Storage.WorldIds`). The roster, the parties and the
+guildmasters refer to characters by that id; a name is for display only (docs/FIDELITY.md,
+"Guildmasters by id", "Remembered parties by id"). A later step makes each character the
+append-only log `characters/<id>.jsonl` ([CHARACTER_LOG.md](CHARACTER_LOG.md)), and retires
+`recovery/last-good/`.
+
+**A world file that will not read** - its magic, length or checksum wrong, or a payload that does
+not parse - is moved to `recovery/damaged/` with a time stamp (`world-library-20261128-120355.bin`;
+its `.prev` copied beside it), the player is told in a box at the main menu, as for a damaged
+character, and crash.log has why. For the rest of the run nothing writes that file: whatever the
+game goes on to change in it, the save is not made, so an empty one never replaces what was there
+(the 0.1 automap, Hall, guildmasters, roster and pens answered a bad file with an empty one, which
+the next save wrote over it). The next start finds no file there and begins it afresh; what it
+held is in `recovery/damaged/`. The title reads every world file once, so damage is said before
+play. A file held by something else at that moment (a virus scanner, a sync client) is not damage:
+it is read-only for that load and left as it is. A file a newer version wrote is left where it is
+and not written. (`Storage.WorldFiles`; checked in `selfcheck`, the world's files section, every kind
+in turn.)
+
+**One game at a time: `world.lock`.** While a game has the world open, `world.lock` at the top of
+the folder holds its process id, the machine, when it started and when it last said it was still
+there, refreshed every minute; it goes when the game closes. A second game started on the same
+folder is refused at the title with a box naming the first ("These saves are open in another
+OpenDejenol (process 1234 on DESKTOP, since ...)"), before it reads or writes anything else. A lock
+is stale, and taken over, when its process on this machine is gone (or the id is another
+program's now), when another machine's lock has not been refreshed for five minutes, or when it
+will not read. (`WorldLock`; `selfcheck` and the window checks.)
+
+**A 0.1 saves folder** - any file 0.1 itself writes at the top (a character's `*.json`, `roster.json`,
+`automap.json`, `dungeon*.json`, `MDATA9.MDR`, `party-*.json`, `settings.ini`, the logs, `last-good/`,
+...) and no Format 2 marker - is never written by this version: the title says "Your saves are from
+OpenDejenol 0.1 ... the conversion that brings 0.1 saves into it is not ready yet. Nothing has been
+changed." and closes. Not a line of the journal, the crash log or a mod's log goes into it (every
+write under it is refused, `SafeFile.RefuseWritesUnder`). The conversion that offers to bring them in
+place comes in a later step (docs/design/SAVES-0.2.md 7). A folder whose marker says a Format above
+2 (a newer version's) is refused the same way, as before. (`SaveFolder.Detect`; the window checks
+open the title on the permanent 0.1.8 fixture and compare every file before and after.)
 
 ### Character names (`NameRules`, from 0.2)
 
@@ -310,16 +388,17 @@ original's two boxes word for word against CHARCREA.BAS.
 The port never writes into the game folder except CHARSTAT.TXT, as the original does, and only
 when it can. Every file it writes lands somewhere writable, and each one's first place is where it
 went before, so an existing setup (`Desktop\mordor\game_files` with `Desktop\mordor\saves`) sees
-nothing move. A file with a list is appended to the first place that takes it (`PortFiles.Append`:
+nothing move - but for the saves folder's own files, which 0.2 keeps in its tree (above). A file with a list is appended to the first place that takes it (`PortFiles.Append`:
 the folder is made if need be, a place that refuses is passed over, and nothing throws).
 
 | file | where | when that cannot be written |
 |---|---|---|
-| characters, party, automap, dungeon state, shelves, Library, Hall, guild logs, `saves\BACKUP` | the saves folder (above) | - (the per-user saves when nothing is beside the game folder) |
-| `settings.ini` (the Options, window places, mods switched on) | the saves folder | as above |
-| `mods.log`, a mod's data (`dpsmeter.json`, `kaizen.json`) | the saves folder, beside settings.ini | as above |
-| `saves-journal.log` (below) | the saves folder | - (a line that cannot be written is dropped) |
-| `crash.log` | beside the saves folder in use - for `<game>\..\saves`, beside the game folder (`Desktop\mordor\crash.log`), where it always was; for the per-user saves, `%APPDATA%\OpenDejenol` | `%APPDATA%\OpenDejenol`, then `%TEMP%\mordor-crash.log` |
+| characters, the world files (automap, rooms, shelves, Library, Hall, guildmasters, pens, guild log, roster, parties), `saves-format.json`, `world.lock` | the saves folder (above): `characters/`, `world/`, the top | - (the per-user saves when nothing is beside the game folder) |
+| a mod's data (`dpsmeter.json`, `kaizen.json`, `cartographer.json`) | the saves folder's `mods/<mod id>/` | as above |
+| `settings.ini` (the Options, window places, mods switched on) | the saves folder's `config/` | as above |
+| `mods.log`, `saves-journal.log` (below) | the saves folder's `logs/` | - (a line that cannot be written is dropped) |
+| damaged files, last good copies; the import's backups; `GUILDLOG.TXT` | the saves folder's `recovery/`; `backups/`; `exports/` | as above |
+| `crash.log` | the saves folder's `logs/`, once it is a 0.2 world (its marker says Format 2); before that, and for a folder this version does not write into (a 0.1 one), `%APPDATA%\OpenDejenol` | `%APPDATA%\OpenDejenol`, then `%TEMP%\mordor-crash.log` |
 | `CHARSTAT.TXT` (Shift-F6) | beside the saves folder when the saves are not the per-user ones - `Desktop\mordor\CHARSTAT.TXT`, where the port has always put it - else the game folder, the original's "Root Mordor directory" | the game folder, then `%APPDATA%\OpenDejenol` |
 | the pictures and the help | `%LOCALAPPDATA%\OpenDejenol\cache` (below) | - |
 | the chosen game folder | `%APPDATA%\OpenDejenol\settings.ini` | - |
@@ -349,7 +428,7 @@ outright. Checked with read-only scratch folders in `selfcheck` (the game files 
 
 ### The save journal (`SaveJournal`)
 
-`saves-journal.log` in the saves folder is a plain-text log of what the game does with save files,
+`logs/saves-journal.log` in the saves folder is a plain-text log of what the game does with save files,
 so that a report of lost progress ("my character lost a level") comes with evidence. It is the
 port's own, kept on the player's machine and **never sent anywhere**: the player attaches it to an
 issue when asked. One line per event - the time in UTC with the local offset, the process id in
@@ -361,20 +440,22 @@ brackets (two copies of the game on one folder show as two ids), then:
 - `CLOSE`: how the program ended - Exit at the main menu, the session ended, the program shut
   down, SIGTERM (Linux, macOS), a crash (the crash log has it). The last line of a run.
 - `LOAD`: a character taken into play and how (Load Character, Preload, Create, Run, Ask to Join,
-  with the party); the file's name as it is on disk, its size and short SHA-256; the character
+  with the party); the file as it is on disk (`characters/Hob.json`), its size and short SHA-256; the character
   (guild and level, experience, gold, the six statistics, where); and the file against the
   journal's last write of it: `same as written`, `CHANGED since this program wrote it` (something
   else wrote it), `OLDER than the last write` (an earlier copy put back), or `no write recorded`.
   Another file whose name differs only in case (possible on Linux) is said too.
 - `UNLOAD`: a character let go of and how (Unload Character, Leave, death, separated by a chute,
   the party breaking up at exit), and whether it was saved as it happened.
-- `WRITE`, `WRITE-FAILED`, `DELETE`, `RENAME`: every save file written through `SafeFile` into the
-  saves folder (characters, parties and the world files; not `settings.ini`, nor a mod's own file,
-  named in its mod.json's `dataFiles`), with its size, short
+- `WRITE`, `WRITE-FAILED`, `DELETE`, `RENAME`, `SET-ASIDE`: every file of the world written through
+  `SafeFile` - the marker, `characters/` and `world/`; not this machine's (`config/`, `logs/`,
+  `recovery/`, the lock), nor the mods' (`mods/`) - with its size, short
   hash, the reason (autosave, arrival in town, Exit to Main Menu, ...) and the calls that saved it,
-  and for a character the snapshot above; a failed write with its error.
+  and for a character the snapshot above; a failed write with its error; a world file that would
+  not read, set aside to `recovery/damaged/`.
 
-File names are relative to the saves folder, and no line holds the home folder's path. Over about
+File names are relative to the saves folder, `/` between the parts (`world/automap/01.bin`), and no
+line holds the home folder's path. Over about
 1 MB the oldest half is dropped. Nothing in it is ever read back by the game but the journal
 itself (for the verdicts), and a journal that cannot be written - read-only, a folder in its
 place - loses its lines and nothing else. Checked in `selfcheck` (the save journal section) and at
@@ -384,58 +465,38 @@ the end of the playthrough (`Mordor.UiCheck --playthrough`).
 
 The rooms - each area's four Foes() records and its Fight record, what the original keeps in the
 level's part of MDATA10 (fn0F88, MONSMOD.BAS:3921-3924) - and each level's respawn tally are kept
-**a file per level**, at the top of the saves folder beside the other saves:
+**a file per level**, `world/dungeon/01.bin`, `02.bin`, ..., and the deepest level anyone has
+reached in `world/world.bin` ([SAVE_FORMAT.md](SAVE_FORMAT.md), "dungeon level" and "world"). A
+level that has never been visited has no file. A missing field, record, room or level file reads as
+the zeroed records, as the original's file does; a level with no tally has its seed value, the
+header's area count, and a tally of 0 is kept as one.
 
-| file | holds |
-|---|---|
-| `dungeon.json` | the dungeon-wide facts: `{"Format":2,"DeepestReached":11}` - the layout's number and the deepest level anyone has reached |
-| `dungeon-01.json`, `dungeon-02.json`, ... | one level each: `{"Tally":18,"Rooms":{"157":{...},"158":{...}}}` - the level's tally (fn0DDC) when it has one, and its rooms by area id |
-| `dungeon.json.old` | the single dungeon.json of 0.1.8 and before, kept as it was when it was split (below); never read again, never deleted |
+**What is written when.** Every fn0F88 point saves, at once, through `SafeFile`. Each level
+remembers whether its rooms or tally changed since its file was written, and a save writes only
+those levels' files, and `world.bin` only when the deepest level changed - the original Puts only
+the record it changed. A room stored as it already was (leaving a room you only walked through)
+changes nothing and writes nothing; a save point with nothing new writes nothing at all. A file
+that could not be written stays marked and is written at the next save. The automap
+(`world/automap/NN.bin`, `SharedMap`) is written the same way: only the levels whose squares changed.
 
-A level that has never been visited has no file. The files are written compact (no indentation),
-and a field at zero is left out, as is a room's Foes() record after the last one that is not all
-zero: an emptied room is `"8":{"Foes":[{"Ref":-1,"Stamp":41000.25}]}`. Reading puts back exactly
-what was left out: a missing field, record, room or level file reads as the zeroed records, as the
-original's file does. A tally of 0 is written (`"Tally":0`); no `Tally` at all is the level's seed
-value, the header's area count.
+**0.1's files.** 0.1.8 and before kept every room in one `dungeon.json`; after 0.1.8, 0.1 split it
+into `dungeon-NN.json` beside a small `dungeon.json` (and kept the old one as `dungeon.json.old`).
+This version reads neither for play: a 0.1 folder is refused at the title (above) until the
+conversion of a later step. The 0.1 reader (`Storage.V01Reader`) reads both forms, in memory.
 
-**What is written when.** Nothing about when the game saves changed: every fn0F88 point still saves,
-at once, through `SafeFile`. What changed is what a save writes. Each level remembers whether its
-rooms or tally changed since its file was written, and a save writes only those levels' files, and
-dungeon.json only when the deepest level changed - the original Puts only the record it changed.
-A room stored as it already was (leaving a room you only walked through) changes nothing and writes
-nothing; a save point with nothing new writes nothing at all. A file that could not be written
-stays marked and is written at the next save. On a world of 12 levels and 1,664 rooms a
-changed room writes its level's file, 1-45 KB, in about 3 ms; the single file was 2.4 MB, written
-whole at every save point.
+Backup and Restore (`Backups`) carry the level files with the rest of the world. A level file is
+never taken for a damaged character: only a file in `characters/` is (`SaveRecovery.MayBeCharacter`).
+Checked in `selfcheck` (the dungeon's files section).
 
-**The old single file, split.** The first time a saves folder with the old dungeon.json (no
-`Format`, rooms inside) is read, its levels are written to their own files; only when all are on
-disk is the old file copied to `dungeon.json.old` and dungeon.json written anew. A game killed part
-way through leaves the old dungeon.json in place, and the next start finishes the split: when both
-forms are there, a level that already has its own file keeps it, and the old file's rooms are taken
-only for the levels that have none yet. A `dungeon.json.old` already there with other contents is
-left alone and the copy is `dungeon.json.old2`. The save journal's lines for the split say
-"dungeon.json split into a file per level".
+### The 0.2 binary world files
 
-**Going back to an older version.** 0.1.8 and earlier (and a browser build made before this change)
-read only dungeon.json, so a saves folder opened by them afterwards finds no rooms: every room
-repopulates as if never visited, and the tallies start from their seed values. The characters, the
-map and everything else are untouched. `dungeon.json.old` still holds the dungeon as it was split.
-
-Backup and Restore (`Backups`) take every file at the top of the saves folder, so they carry the
-level files; the iCloud Saves mod syncs them as it syncs every `*.json` (not `dungeon.json.old`).
-A level file is never taken for a damaged character (`SaveRecovery.MayBeCharacter`). Checked in
-`selfcheck` (the dungeon's files section).
-
-### The 0.2 binary world files (not yet written)
-
-From 0.2 the shared files above - the automap, the dungeon's levels, the Library, the Hall of
-Records, the store, the pens, the guild log - become small binary files in one container format,
-the automap and the dungeon a file per level. The format is in [SAVE_FORMAT.md](SAVE_FORMAT.md):
-the container, its damage and too-new refusals, and each kind's payload byte by byte. The code
-exists and is checked (`selfcheck`, the 0.2 binary world files section) but the game does not
-write these files yet: it saves the files above until the 0.2 layout is switched on.
+The shared files - the automap, the dungeon's levels, the Library, the Hall of Records, the store,
+the pens, the guild log, the guildmasters, the roster and the parties - are small binary files in
+one container format, the automap and the dungeon a file per level. The format is in
+[SAVE_FORMAT.md](SAVE_FORMAT.md): the container, its damage and too-new refusals, and each kind's
+payload byte by byte. The game writes them from 0.2 (above); `selfcheck` (the 0.2 binary world
+files section) checks each kind's golden bytes, and the scripted playthrough lists the saves folder
+after a short game and reads every world file back.
 
 ## The installers (`InstallerUnpack`)
 

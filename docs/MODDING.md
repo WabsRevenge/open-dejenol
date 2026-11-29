@@ -16,7 +16,7 @@ and the first mod.
 | UI slots: toolbar tooltips, Objects & Spells commands, pack-line marks (`PackRowDecoration`), Bank-line marks (`BankRowDecoration`), Bank commands (`AddBankCommand`), Party Information columns (`AddPartyColumn`, the PartyRowExtras idea), Store check boxes (`AddStoreOption`), Store Buy-list columns (`AddStoreColumn`), sortable Store headers (`StoreHeaderSort`, `StoreHeaderClicked`), `AddWindow` | built (`AddWindow` windows open from a toolbar button, and remember open/closed and place) |
 | Actions (awaited moments a mod acts through the game's own commands): `EnteredDungeonFromTown`, `LeavingByStairs`, with a `DungeonContext` (the party, the tables, `Cast`, `UseItem`) | built (2026-10-04, for the Kaizen mod) |
 | List settings (mod.json `tables`: rows of text cells, edited on the Mods page, `ModSettings.GetRows`) | built (2026-10-04); no shipped mod declares one since Kaizen 1.1.0 |
-| `ctx.Game` (the party in play, the one in command, the spell and item tables, `Changed`), `ctx.DataDirectory` (the saves folder, for a mod's own files), the event `CharacterDeleted` and `ModSettings.Changed` - API version 3 | built (2026-10-04, for the Kaizen window) |
+| `ctx.Game` (the party in play, the one in command, the spell and item tables, `Changed`), `ctx.DataDirectory` (the mod's own folder in the saves folder, `mods/<mod id>/` from 0.2, for its files), the event `CharacterDeleted` and `ModSettings.Changed` - API version 3 | built (2026-10-04, for the Kaizen window) |
 | `ModGame.AskCastOnWho` (the game's own "Cast on Who?" box for a mod's window) and `ModDragged` (the Spells-list and pack drags the buffers take, readable by a mod's drop target) - API version 4 | built (2026-10-08, for the Kaizen window's drag and drop) |
 | The event `DamageDealt` (hits a party member or one of their companions takes off a monster, and each kill: `CombatDamage`, raised by the combat engine) - API version 5 | built (2026-10-21, for the DPS Meter mod) |
 | The event `ExperienceGained` (experience put on a party member's total by sub0F11, once per award, with what the total actually went up by and its source - damage dealt or a chest's trap disarmed: `CombatExperience`, raised by the combat engine) - API version 8 | built (2026-10-25) |
@@ -274,7 +274,7 @@ the "Cast on Who?" box is shown over the game's frame, so the keyboard goes back
 no party in play it says so and takes nothing. The window's text is the face and size of the game's list rows
 (Objects & Spells' items), as every mod window's.
 
-The lists are kept by the game in `kaizen.json` in the saves folder (beside settings.ini, `ctx.DataDirectory`;
+The lists are kept by the game in `kaizen.json` in the mod's folder (`mods/Kaizen/`, `ctx.DataDirectory`;
 `MORDOR_SAVES` moves it), keyed by the character's name (matched without regard to case or surrounding spaces):
 `{ "Version": 1, "Characters": { "Cas": [ { "Kind": "Spell", "Name": "Protection", "Target": "Oto" }, { "Kind":
 "Item", "Name": "Rod of Light", "Target": "" } ] } }`. Read when the mod loads, written whole (beside, then moved
@@ -342,7 +342,7 @@ What is counted, per character (`DpsTally.Of`):
   page counts them: blows, spells, a charmed creature) **and** every one their companions killed - one Kills column,
   companions' kills included.
 
-The tallies are kept by the game in `dpsmeter.json` in the saves folder (beside settings.ini, `ctx.DataDirectory`),
+The tallies are kept by the game in `dpsmeter.json` in the mod's folder (`mods/DpsMeter/`, `ctx.DataDirectory`),
 keyed by the character's name (matched without regard to case or surrounding spaces): `{ "Version": 1, "Characters":
 { "Cas": { "Physical": 1520, "Magical": 340, "Companion": 75, "Kills": 12, "XpDamage": 4100, "XpChests": 250 } } }` (a file
 written before the experience was kept has no `XpDamage` or `XpChests`, and they read as nought). Written whole (beside, then moved
@@ -464,7 +464,7 @@ draws its ground as before, its heading, notes and frames in the game's Dark nav
   closes the window too), and is not saved.
 
 The notes are kept per world - the shared automap (automap.json) is the saves folder's, and so are they - in
-`cartographer.json` in the saves folder (`ctx.DataDirectory`, beside settings.ini; `MORDOR_SAVES` moves it):
+`cartographer.json` in the mod's folder (`mods/Cartographer/`, `ctx.DataDirectory`; `MORDOR_SAVES` moves it):
 `{ "Version": 1, "Colours": [ { "Level": 1, "X": 5, "Y": 7, "Colour": "Blue" } ], "Waypoints": [ { "Level": 1, "X": 5,
 "Y": 7, "ToLevel": 3, "ToX": 12, "ToY": 2 } ] }`, the squares counted from one as the Automap's readout counts them
 ("You are at 5,7,1"). Read when the mod loads; written whole (beside, then moved over) at each change. A file that cannot
@@ -1091,10 +1091,12 @@ public sealed class Entry : Mordor.Modding.IMod
   read only their own payload and are unchanged. It names the line, nothing more: what the player was shown of it
   is the mod's to respect - an item's `Slot.Known` before anything else about the item (the Kaizen window refuses an
   item below All before looking at it).
-- **DataDirectory**: a folder for the mod's own files - the saves folder, where settings.ini is (so `MORDOR_SAVES`
-  moves it). Name a file after the mod (`kaizen.json`).
-- **Log**: `Info` into `mods.log` beside settings.ini (in the saves folder, so `MORDOR_SAVES` moves it), begun
-  afresh at each start; `Error` there and in `crash.log` beside the saves folder (docs/GAME_FILES.md, "Files the port writes").
+- **DataDirectory**: a folder for the mod's own files - from 0.2, `mods/<mod id>/` in the saves folder (so
+  `MORDOR_SAVES` moves it), where no character's file can ever be; only named, the mod makes it when it first writes
+  there. Name a file after the mod (`kaizen.json`). (In 0.1 it was the saves folder itself, beside settings.ini; the
+  bundled mods take their 0.1 files across in a later step of the 0.2 saves work.)
+- **Log**: `Info` into `mods.log` in the saves folder's `logs/` (so `MORDOR_SAVES` moves it), begun
+  afresh at each start; `Error` there and in `crash.log`, also in `logs/` (docs/GAME_FILES.md, "Files the port writes").
 - **Harmony**: a `HarmonyLib.Harmony` with the mod's id. Patches made during Load and OnEnable are logged by method.
 
 ### Switching on and off on the main menu (`IModLifecycle`, API version 7)

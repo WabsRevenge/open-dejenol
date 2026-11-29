@@ -6,9 +6,9 @@ exactly what is in them, enough to write a reader from it. The code is
 `src/Mordor.Core/Storage/Binary/`; the checks are `selfcheck`'s "0.2 binary world files" section,
 and its "character ids" section for the roster, the parties and the guildmasters.
 
-**Status: not yet written by the game.** The container and the codecs exist and are checked, but
-the game still saves the 0.1 JSON files ([GAME_FILES.md](GAME_FILES.md), "Files the port writes")
-until the 0.2 layout is switched on. The format marker, `saves-format.json`, stays JSON and is not
+**Status: written by the game from 0.2** (step 6a of the 0.2 saves work): every world file in `world/` is
+this container, read and written through `Storage.WorldFiles` - a damaged one set aside and never written over
+([GAME_FILES.md](GAME_FILES.md), "What is in it"). The format marker, `saves-format.json`, stays JSON and is not
 described here. The character files are JSON too, one append-only log each: [CHARACTER_LOG.md](CHARACTER_LOG.md).
 
 ## The container
