@@ -12,7 +12,7 @@ namespace Mordor.Core.Storage;
 /// would start it afresh, and which fresh one is for the writer to decide - and so is one that would
 /// not read, with a note saying so.
 /// </summary>
-public sealed class SaveWorld
+public sealed partial class SaveWorld
 {
     /// <summary>What was read: the folder, or the zip file, as it was given.</summary>
     public string Source { get; init; } = "";
@@ -117,7 +117,7 @@ public sealed class SavedCharacter
     /// <summary>The character as read; null when it did not read.</summary>
     public Character? Character { get; init; }
 
-    /// <summary>The character's id in the 0.2 world: given by the converter (step 5 of the redesign), null until then.</summary>
+    /// <summary>The character id in the 0.2 world, given by <see cref="SaveWorld.AssignIds"/> (and put on <see cref="Character"/> too); null until then, and for a file that did not read.</summary>
     public string? Id { get; set; }
 
     /// <summary>The name the character holds, or "" when it did not read.</summary>
@@ -158,6 +158,16 @@ public enum SaveNoteKind
     NewerFormat,
     /// <summary>A file of a folder that could not be read at all (held, or not allowed); left out.</summary>
     NotRead,
+    /// <summary>
+    /// <see cref="SaveWorld.AssignIds"/>: a name that refers to a character - a roster record, a party's
+    /// leader or member, a carried body, a guildmaster - is no character's, or more than one's, or the
+    /// character is already in that place; the reference is dropped (a guildmaster is kept as a name only).
+    /// </summary>
+    UnresolvedName,
+    /// <summary><see cref="SaveWorld.AssignIds"/>: a character the roster has no record of, given a slot at the end.</summary>
+    NotInRoster,
+    /// <summary><see cref="SaveWorld.AssignIds"/>: a character file already holding an id that is not one, or another file's, given a new one.</summary>
+    IdReplaced,
 }
 
 /// <summary>Something odd in a saves folder: what kind, which file it is about, and what is so.</summary>

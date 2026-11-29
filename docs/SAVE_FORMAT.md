@@ -3,12 +3,13 @@
 From 0.2 the world's shared files - everything in the saves folder but the characters and the
 format marker - are small binary files in `world/`, all in one container format. This page says
 exactly what is in them, enough to write a reader from it. The code is
-`src/Mordor.Core/Storage/Binary/`; the checks are `selfcheck`'s "0.2 binary world files" section.
+`src/Mordor.Core/Storage/Binary/`; the checks are `selfcheck`'s "0.2 binary world files" section,
+and its "character ids" section for the roster, the parties and the guildmasters.
 
 **Status: not yet written by the game.** The container and the codecs exist and are checked, but
 the game still saves the 0.1 JSON files ([GAME_FILES.md](GAME_FILES.md), "Files the port writes")
 until the 0.2 layout is switched on. The format marker, `saves-format.json`, stays JSON and is not
-described here. The character files are JSON too (one append-only log each), also not here.
+described here. The character files are JSON too, one append-only log each: [CHARACTER_LOG.md](CHARACTER_LOG.md).
 
 ## The container
 
@@ -79,13 +80,21 @@ refused at writing, never written changed.
 | currency | VB's Currency as its exact int64 ten-thousandths, zz: 1 is 10,000, written `A0 9C 01` |
 | double | the 8 bytes of the IEEE 754 double, little-endian, bit for bit (NaN payloads and -0 kept) |
 | bit set of N | ceil(N / 8) bytes; index i is bit i % 8 (1 = low bit) of byte i / 8; the unused high bits of the last byte are 0 |
+| id | a character id as its 60 bits in 8 bytes, little-endian; the top four bits are 0 (below) |
+
+**Character ids.** A character's id is 12 characters of lower-case Crockford base32,
+`0123456789abcdefghjkmnpqrstvwxyz` (no `i l o u`), each worth its place in that alphabet, the
+first character the top five of the 60 bits: `000000000001` is 1, `000000000010` is 32,
+`zzzzzzzzzzzz` is 2^60 - 1. The alphabet is in ASCII order, so ids sort as their numbers do. An id
+is drawn at random when a character is made or converted and never changes; a rename keeps it.
+In the files it is written as the number: `k7m2q9x4h1za` is 8 bytes, not 12 characters.
 
 ## The kinds
 
 | Kind | File | Holds (0.1 file) | Kind version |
 |---|---|---|---|
-| 1 | `world/roster.bin` | the record order, by character id (`roster.json`) | not yet: comes with character ids |
-| 2 | `world/parties.bin` | remembered parties, by leader id (`party-<leader>.json`) | not yet: comes with character ids |
+| 1 | `world/roster.bin` | the record order, by character id (`roster.json`) | 1 |
+| 2 | `world/parties.bin` | remembered parties, by leader id (`party-<leader>.json`) | 1 |
 | 3 | `world/world.bin` | the deepest level reached (`dungeon.json`) | 1 |
 | 4 | `world/automap/NN.bin` | one level of the automap (`automap.json`) | 1 |
 | 5 | `world/dungeon/NN.bin` | one level's rooms and tally (`dungeon-NN.json`) | 1 |
@@ -93,7 +102,7 @@ refused at writing, never written changed.
 | 7 | `world/records.bin` | the Hall of Records (`records.json`) | 1 |
 | 8 | `world/store.bin` | the store's shelves (`store.json`) | 1 |
 | 9 | `world/confinement.bin` | the pens (`confinement.json`) | 1 |
-| 10 | `world/guildmasters.bin` | the guildmasters, by character id (`guildmasters.json`) | not yet: comes with character ids |
+| 10 | `world/guildmasters.bin` | the guildmasters, by character id (`guildmasters.json`) | 1 |
 | 11 | `world/guildlog.bin` | the guild log (`MDATA9.MDR`) | 1 |
 
 `NN` is the level, two digits, from 01. The level is the file's name and is not in its payload.
@@ -102,6 +111,26 @@ Every section below is at version 1. The 0.1 files' string keys (`"level:index"`
 `"itemId:alignment"`, `"mr:index"`) are taken apart only when they are in the one form the game
 builds and looks up - decimal, invariant culture, no leading zero or plus sign, `-0` not - so that
 putting the numbers back gives the same key.
+
+### 1: roster
+
+| Section | Body | |
+|---|---|---|
+| 1 | count n (at least 1) of slots; a bit set of n, a slot's bit set when it holds a character; then for each held slot, in slot order, its id | when there is any slot |
+
+The slots are the roster's own order, not sorted. A blank slot is a deleted character's record,
+kept so that the original's record numbers survive: slot s (from 0) is MDATA4 record s + 3. One
+character holds one slot at most; an id twice is malformed.
+
+### 2: parties
+
+| Section | Body | |
+|---|---|---|
+| 1 | count n, then n parties in ascending leader id order: the leader's id, count m (0 to 3) of the other members, and their m ids in the party's order | when there is any party |
+
+The members are the party besides its leader, in the order the autoload takes them back; the
+leader is never among them and no member is there twice. Keyed by the leader's id, a remembered
+party goes with its leader: a new character given a deleted leader's name does not inherit it.
 
 ### 3: world
 
@@ -190,13 +219,23 @@ The holder stays a name, as history: it keeps a deleted character's name.
 
 The 0.1 file's `Entries` array - a computed property written as empty objects - is not kept.
 
+### 10: guildmasters
+
+| Section | Body | |
+|---|---|---|
+| 1 | count n, then n holders in ascending guild index order: zz guild index, varint flags (bit 0: the holder is a character, and its id follows; bits 1 and up are 0), the id when bit 0 is set, string name, zz level | when any guild is held |
+
+Who holds a guild is the id. The twelve masters a new game seeds (Crashland, Garth SliceMonger
+and the rest) have none - they are nobody - and neither has a deleted master kept as a name. The
+name is for display: a character named after a master is not that master.
+
 ### 11: guild log
 
 | Section | Body | |
 |---|---|---|
 | 1 | count n, then n entries oldest first, in the log's own order: zz guild, zz day (VB's day serial), string text | when the log has any entry |
 
-### Two files, byte by byte
+### Three files, byte by byte
 
 `world.bin` with the deepest level 12:
 
@@ -218,6 +257,17 @@ B8 77 AD 1E DB 39 56 BB     SHA-256 of the payload, first 8 bytes
 02                          2 shelves
 18 02 06                    item 12, alignment 1, count 3
 D8 04 00 02                 item 300, alignment 0, count 1
+```
+
+`roster.bin` with `000000000001` in slot 0, slot 1 blank, and `zzzzzzzzzzzz` in slot 2:
+
+```
+4F 44 4A 1A  01 00  01 00  17 00 00 00  6E F7 0D 69 B7 8C 21 F7
+01 00  01 00  12            section 1, version 1, 18 bytes
+03                          3 slots
+05                          bit set: slots 0 and 2 held
+01 00 00 00 00 00 00 00     slot 0: id 1
+FF FF FF FF FF FF FF 0F     slot 2: id 2^60 - 1
 ```
 
 `selfcheck` pins the exact bytes of a small state of every kind; a change to any layout fails there

@@ -62,6 +62,7 @@ public sealed class WindowRect
     public int State { get; set; }
 
     /// <summary>A window that has never been given a size opens at whatever the form was drawn.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]   // computed: never read back from a save, so never written
     public bool HasSize => Width > 0 && Height > 0;
 }
 
