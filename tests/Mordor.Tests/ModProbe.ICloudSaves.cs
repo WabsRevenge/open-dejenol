@@ -65,7 +65,15 @@ public static partial class ModProbe
         public string[] AllFiles() => Directory.GetFiles(Saves, "*", SearchOption.AllDirectories);
         public string Kind() => ((object)Sync.Status().Kind).ToString()!;
         public string WorldHash() => (string)Sync.ReadLocal().WorldHash;
-        public string[] Backups() => Directory.GetDirectories(Path.GetDirectoryName(Saves)!, "saves-backup-*");
+        /// <summary>The before-restore backups the mod took (the game's own event backups, backups/before-icloud-restore-*.zip), oldest first.</summary>
+        public string[] Backups() => Mordor.Core.Storage.WorldBackups.List(Saves).Where(b => b.Kind == "before-icloud-restore").OrderBy(b => b.Taken).Select(b => b.Path).ToArray();
+        /// <summary>A file of a backup zip, by its path in the world.</summary>
+        public static string InBackup(string zip, string rel)
+        {
+            using var z = ZipFile.OpenRead(zip);
+            using var r = new StreamReader(z.GetEntry(rel)!.Open());
+            return r.ReadToEnd();
+        }
     }
 
     /// <summary>A stand-in main menu: answers each question with the next answer given, and records what it was asked.</summary>
@@ -296,8 +304,8 @@ public static partial class ModProbe
         Check("restored", (bool)r.Done, true);
         Check("B's world is A's, byte for byte", $"{b.Read("Anna.json") == a.Read("Anna.json")} {b.WorldHash() == a.WorldHash()}", "True True");
         Check("B's own settings.ini and mods.log untouched", $"{b.Read("settings.ini")} | {b.Read("mods.log")}", "B's own settings | B's log");
-        Check("a saves-backup folder beside B's saves, made first, holding B's world (none yet) and never this Mac's config/ or logs/",
-              $"{b.Backups().Length} {Directory.GetFiles(b.Backups()[0], "*", SearchOption.AllDirectories).Length}", "1 0");
+        Check("no backup for B, whose world held nothing yet to keep (its config/ and logs/ are never in one)",
+              b.Backups().Length, 0);
         Check("this Mac's record in config/mods/ICloudSaves, outside the world, never in a snapshot",
               $"{Path.GetRelativePath(b.Saves, (string)b.Sync.StatePath).Replace('\\', '/')} {File.Exists((string)b.Sync.StatePath)}", "config/mods/ICloudSaves/icloudsaves.json True");
         Check("B in sync now", b.Kind(), "InSync");
@@ -395,9 +403,10 @@ public static partial class ModProbe
         Check("restored", (bool)r.Done, true);
         var made = b.Backups().Except(earlier).ToList();
         string newBackup = made.FirstOrDefault() ?? "";
-        Check("one more backup folder, named saves-backup-yyyyMMdd-HHmmss", $"{made.Count} {System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(newBackup), @"^saves-backup-\d{8}-\d{6}(-\d+)?$")}", "1 True");
+        Check("one more backup, the game's own event backup backups/before-icloud-restore-yyyyMMdd-HHmmss.zip, checked whole",
+              $"{made.Count} {System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(newBackup), @"^before-icloud-restore-\d{8}-\d{6}\.zip$")} {Mordor.Core.Storage.WorldBackups.Verify(newBackup) ?? "sound"}", "1 True sound");
         Check("the backup holds B's changed store.json and B-only party file, byte for byte",
-              $"{File.ReadAllText(Path.Combine(newBackup, "world", "store.json"))} {File.ReadAllText(Path.Combine(newBackup, "world", "party-Bob.json"))}", "{\"stock\":\"B's\"} [\"Bob\"]");
+              $"{FakeMac.InBackup(newBackup, "world/store.json")} {FakeMac.InBackup(newBackup, "world/party-Bob.json")}", "{\"stock\":\"B's\"} [\"Bob\"]");
         Check("B's world is now A2's: the B-only files gone from the saves (they are in the backup)",
               $"{b.WorldHash() == a.WorldHash()} {File.Exists(b.At("party-Bob.json"))} {File.Exists(b.At("store.json"))}", "True False False");
         Check("B's settings.ini still B's", b.Read("settings.ini"), "B's own settings");
@@ -705,7 +714,7 @@ public static partial class ModProbe
         var r = b.Sync.Restore(snap);
         Check("restored onto Tree-B: every file at its path, byte for byte, the folders made; B's settings untouched; the file the snapshot lacks gone (kept in the backup)",
               $"{(bool)r.Done} {b.WorldHash() == a.WorldHash()} {b.Read("world/automap/03.bin")} {b.Read("gamedata/my edits/set.json")} {b.Read("config/settings.ini")} {File.Exists(b.At("world/stale.bin"))} "
-              + $"{File.ReadAllText(Path.Combine(b.Backups().Single(), "world", "stale.bin"))}",
+              + $"{FakeMac.InBackup(b.Backups().Single(), "world/stale.bin")}",
               "True True level three {} B's settings False B's own");
         Check("... nothing of A's machine came with it", $"{File.Exists(b.At("logs/mods.log"))} {File.Exists(b.At("recovery/damaged/world-roster-20261128-090000.bin"))} {File.Exists(b.At("0.1-files/Anna.json"))}", "False False False");
         Check("... in sync both ways", $"{a.Kind()} {b.Kind()}", "InSync InSync");
@@ -735,7 +744,7 @@ public static partial class ModProbe
             r = c.Sync.Restore(Path.GetFileName(old));
             Check("with the converter: converted in memory and restored the usual way, backup first; the message says it came from 0.1",
                   $"{(bool)r.Done} {c.Read("characters/anna.jsonl")} {c.Read("world/mdata9.mdr")} {c.Read("saves-format.json")} {c.Backups().Length} {((string)r.Message).Contains("converted from OpenDejenol 0.1")}",
-                  "True {\"Name\":\"Anna\",\"From\":\"0.1\"} guild log {\"Format\":2} 1 True");
+                  "True {\"Name\":\"Anna\",\"From\":\"0.1\"} guild log {\"Format\":2} 0 True");
             Check("... in sync after it: the converted world recorded, the 0.1 snapshot accounted for", c.Kind(), "InSync");
             var menu = new FakeMenu();
             var d = new FakeMac(home, "Tree-D", cloud, t0.AddHours(3));
@@ -876,14 +885,14 @@ public static partial class ModProbe
         Check("a newer world in iCloud: asked Restore or Not now; Not now changes nothing, makes no backup, does not quit",
               $"{menu.Asked.Count} {menu.Asked[0].EndsWith("[Restore|Not now]")} {File.Exists(fresh.At("dungeon.json"))} {fresh.Backups().Length} {menu.Quits}",
               "1 True False 0 0");
-        Check("... the question names the other Mac and says the saves are backed up first", menu.Asked[0].Contains("Start-A") && menu.Asked[0].Contains("saves-backup"), true);
+        Check("... the question names the other Mac and says the saves are backed up first", menu.Asked[0].Contains("Start-A") && menu.Asked[0].Contains("backups folder"), true);
         // accepted
         menu = new FakeMenu();
         menu.Answers.Enqueue(0); menu.Answers.Enqueue(0);
         Start(Saves(fresh, (cloud, null)), menu, fresh.Saves);
         Check("Restore: restored, backed up first, told, then the program closes so every mod reads the restored world",
               $"{fresh.Read("dungeon.json")} {fresh.Backups().Length} {menu.Asked.Count} {menu.Asked[1].Contains("will now close")} {menu.Quits}",
-              "{\"rooms\":\"S1\"} 1 2 True 1");
+              "{\"rooms\":\"S1\"} 0 2 True 1");
 
         // a conflict: Keep this Mac's uploads; Decide later does nothing
         src.Now = t0.AddHours(2); src.Write("dungeon.json", "{\"rooms\":\"S2\"}"); src.Sync.UploadNow();
@@ -1003,7 +1012,7 @@ public static partial class ModProbe
               "True True none 1");
         var putAside = cut.Backups().Except(cutBackups).ToList();
         Check("... the saves as they were before putting back copied to a backup first (a game may have been played on them)",
-              $"{putAside.Count} {(putAside.Count == 1 ? File.ReadAllText(Path.Combine(putAside[0], "world", "store.json")) : "")}", "1 {\"half\":1}");
+              $"{putAside.Count} {(putAside.Count == 1 ? FakeMac.InBackup(putAside[0], "world/store.json") : "")}", "1 {\"half\":1}");
 
         // the same, kept as they are: the half-restored saves differ from the world recorded, so they
         // would look like this Mac's newer world - nothing goes up on its own until Upload now

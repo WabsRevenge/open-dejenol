@@ -350,7 +350,22 @@ public sealed partial class ToolWorld : IDisposable
     {
         var c = Find(id);
         if (c == null || !_snapshot.Files.TryGetValue(c.File, out var bytes)) return null;
-        return CharacterHistory.Read(bytes, c.Id);
+        // the records before a compaction, from the daily backup the compacted line names (a folder's backups/ only)
+        return CharacterHistory.WithBackups(bytes, c.Id, name => IsFolder ? BackupLog(name, c.Id) : null);
+    }
+
+    /// <summary>A character's log as the backup <paramref name="name"/> in <c>backups/</c> holds it, or null.</summary>
+    private byte[]? BackupLog(string name, string id)
+    {
+        if (WorldBackups.ParseName(name) == null) return null;
+        string zip = Path.Combine(Folder.BackupsDir, name);
+        if (!File.Exists(zip)) return null;
+        using var z = System.IO.Compression.ZipFile.OpenRead(zip);
+        if (z.GetEntry(SaveFolder.CharactersName + "/" + id + CharacterLog.Extension) is not { } e) return null;
+        using var s = e.Open();
+        var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
     }
 
     /// <summary>The log's bytes as they are in the source.</summary>

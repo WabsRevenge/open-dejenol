@@ -28,6 +28,12 @@ public sealed class BackupManifest
     public string WorldHash { get; set; } = "";
     public List<BackupFile> Files { get; set; } = new();
     public List<BackupCharacter> Characters { get; set; } = new();
+    /// <summary>
+    /// Set on a backup of entries that are not the world (<see cref="WorldBackups.TakeEntries"/>: the 0.1
+    /// files before the conversion): its files may be anywhere in the saves folder, and its empty
+    /// folders are listed here. Such a backup is never restored as a world. Null on a world's backup.
+    /// </summary>
+    public List<string>? Folders { get; set; }
 
     private static readonly JsonSerializerOptions Json = new()
     {

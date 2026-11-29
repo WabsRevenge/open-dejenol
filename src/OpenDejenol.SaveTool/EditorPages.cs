@@ -177,13 +177,40 @@ public sealed class BackupsPage : DockPanel
                   + string.Join("\n", p.Characters.Select(c => $"  {c.Name} ({c.Id}), {c.StatusText}, {c.Records} record{(c.Records == 1 ? "" : "s")}"));
         };
         if (files.Count > 0) list.SelectedIndex = 0;
-        var note = ToolUi.Text("Restoring a backup comes with the world's own backups (the game's main menu, and here in a later build). Until then a backup is a zip: the Save Tool opens one read-only (Open zip...).", ToolPalette.Muted, wrap: true);
+        // Restore (step 8's WorldBackups.Restore): asked twice, the world as it is kept first in a before-restore backup
+        RestoreButton = ToolUi.Button("Restore...", () => Restore(world));
+        RestoreButton.IsEnabled = !world.ReadOnly && files.Count > 0;
+        var note = ToolUi.Text("Restore puts the world back as the chosen backup holds it, after a before-restore backup of the world as it is now. "
+                               + "A backup is a zip: the Save Tool also opens one read-only (Open zip...).", ToolPalette.Muted, wrap: true);
         note.Margin = new Thickness(0, 8, 0, 0);
-        SetDock(note, Dock.Bottom);
-        Children.Add(note);
+        var bottom = new StackPanel { Spacing = 6, Children = { RestoreButton, note } };
+        SetDock(bottom, Dock.Bottom);
+        Children.Add(bottom);
         var side = new ScrollViewer { Content = Preview, Width = 300, Margin = new Thickness(10, 22, 0, 0) };
         SetDock(side, Dock.Right);
         Children.Add(side);
         Children.Add(panel);
+    }
+
+    internal Button RestoreButton { get; }
+    private string? _asked;
+
+    /// <summary>The chosen backup restored on the second press (the first asks), and what came of it said.</summary>
+    internal EditResult? Restore(ToolWorld world)
+    {
+        if (List.SelectedItem is not BackupFile b) return null;
+        if (_asked != b.Path)
+        {
+            _asked = b.Path;
+            Preview.Text = $"Restore {b.Name}? Every file of the world is put back as it holds them, and world files it lacks are removed. "
+                           + "The world as it is now is kept first in a before-restore backup. Press Restore again to go ahead.";
+            return null;
+        }
+        _asked = null;
+        var r = world.RestoreBackup(b.Path);
+        Preview.Text = r.Ok
+            ? $"Restored {b.Name}. The world as it was is in {Path.GetFileName(r.Backup ?? "(nothing to keep)")}. Open the world again to see it."
+            : r.Text;
+        return r;
     }
 }

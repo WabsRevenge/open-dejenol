@@ -439,6 +439,31 @@ internal static class EditorChecks
             var p = ToolWorld.PreviewBackup(backups[^1].Path);
             True("...a backup previewed: its characters, read from the zip", p.Error == null && p.Characters.Any(c => c.Name == "Mira" && c.StatusText == "OK"), p.Error);
         }
+
+        // Restore (step 8's WorldBackups.Restore): the oldest backup put back whole, the world as it was kept first
+        var worldNow = WorldBytes(ew.Dir);
+        string oldest;
+        byte[] libraryBefore;
+        using (var w = Open(ew, data))
+        {
+            oldest = w.BackupFiles()[^1].Path;
+            using (var z = ZipFile.OpenRead(oldest))
+            using (var s = z.GetEntry("world/library.bin")!.Open())
+            {
+                var ms = new MemoryStream();
+                s.CopyTo(ms);
+                libraryBefore = ms.ToArray();
+            }
+            var restored = w.RestoreBackup(oldest);
+            True("Backups: Restore puts the oldest backup back, after a before-restore backup", restored.Ok && Path.GetFileName(restored.Backup ?? "").StartsWith("before-restore-", StringComparison.Ordinal), restored.Text);
+            Check("...the world's library as that backup held it", File.ReadAllBytes(f.LibraryFile).AsSpan().SequenceEqual(libraryBefore), true);
+            using (var z = ZipFile.OpenRead(restored.Backup!))
+                Check("...and the before-restore backup holds the world as it was", z.Entries.Count(e => e.FullName.StartsWith("world/", StringComparison.Ordinal)), worldNow.Count);
+            var back = w.RestoreBackup(restored.Backup!);
+            True("...which, restored in turn, brings the world back as it was before", back.Ok && WorldBytes(ew.Dir).OrderBy(kv => kv.Key).SequenceEqual(worldNow.OrderBy(kv => kv.Key)), back.Text);
+        }
+        using (var w = ToolWorld.Open(ew.Dir, Options(readOnly: true)))
+            Check("...refused on a world open read-only", w.RestoreBackup(oldest).Title, "Read-only");
     }
 
     private static void DeleteAndImport(string scratch, EditorWorld ew, ToolGameData data, string game)

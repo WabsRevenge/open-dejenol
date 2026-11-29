@@ -321,20 +321,32 @@ public sealed partial class ToolWorld
         return new UTF8Encoding(false, false).GetString(bytes);
     }
 
-    /// <summary>The backups in <c>backups/</c>, the newest first (not the snapshot's: backups are not the world).</summary>
+    /// <summary>The backups in <c>backups/</c> (step 8's: daily and event zips), the newest first (not the snapshot's: backups are not the world). An event backup's kind without its "before-".</summary>
     public List<BackupFile> BackupFiles()
     {
-        if (!IsFolder || !Directory.Exists(Folder.BackupsDir)) return new();
-        return Directory.GetFiles(Folder.BackupsDir, "*.zip").Select(p =>
+        if (!IsFolder) return new();
+        return WorldBackups.List(Source).Select(b => new BackupFile(b.Path, b.Name,
+            b.IsDaily ? WorldBackups.DailyKind : b.Kind[WorldBackups.EventPrefix.Length..], b.Taken, b.Bytes)).ToList();
+    }
+
+    /// <summary>
+    /// The world put back as a backup holds it (docs/design/SAVES-0.2.md 8, "Restore"): step 8's
+    /// <see cref="WorldBackups.Restore"/> - the zip checked whole (a damaged one, or one of the 0.1 files
+    /// kept before a conversion, changes nothing), a <c>before-restore</c> backup of the world as it is,
+    /// every file of the zip written, and only then the world files it lacks removed - then the world
+    /// read again. Refused on a world open read-only.
+    /// </summary>
+    public EditResult RestoreBackup(string zip)
+    {
+        if (ReadOnly) return EditResult.Refused("Read-only", "This world is open read-only: " + ReadOnlyReason);
+        WorldBackups.RestoreResult r;
+        try { r = WorldBackups.Restore(Source, zip, _options.Clock().ToLocalTime()); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            string name = Path.GetFileNameWithoutExtension(p);
-            string kind = name.StartsWith("daily-", StringComparison.Ordinal) ? "daily"
-                        : name.StartsWith("before-", StringComparison.Ordinal) ? name.Split('-')[1] : "other";
-            DateTime? taken = null;
-            var m = System.Text.RegularExpressions.Regex.Match(name, @"(\d{8}-\d{6})");
-            if (m.Success && DateTime.TryParseExact(m.Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var t)) taken = t;
-            return new BackupFile(p, Path.GetFileName(p), kind, taken, new FileInfo(p).Length);
-        }).OrderByDescending(b => b.Taken ?? DateTime.MinValue).ThenByDescending(b => b.Name, StringComparer.Ordinal).ToList();
+            return EditResult.Refused("Sorry!", "The backup was not restored: " + e.Message);
+        }
+        Reload();
+        return new EditResult { Ok = true, Backup = r.Before?.Path };
     }
 
     /// <summary>What a backup holds: its files and its characters (each log replayed), read from the zip only.</summary>

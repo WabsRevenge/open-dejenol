@@ -673,9 +673,10 @@ has no `mods/ICloudSaves`, and `tools/pack-release.sh` refuses one. Placed by ha
 - **Restoring** is the safe way round: only a snapshot that is on this Mac (a `.name.icloud` placeholder or a
   dataless file - stat(2)'s SF_DATALESS - is never opened, and the player is told to download it); read whole and
   proven against its manifest (each size and hash, nothing extra, every name a plain path in the synced world - no
-  part empty, `.`, `..` or hidden) before anything changes; then the whole world copied to `saves-backup-yyyyMMdd-HHmmss`
-  beside the saves folder, by path (each copy checked; in the saves redesign's step 8 this becomes the game's own event
-  backup, `backups/before-restore-<stamp>.zip` - `CloudSync.Backup` is the one place that makes it); then each file
+  part empty, `.`, `..` or hidden) before anything changes; then the world kept in the game's own event backup,
+  `backups/before-icloud-restore-yyyyMMdd-HHmmss.zip` in the saves folder (Storage.WorldBackups: checked whole against its
+  manifest before it is in place, the last 10 kept; none when the world holds nothing yet - `CloudSync.Backup` is the one
+  place that makes it); then each file
   written under a temporary name and renamed over the old, its folders made, world files the snapshot lacks removed; the result read back and checked against the snapshot's hash, the backup put back (and checked) if
   anything failed. The restore is marked in `icloudsaves.json` before its first write: a program stopped part-way
   is caught at the next start, nothing is uploaded meanwhile, and the player is asked whether to put the backup back.

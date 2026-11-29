@@ -423,8 +423,8 @@ opens no journal and no mods on it). At the title, before anything is read for p
    (`config`, `logs`, `characters`, `world`, `mods`, `0.1-files`) stops the conversion before
    anything is done, naming it.
 2. 0.1's own entries are zipped into `backups/before-conversion-<stamp>.zip`: written as `.tmp`,
-   flushed, opened again and checked entry by entry (size and SHA-256), then renamed into place
-   (`EventBackup`, which the backups of step 8 take over).
+   flushed, opened again and checked against its manifest (each size and SHA-256), then renamed into
+   place: one of the event backups above (`WorldBackups.TakeEntries`), kept with the others but never restored as a world.
 3. The folder is read by `V01Reader`, which changes nothing; every character gets an id, the roster,
    parties, carried bodies and guildmasters are resolved to ids (`SaveWorld.AssignIds`), and every
    name is held to the name rules (below).

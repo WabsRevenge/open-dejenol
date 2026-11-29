@@ -41,7 +41,7 @@ public static partial class Converter
     /// <summary>The plan, in the staging folder: the moves still to make (7.3 step 6).</summary>
     public const string PlanName = "plan.json";
     /// <summary>The backup's "what": <c>backups/before-conversion-&lt;stamp&gt;.zip</c>.</summary>
-    public const string BackupWhat = "conversion";
+    public const string BackupWhat = WorldBackups.Events.Conversion;
 
     /// <summary>The names the 0.2 world takes at the top of the folder, which the player's own entries may not have.</summary>
     private static readonly string[] TopNames =
@@ -230,7 +230,7 @@ public static partial class Converter
     /// game's lock stops it. In order:
     /// <list type="number">
     /// <item>The top level sorted (<see cref="Sort"/>) and 0.1's own entries zipped into
-    /// <c>backups/before-conversion-&lt;stamp&gt;.zip</c>, checked entry by entry (<see cref="EventBackup"/>).</item>
+    /// <c>backups/before-conversion-&lt;stamp&gt;.zip</c>, an event backup of those entries checked against its manifest (<see cref="WorldBackups.TakeEntries"/>).</item>
     /// <item>The folder read with <see cref="V01Reader"/>, which changes nothing.</item>
     /// <item>The model made ready (<see cref="Prepare"/>).</item>
     /// <item>The 0.2 world written into <c>.converting/</c> (its <c>.staging</c> mark first), with the
@@ -268,7 +268,7 @@ public static partial class Converter
             return Stop(report, ConversionOutcome.NameTaken, taken);
 
         // 1. the backup, before anything moves
-        try { report.Backup = EventBackup.Take(dir, BackupWhat, sorted.Own, report.Started); }
+        try { report.Backup = Path.GetRelativePath(dir, WorldBackups.TakeEntries(dir, WorldBackups.Events.Conversion, sorted.Own, report.Started).Path).Replace(Path.DirectorySeparatorChar, '/'); }
         catch (Exception e) { return Stop(report, ConversionOutcome.Failed, $"the backup of the 0.1 files could not be made: {e.Message}"); }
         Fault(options, "backed up");
 

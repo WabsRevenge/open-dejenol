@@ -31,8 +31,8 @@ public sealed class HistoryRecord
 /// <c>seq</c>, time, cause, detail and version, and its change as field, old value, new value - the
 /// old values from the replay, and for an array of the same length only the elements that differ.
 /// A corrupted log is read up to the record before the failing one (<see cref="Corruption"/>).
-/// TODO(step 8): records before the last compaction, from the daily backups that hold them; and
-/// TODO(step 10c): the two remedies for a corrupted log (cut it before the failing record, or
+/// Records before a compaction are read from the daily backups that hold them, as far back as those
+/// are kept (<see cref="WithBackups"/>). TODO(step 10c): the two remedies for a corrupted log (cut it before the failing record, or
 /// restore the character from a backup).
 /// </summary>
 public sealed class CharacterHistory
@@ -68,6 +68,36 @@ public sealed class CharacterHistory
             before = after;
         });
         return new CharacterHistory(read.Id ?? id ?? "", records, read.Corruption, read.Torn);
+    }
+
+    /// <summary>The daily backups the records before a compaction were read from, the newest first; none when the log was read alone.</summary>
+    public IReadOnlyList<string> FromBackups { get; private init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// A log's history with the records before its compactions (docs/design/SAVES-0.2.md 4.9, 10.2): a log
+    /// whose first line is <c>compacted</c> names in <c>history</c> the daily backup that holds the records
+    /// before it; <paramref name="backupLog"/> gives that backup's copy of this log (null when the backup
+    /// is gone), whose records - ending at the compacted line's <c>seq</c> and hash - go in front, the
+    /// compacted line itself left out. Followed back as long as each copy was itself compacted and its
+    /// backup is still kept. A copy that does not replay to the line it was compacted into is not joined.
+    /// </summary>
+    public static CharacterHistory WithBackups(ReadOnlySpan<byte> log, string? id, Func<string, byte[]?> backupLog)
+    {
+        var h = Read(log, id);
+        var from = new List<string>();
+        for (int depth = 0; depth < 100; depth++)
+        {
+            if (h.Records.Count == 0 || h.Records[0].Entry.Cause != CharacterLog.CompactedCause || h.Records[0].Entry.History is not string name) break;
+            byte[]? bytes;
+            try { bytes = backupLog(name); }
+            catch { bytes = null; }
+            if (bytes == null) break;
+            var older = Read(bytes, h.Id);
+            if (!older.Ok || older.Records.Count == 0 || older.Records[^1].Seq != h.Records[0].Seq || older.Records[^1].Entry.Hash != h.Records[0].Entry.Hash) break;
+            from.Add(name);
+            h = new CharacterHistory(h.Id, older.Records.Concat(h.Records.Skip(1)).ToList(), h.Corruption, h.Torn) { FromBackups = from.ToList() };
+        }
+        return h;
     }
 
     /// <summary>The record with this seq, or null.</summary>

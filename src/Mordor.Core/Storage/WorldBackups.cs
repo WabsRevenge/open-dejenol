@@ -128,6 +128,13 @@ public static partial class WorldBackups
         return WorldFolders.Contains(parts[0], StringComparer.Ordinal);
     }
 
+    /// <summary>A relative path from an entries backup (<see cref="TakeEntries"/>): '/' only, nothing rooted, no empty, <c>.</c> or <c>..</c> part.</summary>
+    public static bool IsSafePath(string path)
+    {
+        if (string.IsNullOrEmpty(path) || path.Contains('\\') || path.Contains(':') || path.StartsWith('/')) return false;
+        return path.Split('/').All(p => p.Length > 0 && p != "." && p != "..");
+    }
+
     // ------------------------------------------------------------------ packing
 
     /// <summary>
@@ -148,12 +155,18 @@ public static partial class WorldBackups
             contents.Add((rel, bytes));
         }
         if (!contents.Any(c => c.Path != SaveFolder.FormatName)) return null;
+        return PackContents(contents, null, kind, now);
+    }
 
+    /// <summary>Files (by path, '/' between the parts) and, for an entries backup, its empty folders, zipped with their manifest.</summary>
+    private static Packed PackContents(List<(string Path, byte[] Bytes)> contents, List<string>? folders, string kind, DateTime now)
+    {
         var manifest = new BackupManifest
         {
             Kind = kind,
             Taken = now.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture),
             WrittenBy = WrittenBy,
+            Folders = folders,
         };
         foreach (var (path, bytes) in contents)
         {
@@ -165,6 +178,7 @@ public static partial class WorldBackups
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
+            foreach (string folder in folders ?? new List<string>()) zip.CreateEntry(folder);
             foreach (var (path, bytes) in contents)
             {
                 var e = zip.CreateEntry(path, CompressionLevel.Optimal);
@@ -218,7 +232,14 @@ public static partial class WorldBackups
     /// those files; and every character log the manifest gives a hash replays to that <c>seq</c> and hash.
     /// Null when it is sound, else what is wrong.
     /// </summary>
-    public static string? Verify(byte[] zipBytes, out BackupManifest? manifest)
+    public static string? Verify(byte[] zipBytes, out BackupManifest? manifest) => Verify(zipBytes, out manifest, entries: false);
+
+    /// <summary>
+    /// As <see cref="Verify(byte[], out BackupManifest?)"/>; with <paramref name="entries"/>, a backup of
+    /// entries outside the world (<see cref="TakeEntries"/>) is checked too: its files at any safe path,
+    /// its empty folders as its manifest lists them. Without it such a backup is refused, as a world.
+    /// </summary>
+    public static string? Verify(byte[] zipBytes, out BackupManifest? manifest, bool entries)
     {
         manifest = null;
         try
@@ -239,7 +260,9 @@ public static partial class WorldBackups
             foreach (var e in zip.Entries)
             {
                 if (e.FullName == ManifestName) continue;
-                if (!IsWorldPath(e.FullName)) return $"it holds {e.FullName}, which is not a world file";
+                if (m.Folders != null && !entries) return "it is a backup of files outside the world (the 0.1 files before a conversion), not of a world";
+                if (m.Folders != null && e.FullName.EndsWith('/') && m.Folders.Contains(e.FullName, StringComparer.Ordinal) && IsSafePath(e.FullName.TrimEnd('/'))) continue;
+                if (m.Folders != null ? !IsSafePath(e.FullName) : !IsWorldPath(e.FullName)) return $"it holds {e.FullName}, which is not a world file";
                 if (!seen.Add(e.FullName)) return $"it holds {e.FullName} twice";
                 if (!listed.TryGetValue(e.FullName, out var want)) return $"it holds {e.FullName}, which its manifest does not name";
                 byte[] bytes = ReadEntry(e);
@@ -312,7 +335,7 @@ public static partial class WorldBackups
             fs.Flush(flushToDisk: true);
         }
         Step("zip written");
-        string? wrong = Verify(SafeFile.ReadAllBytes(temp), out var back);
+        string? wrong = Verify(SafeFile.ReadAllBytes(temp), out var back, entries: packed.Manifest.Folders != null);
         if (wrong == null && back!.WorldHash != packed.Manifest.WorldHash) wrong = "it reads back as another world";
         if (wrong != null)
         {
@@ -361,6 +384,49 @@ public static partial class WorldBackups
         WriteChecked(path, packed, now);
         Prune(savesDir, path);
         return Info(path);
+    }
+
+    /// <summary>
+    /// An event backup, <c>before-&lt;what&gt;-stamp.zip</c> in <paramref name="savesDir"/>'s <c>backups/</c>, of
+    /// entries that are not the world: <paramref name="entries"/> (files, and folders with everything in
+    /// them, relative to the saves folder with '/' between the parts; links and junctions not followed;
+    /// an empty folder kept as a folder). Before the conversion of 0.1 saves (7.3 step 1), which zips
+    /// 0.1's own files before any of them moves. Checked as every backup is before it is in place, its
+    /// manifest saying its folders (<see cref="BackupManifest.Folders"/>), so it is never restored as a
+    /// world; pruned with its kind's last <see cref="KeepEachEvent"/>. Throws when it could not be made.
+    /// </summary>
+    public static BackupInfo TakeEntries(string savesDir, string what, IEnumerable<string> entries, DateTime now)
+    {
+        if (!IsEventWhat(what)) throw new ArgumentException($"\"{what}\" is not an event backup's kind");
+        string kind = EventPrefix + what;
+        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var folders = new SortedSet<string>(StringComparer.Ordinal);
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+        foreach (string rel in entries)
+        {
+            string full = new SaveFolder(savesDir).Relative(rel);
+            if (File.Exists(full)) files[rel] = full;
+            else if (Directory.Exists(full))
+            {
+                foreach (string f in Directory.EnumerateFiles(full, "*", options))
+                    files[Path.GetRelativePath(savesDir, f).Replace('\\', '/')] = f;
+                foreach (string d in Directory.EnumerateDirectories(full, "*", options).Append(full))
+                    if (!Directory.EnumerateFileSystemEntries(d).Any()) folders.Add(Path.GetRelativePath(savesDir, d).Replace('\\', '/') + "/");
+            }
+        }
+        var contents = new List<(string Path, byte[] Bytes)>();
+        foreach (var (rel, full) in files)
+        {
+            using var src = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new MemoryStream();
+            src.CopyTo(buffer);
+            contents.Add((rel, buffer.ToArray()));
+        }
+        var packed = PackContents(contents, folders.ToList(), kind, now);
+        string path = FreeName(savesDir, kind, now);
+        WriteChecked(path, packed, now);
+        Prune(savesDir, path);
+        return Info(path)!;
     }
 
     // ------------------------------------------------------------------ listing and pruning

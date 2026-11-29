@@ -758,42 +758,16 @@ public sealed class CloudSync
     }
 
     /// <summary>
-    /// A copy of the whole world - every synced file, by its relative path - in a new
-    /// <c>&lt;saves&gt;-backup-yyyyMMdd-HHmmss</c> folder beside the saves folder (<c>saves-backup-*</c>, the
-    /// name .gitignore already keeps out of the repository). Each copy is read back and compared with its
-    /// original's hash; any difference throws, and the restore does not go on. Returns the folder.
-    /// Backups are never deleted by the mod: they are the player's to keep or throw away.
-    ///
-    /// <b>The hook for the saves redesign's step 8</b> (docs/design/SAVES-0.2.md 8): there the before-restore
-    /// copy becomes the game's own event backup, <c>backups/before-restore-yyyyMMdd-HHmmss.zip</c>, kept
-    /// with the others (the last 10), and this folder beside the saves folder goes. This is the one place
-    /// that makes it, and <see cref="RollBack"/> the one that reads it back.
+    /// The world kept before a restore writes over it: the game's own event backup
+    /// (docs/design/SAVES-0.2.md 8; Mordor.Core.Storage.WorldBackups), <c>backups/before-icloud-restore-yyyyMMdd-HHmmss.zip</c>
+    /// in the saves folder - the world's files and a manifest of their sizes and SHA-256, written as
+    /// <c>.tmp</c>, read back and checked whole before it is in place - kept with the game's other
+    /// backups (the last 10 of its kind), which the Save Tool lists and can put back. Any failure throws,
+    /// and the restore does not go on. Returns the zip, or "" when the world held nothing to keep.
+    /// This is the one place that makes it, and <see cref="RollBack"/> the one that reads it back.
     /// </summary>
-    public string Backup()
-    {
-        string full = Path.GetFullPath(SavesDir).TrimEnd(Path.DirectorySeparatorChar);
-        string parent = Path.GetDirectoryName(full) ?? throw new IOException("the saves folder has no folder above it");
-        string stem = Path.GetFileName(full) + "-backup-" + _utcNow().ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        string dir = Path.Combine(parent, stem);
-        for (int n = 2; Directory.Exists(dir) || File.Exists(dir); n++) dir = Path.Combine(parent, stem + "-" + n.ToString(CultureInfo.InvariantCulture));
-        Directory.CreateDirectory(dir);
-        foreach (var (rel, p) in WorldFiles())
-        {
-            string dest = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            byte[] data = File.ReadAllBytes(p);
-            File.WriteAllBytes(dest, data);
-            if (Snapshot.Sha256(File.ReadAllBytes(dest)) != Snapshot.Sha256(data))
-                throw new IOException($"the backup's copy of {rel} does not match the original");
-        }
-        return dir;
-    }
-
-    /// <summary>A backup's files (<see cref="Backup"/>) by relative path ('/'), synced ones only.</summary>
-    private static List<(string Rel, string Path)> BackupFiles(string backup) =>
-        Directory.GetFiles(backup, "*", SearchOption.AllDirectories)
-            .Select(p => (Path.GetRelativePath(backup, p).Replace('\\', '/'), p))
-            .Where(x => IsSynced(x.Item1)).ToList();
+    public string Backup() =>
+        Mordor.Core.Storage.WorldBackups.TakeEvent(SavesDir, Mordor.Core.Storage.WorldBackups.Events.ICloudRestore, _utcNow().ToLocalTime())?.Path ?? "";
 
     /// <summary>
     /// Called with each file's name just before a restore writes it. For the checks only, which throw
@@ -814,11 +788,11 @@ public sealed class CloudSync
     {
         var s = LoadState();
         if (s?.RestoreInProgress is not { } backup) return true;
-        // the saves as they are now are copied first, as before any overwrite: a game may have been
+        // the saves as they are now are backed up first, as before any overwrite: a game may have been
         // played on them since the restore was cut short
         if (putBack)
         {
-            if (!Directory.Exists(backup)) return false;
+            if (backup != "" && !File.Exists(backup)) return false;
             try { Backup(); } catch { return false; }
             if (!RollBack(backup)) return false;
         }
@@ -831,34 +805,58 @@ public sealed class CloudSync
     }
 
     /// <summary>
-    /// The backup's world files written back and any world file it does not have removed, then the
-    /// world read back and compared with the backup's; true only when it matches.
+    /// The backup's world (<see cref="Backup"/>: its zip, checked whole first; "" for a world that held
+    /// nothing) written back and every world file it does not have removed - the files a backup holds:
+    /// not a <c>.prev</c> or a <c>.tmp</c>, which are left - then the world read back and compared with
+    /// the backup's manifest; true only when it matches.
     /// </summary>
     private bool RollBack(string backup)
     {
+        var saved = new List<(string Rel, byte[] Data)>();
+        if (backup != "")
+        {
+            try
+            {
+                byte[] zipBytes = File.ReadAllBytes(backup);
+                if (Mordor.Core.Storage.WorldBackups.Verify(zipBytes, out var manifest) != null) return false;
+                using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(zipBytes), System.IO.Compression.ZipArchiveMode.Read);
+                foreach (var f in manifest!.Files)
+                {
+                    using var src = zip.GetEntry(f.Path)!.Open();
+                    var ms = new MemoryStream();
+                    src.CopyTo(ms);
+                    saved.Add((f.Path, ms.ToArray()));
+                }
+            }
+            catch { return false; }
+        }
         bool ok = true;
-        var saved = BackupFiles(backup);
         var kept = new HashSet<string>(saved.Select(x => x.Rel), StringComparer.OrdinalIgnoreCase);
-        foreach (var (rel, p) in saved)
+        foreach (var (rel, data) in saved)
         {
             try
             {
                 string dest = World.Relative(rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                File.Copy(p, dest, overwrite: true);
+                File.WriteAllBytes(dest, data);
             }
             catch { ok = false; }
         }
-        foreach (var (rel, p) in WorldFiles())
+        foreach (string rel in Mordor.Core.Storage.WorldBackups.WorldFiles(SavesDir))
         {
             if (kept.Contains(rel)) continue;
-            try { File.Delete(p); } catch { ok = false; }
+            try { File.Delete(World.Relative(rel)); } catch { ok = false; }
         }
         if (!ok) return false;
         try
         {
-            var expected = saved.Select(x => { var d = File.ReadAllBytes(x.Path); return new SnapshotFile(x.Rel, d.LongLength, Snapshot.Sha256(d)); });
-            return Snapshot.WorldHash(expected) == ReadLocal().WorldHash;
+            var now = Mordor.Core.Storage.WorldBackups.WorldFiles(SavesDir).Select(rel =>
+            {
+                byte[] d = File.ReadAllBytes(World.Relative(rel));
+                return new Mordor.Core.Storage.BackupFile(rel, d.LongLength, Mordor.Core.Storage.WorldBackups.Sha256Of(d));
+            }).ToList();
+            var want = saved.Select(x => new Mordor.Core.Storage.BackupFile(x.Rel, x.Data.LongLength, Mordor.Core.Storage.WorldBackups.Sha256Of(x.Data)));
+            return Mordor.Core.Storage.WorldBackups.WorldHashOf(want) == Mordor.Core.Storage.WorldBackups.WorldHashOf(now);
         }
         catch { return false; }
     }

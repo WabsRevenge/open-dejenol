@@ -333,7 +333,6 @@ public static partial class SelfCheckProbe
                 ("SaveJournal.cs", "File.WriteAllBytes(temp, all[from..])", "saves-journal.log's newest half, to a .tmp moved over it; not a save, and never journalled itself"),
                 ("CharacterLog.cs", "new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)", "a character log written whole: SafeFile's temp, flush and rename, with the read back before the rename (SAVES-0.2.md 4.9)"),
                 ("CharacterLog.cs", "return new FileStream(path, mode, access, FileShare.Read)", "a character log's append: one write at the end it checked, flushed (SAVES-0.2.md 4.7)"),
-                ("Converter.Backup.cs", "new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)", "an event backup zip: its own .tmp, flushed, checked entry by entry, renamed (SAVES-0.2.md 7.3, 8)"),
                 ("WorldBackups.cs", "new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)", "a backup zip written whole: temp, flush, read back and checked against its manifest, then renamed (SAVES-0.2.md 8)"),
             };
             string core = Path.Combine(PortTree.Root, "src", "Mordor.Core");

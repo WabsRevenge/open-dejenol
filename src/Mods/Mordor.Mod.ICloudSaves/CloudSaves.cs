@@ -200,7 +200,7 @@ public sealed class CloudSaves
     }
 
     private static string BackupNote(CloudSync sync) =>
-        $"This Mac's saves are copied to a saves-backup folder beside {sync.SavesDir} first, and OpenDejenol closes afterwards so that everything starts from the restored world.";
+        $"This Mac's saves are backed up first, into the backups folder in {sync.SavesDir} (a before-icloud-restore zip), and OpenDejenol closes afterwards so that everything starts from the restored world.";
 
     /// <summary>
     /// What a snapshot from OpenDejenol 0.1 (<see cref="EntryState.FromV01"/>) adds to a question: it is
@@ -238,7 +238,7 @@ public sealed class CloudSaves
         }
         int b = await menu.Ask(Title, "This Mac's saves and iCloud's have both changed since they were last synced. Which world do you want to play?\n\n"
                                     + $"{theirs}\n{mine}\n\nBoth are kept whichever you choose: the other stays in iCloud as an earlier version, "
-                                    + "or in a saves-backup folder.",
+                                    + "or in a backup in the saves folder's backups folder.",
                                "Use iCloud's", "Keep this Mac's", "Decide later");
         if (b == 0)
         {
@@ -302,7 +302,7 @@ public sealed class CloudSaves
         }
         int k = await menu.Ask(Title, r.Message + "\n\nThe restore you asked for can still wait for the next start. If it waits, nothing is uploaded "
                                     + "from this Mac until then, and restoring it then replaces whatever you play now (this Mac's saves are "
-                                    + "copied to a saves-backup folder first). If you cancel it, this Mac's saves are uploaded as usual and the "
+                                    + "backed up into the saves folder's backups folder first). If you cancel it, this Mac's saves are uploaded as usual and the "
                                     + "snapshot stays in iCloud, where the iCloud Saves window can ask for it again.",
                                "Keep it waiting", "Cancel the restore");
         if (k == 1)

@@ -279,7 +279,7 @@ public static partial class SelfCheckProbe
         // the backup holds every 0.1 file, byte for byte
         var zipped = new SortedDictionary<string, string>(StringComparer.Ordinal);
         using (var a = ZipFile.OpenRead(Path.Combine(s, r.Backup ?? "x")))
-            foreach (var e in a.Entries.Where(e => !e.FullName.EndsWith('/')))
+            foreach (var e in a.Entries.Where(e => !e.FullName.EndsWith('/') && e.FullName != WorldBackups.ManifestName))
             {
                 using var st = e.Open();
                 zipped[e.FullName] = Convert.ToHexString(SHA256.HashData(st));
@@ -288,6 +288,11 @@ public static partial class SelfCheckProbe
         Check("Converter in place: the backup zip holds every 0.1 file and nothing else, byte for byte",
               $"{r.Backup} {zipped.Count == ownFiles.Count && ownFiles.All(kv => zipped.TryGetValue(kv.Key, out var h) && h == kv.Value)}",
               "backups/before-conversion-20261128-120355.zip True");
+        byte[] convZip = File.ReadAllBytes(Path.Combine(s, r.Backup ?? "x"));
+        Check("Converter in place: the backup is step 8's (WorldBackups.TakeEntries): checked against its manifest, listed as before-conversion, never restored as a world",
+              $"{WorldBackups.Verify(convZip, out var convManifest, entries: true) ?? "sound"} {convManifest?.Kind} {WorldBackups.List(s).Count(b => b.Kind == "before-conversion")} "
+              + $"{WorldBackups.Verify(convZip, out _) ?? "sound"}",
+              "sound before-conversion 1 it is a backup of files outside the world (the 0.1 files before a conversion), not of a world");
 
         // nothing more to do on the next start; nothing stray
         Check("Converter in place: the next start finds a world, no stray 0.1 files, nothing offered", $"{Converter.Survey(s)} {Converter.ProgressFiles(s).Count}", "World 0");
