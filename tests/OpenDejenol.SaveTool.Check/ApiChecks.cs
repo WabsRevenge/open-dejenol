@@ -15,7 +15,7 @@ namespace SaveToolCheck;
 /// boxes, its uniqueness across case and NFC, the record it appends and the history that shows it,
 /// the references it rewrites when asked and only then, the backup before it; Clear Review; the
 /// refusals of a corrupted log and of a log changed since it was read; world.lock honoured both ways;
-/// the check's findings; the history's changes and its bug report.
+/// the check's findings; the history's changes.
 /// </summary>
 internal static class ApiChecks
 {
@@ -263,17 +263,6 @@ internal static class ApiChecks
         True("\"as at record 2\": the name then Aldric, gold 742.5", h.StateText(2) is string s2 && s2.Contains("\"Name\": \"Aldric\"") && s2.Contains("\"GoldOnHand\": 742.5"), h.StateText(2));
         var hg = CharacterHistory.Read(File.ReadAllBytes(tw.LogPath("Gone")), tw.Id("Gone"));
         Check("a corrupted log's history: the records before the bad one, and why", (hg.Records.Count, hg.Corruption?.Reason, hg.Corruption?.Line), (1, (LogDamage?)LogDamage.HashMismatch, (int?)2));
-        string zipPath = Path.Combine(scratch, "bug-report.zip");
-        CharacterHistory.SaveBugReport(zipPath, tw.Id("Aldric"), File.ReadAllBytes(tw.LogPath("Aldric")), "Save Tool test");
-        using (var zip = ZipFile.OpenRead(zipPath))
-        {
-            Check("the bug report: the log and about.txt", string.Join(" ", zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal)), $"{tw.Id("Aldric")}.jsonl about.txt");
-            using var s = zip.GetEntry(tw.Id("Aldric") + ".jsonl")!.Open();
-            var m = new MemoryStream();
-            s.CopyTo(m);
-            Check("...the log as it is on disk, byte for byte", Convert.ToHexString(m.ToArray()), Convert.ToHexString(File.ReadAllBytes(tw.LogPath("Aldric"))));
-        }
-        True("...never over an existing file", Throws(() => CharacterHistory.SaveBugReport(zipPath, tw.Id("Aldric"), File.ReadAllBytes(tw.LogPath("Aldric")), "x")));
 
         // ---- a zip of a 0.2 world opens read-only
         string zipWorld = Path.Combine(scratch, "world.zip");

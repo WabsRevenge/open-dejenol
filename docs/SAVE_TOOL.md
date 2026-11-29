@@ -70,8 +70,11 @@ changed since the world was opened is not written: open it again.
 **History.** Every record of a character's log, newest first: seq, time (UTC), cause, detail, and for
 the one chosen each field it changed, old value and new (`Stats[Int]: 11 -> 12`; for an array of the
 same length only the elements that differ, `Pack[2]: null -> {"ItemId":9}`). **Show the character
-as at this record** shows the whole character after it. **Save for a bug report** writes a zip of the
-log as it is on disk and a note of what the tool read of it. A corrupted log is shown up to the
+as at this record** shows the whole character after it. **Show file (`<id>.jsonl`)** opens the system's
+file manager on the log file - chosen in Explorer and Finder, its folder on Linux - to open in a text
+editor or attach to a bug report (the owner's call, 2026-11-29: it replaced a "Save for a bug report"
+zip). After a daily compaction the file is one line naming the backup that holds the older records.
+A corrupted log is shown up to the
 record before the failing one, with where and why.
 
 **Check**: the same as `odj-save check`, in a window. **Convert**: the same as `odj-save convert`; for
@@ -273,7 +276,7 @@ later steps plug in there:
 |---|---|---|
 | 6b | characters as `characters/<id>.jsonl` | already what the tool reads and writes (`CharacterLog`); the 6a interim `characters/<name>.json` files list as unreadable |
 | 7 | 0.1 to 0.2 (and in place, with a null `Destination`) | in: `BuiltInConverters`, step 7's `Converter` (new names by 0.1 file through `ConverterOptions.Renames`) |
-| 8 | event backups (and the older history from the daily backups) | every write takes step 8's own `Storage.WorldBackups.TakeEvent` (`before-edit`) directly, checked whole before the write; `CharacterHistory.SaveBugReport` |
+| 8 | event backups (and the older history from the daily backups) | every write takes step 8's own `Storage.WorldBackups.TakeEvent` (`before-edit`) directly, checked whole before the write; the history reads the records before a compaction from the daily backup its compacted line names (`CharacterHistory.WithBackups`) |
 | 10b | the original's DATA to 0.2 and to 0.1 | in: `BuiltInConverters`, step 11's `OriginalReader` then step 7's `Converter.ConvertWorld` (first lines "imported from the original") or `V01Writer`; a DATA folder told by `WorldKind.Original` |
 | 10c | the two remedies for a corrupted log | the History window |
 | 11 | 0.2 to 0.1 and to the original | in: `BuiltInConverters`, step 7's `V02Reader` then step 11's `V01Writer` or `OriginalWriter` (the latter with `BuiltInConverters.OriginalUnverified` said, until a run of the original on a converted folder) |

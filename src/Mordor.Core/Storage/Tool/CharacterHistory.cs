@@ -198,40 +198,4 @@ public sealed class CharacterHistory
         if (Torn != null) yield return $"the last line was cut short ({Torn.Reason}, {Torn.Bytes.Length} bytes at {Torn.Offset}): it is not a record";
         if (Corruption != null) yield return $"CORRUPTED at {Corruption}: the records above are the ones before it";
     }
-
-    /// <summary>
-    /// "Save for a bug report": a zip of the character's log as it is (<c>&lt;id&gt;.jsonl</c>) and an
-    /// <c>about.txt</c> saying what the tool read of it, written through SafeFile (temp, flush, rename);
-    /// never over an existing file. TODO(step 8): the log's older history from the backups, and the
-    /// save journal.
-    /// </summary>
-    public static void SaveBugReport(string zipPath, string id, byte[] log, string by)
-    {
-        if (File.Exists(zipPath)) throw new IOException($"{zipPath} is already there");
-        var h = Read(log, id);
-        var about = new StringBuilder();
-        about.Append("A character's log, saved for a bug report by ").Append(by).Append('\n');
-        about.Append("id: ").Append(id).Append('\n');
-        about.Append("records: ").Append(h.Records.Count.ToString(CultureInfo.InvariantCulture)).Append('\n');
-        if (h.Records.Count > 0)
-            about.Append("last: seq ").Append(h.Records[^1].Seq.ToString(CultureInfo.InvariantCulture)).Append(", hash ").Append(h.Records[^1].Entry.Hash)
-                 .Append(", ").Append(h.Records[^1].TimeText).Append(" UTC\n");
-        about.Append("corrupted: ").Append(h.Corruption?.ToString() ?? "no").Append('\n');
-        about.Append("torn tail: ").Append(h.Torn == null ? "no" : $"{h.Torn.Bytes.Length} bytes at {h.Torn.Offset} ({h.Torn.Reason})").Append('\n');
-        about.Append("The log holds the character's name and anything typed into the game (companions' names, ")
-             .Append("the details of its saves). Look it over before you attach it anywhere public.\n");
-
-        var buffer = new MemoryStream();
-        {
-            using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
-            {
-                var e = zip.CreateEntry(id + CharacterLog.Extension, CompressionLevel.Optimal);
-                using (var s = e.Open()) s.Write(log, 0, log.Length);
-                var a = zip.CreateEntry("about.txt", CompressionLevel.Optimal);
-                byte[] text = new UTF8Encoding(false).GetBytes(about.ToString());
-                using (var s = a.Open()) s.Write(text, 0, text.Length);
-            }
-        }
-        SafeFile.WriteAllBytes(zipPath, buffer.ToArray());
-    }
 }

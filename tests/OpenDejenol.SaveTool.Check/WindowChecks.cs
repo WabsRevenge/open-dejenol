@@ -19,7 +19,7 @@ namespace SaveToolCheck;
 /// The Save Tool's windows in Avalonia's headless platform, with the tool's own application (its
 /// Fluent theme and accent): the main window on a 0.2 world, read-only on a locked one and on 0.1
 /// saves; the rename box refusing and accepting, and renaming; the history of a character and of a
-/// corrupted log, "as at" and the bug report; the check's window; the convert box. Each drawn in
+/// corrupted log, "as at" and Show file; the check's window; the convert box. Each drawn in
 /// Light and in Dark, its ground held to the game's role colour, and saved as a PNG when asked.
 /// </summary>
 internal static class WindowChecks
@@ -162,9 +162,14 @@ internal static class WindowChecks
         var page = hw.ShowAsAt();
         True("\"as at\" this record: Aldric with Int 12 and his gold then", page?.Content is TextBox { Text: var t } && t!.Contains("\"GoldOnHand\": 742.5") && t.Contains("\"Name\": \"Aldric\""));
         if (page != null) { Shot(page, "as-at-dark"); page.Close(); }
-        string zip = Path.Combine(scratch, "window-bug-report.zip");
-        Check("\"Save for a bug report\": written", hw.SaveBugReport(zip), null);
-        using (var z = ZipFile.OpenRead(zip)) Check("...the log and about.txt", z.Entries.Count, 2);
+        Check("\"Show file\": the button names the log file, and it is the character's log", (hw.ShowFileButton.Content, hw.LogFile), ((object?)$"Show file ({tw.Id("Aldric")}.jsonl)", tw.LogPath("Aldric")));
+        var onWindows = FileReveal.StartFor(tw.LogPath("Aldric"), windows: true, macOS: false);
+        var onMac = FileReveal.StartFor(tw.LogPath("Aldric"), windows: false, macOS: true);
+        var onLinux = FileReveal.StartFor(tw.LogPath("Aldric"), windows: false, macOS: false);
+        Check("...Windows: Explorer with the file chosen", (onWindows.FileName, onWindows.Arguments), ("explorer.exe", $"/select,\"{Path.GetFullPath(tw.LogPath("Aldric"))}\""));
+        Check("...macOS: Finder with the file chosen", (onMac.FileName, string.Join(" ", onMac.ArgumentList)), ("open", "-R " + Path.GetFullPath(tw.LogPath("Aldric"))));
+        Check("...Linux: the folder holding it", (onLinux.FileName, string.Join(" ", onLinux.ArgumentList)), ("xdg-open", Path.GetDirectoryName(Path.GetFullPath(tw.LogPath("Aldric")))));
+        Check("...a file gone: said, nothing started", FileReveal.Show(Path.Combine(scratch, "gone.jsonl"))?.Contains("is not there any more"), true);
         hw.Close();
         main.CharacterList.SelectedItem = rows.First(x => x.Id == tw.Id("Gone"));
         Pump();

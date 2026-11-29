@@ -10,7 +10,7 @@ namespace OpenDejenol.SaveTool;
 /// <summary>
 /// A character's history (docs/design/SAVES-0.2.md 10.2): every record of its log - seq, time, cause,
 /// detail, version - and, for the one chosen, each field it changed with the old value and the new;
-/// the character as at that record; and "Save for a bug report", a zip of the log. A corrupted log is
+/// the character as at that record; and "Show file", the log file shown in the system's file manager (to attach to a bug report, say). A corrupted log is
 /// shown up to the record before the failing one, with why.
 /// </summary>
 public sealed class HistoryWindow : Window
@@ -26,7 +26,7 @@ public sealed class HistoryWindow : Window
     internal TextBlock Changes { get; }
     internal TextBlock Banner { get; }
     internal Button AsAtButton { get; }
-    internal Button BugReportButton { get; }
+    internal Button ShowFileButton { get; }
 
     public HistoryWindow(ToolWorld world, ToolCharacter character, CharacterHistory history, string by)
     {
@@ -64,14 +64,14 @@ public sealed class HistoryWindow : Window
 
         Changes = new TextBlock { FontFamily = ToolUi.Mono, FontSize = 12, Foreground = ToolPalette.Text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         AsAtButton = ToolUi.Button("Show the character as at this record", () => ShowAsAt());
-        BugReportButton = ToolUi.Button("Save for a bug report...", async () => await PickBugReport());
+        ShowFileButton = ToolUi.Button($"Show file ({Path.GetFileName(_character.File)})", async () => await ShowFile());
 
         var top = new DockPanel();
         DockPanel.SetDock(heading, Dock.Top);
         top.Children.Add(heading);
         top.Children.Add(new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(1), Child = Records });
         var bottom = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 8, 0, 0), Children = { AsAtButton, BugReportButton } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 8, 0, 0), Children = { AsAtButton, ShowFileButton } };
         DockPanel.SetDock(buttons, Dock.Bottom);
         bottom.Children.Add(buttons);
         bottom.Children.Add(new Border
@@ -124,30 +124,11 @@ public sealed class HistoryWindow : Window
         return page;
     }
 
-    private async Task PickBugReport()
-    {
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Save for a bug report",
-            SuggestedFileName = $"{_character.Id}-history.zip",
-            DefaultExtension = "zip",
-            FileTypeChoices = new[] { new FilePickerFileType("Zip") { Patterns = new[] { "*.zip" } } },
-        });
-        if (file?.TryGetLocalPath() is not string path) return;
-        string? error = SaveBugReport(path);
-        await ToolUi.Tell(this, "Save for a bug report", error ?? $"Saved: {path}\n\nIt holds the character's log as it is, and a note of what the tool read of it.");
-    }
+    /// <summary>The character's log file, as "Show file" shows it: its path in full (the world keeps it relative to the folder).</summary>
+    internal string LogFile => Path.GetFullPath(Path.Combine(_world.Source, _character.File));
 
-    /// <summary>The zip written to <paramref name="path"/>; null when it was, else why not.</summary>
-    internal string? SaveBugReport(string path)
+    private async Task ShowFile()
     {
-        try
-        {
-            if (File.Exists(path)) File.Delete(path);   // the picker has asked about replacing it
-            byte[] log = _world.LogBytes(_character.Id) ?? throw new IOException("the log is gone from the world");
-            CharacterHistory.SaveBugReport(path, _character.Id, log, _by);
-            return null;
-        }
-        catch (Exception e) { return $"It could not be saved: {e.Message}"; }
+        if (FileReveal.Show(LogFile) is string error) await ToolUi.Tell(this, "Show file", error);
     }
 }
