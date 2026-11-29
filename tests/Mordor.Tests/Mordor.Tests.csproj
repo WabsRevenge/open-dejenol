@@ -17,6 +17,11 @@
   </PropertyGroup>
   <Import Project="..\..\src\Mods\ShipMods.targets" />
 
+  <!-- the original-Mordor fixture's generator (tests/fixtures/README.md), so selfcheck can build it again and hold the committed zip to it -->
+  <ItemGroup>
+    <Compile Include="..\fixtures\original-data-generator\OriginalDataFixture.cs" Link="Fixtures\OriginalDataFixture.cs" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
