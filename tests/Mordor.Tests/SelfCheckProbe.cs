@@ -5244,6 +5244,8 @@ public static partial class SelfCheckProbe
         Section(() => SaveFolderChecks(dir));
         Section(() => V01ReaderChecks(dir));
         Section(() => ConverterChecks(dir));
+        Section(() => OriginalFixtureChecks(dir));
+        Section(() => DownConversionChecks(dir));
         Section(() => CharacterIdsChecks(dir));
         Section(() => FixtureChecks(dir));
         Section(() => GameDataChecks(dir));

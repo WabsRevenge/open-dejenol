@@ -93,3 +93,45 @@ world file as above with the **single `dungeon.json`** (rooms on levels 1 and 2,
 `saves-format.json` (`0.1.7`), `settings.ini`, `mods.log`, `last-good/`, and all three mods' files in
 their own shapes: `cartographer.json`, `dpsmeter.json` and `kaizen.json` (BuffLists: Cyrus's buff
 list). No hard cases.
+
+## original-data.zip: the original game's DATA folder
+
+An invented save folder of the 1995 game (the 0.2.0 design, section 12), for reading the original's
+saves (`Storage.OriginalReader`, the import's `OriginalSaves`) and writing them back
+(`Storage.OriginalWriter`). CI has no original data; this stands in for it. Every name and number in
+it is made up; nothing of the real game's saves or data was used.
+
+| File | SHA-256 | Entries |
+|---|---|---|
+| `original-data.zip` | `ef9510fc80a3755840334b271df72ffecafce1cedd20598e59b3320666290d4c` | 10 |
+
+**Unlike the 0.1 fixtures it is built, not recorded**: `original-data-generator/OriginalDataFixture.cs`
+writes every file byte by byte at the `VbLayout` offsets, the way the import's own checks build
+theirs (`SelfCheckProbe.Import.cs`), against the FixtureGame's tables (its items, monsters, MDATA3
+and MDATA5 stamps and MDATA11 area counts). The selfcheck builds it again and holds the committed zip
+to it entry for entry (`SelfCheckProbe.OriginalFixture.cs`); the zip's own bytes depend on the
+compressor, the entries do not. To make it again (it is not written over an existing file):
+
+```
+dotnet run --project tests/fixtures/original-data-generator -- tests/fixtures/original-data.zip
+```
+
+The generator writes the FixtureGame into a new temporary folder, never over a game folder.
+
+What it holds, the ten files the original keeps in `DATA`:
+
+- **MDATA4** (count 6): `Aldric` (record 3: Brawler 2 and Nomad 4 on level 2, a sword worn, a cap
+  carried, a ring in the bank, a companion, the Dungeon window placed, a password, Att/Def 2 past
+  what the port works out); record 4 **blanked by a delete** (the name thirty spaces, the rest as
+  the deleted character left it); `Œlwyn` (0x8C, **Windows-1252's Œ**, a C1 control in Latin-1; dead,
+  a raise waiting); `Tam’s Kin` (0x92, the curly apostrophe; poisoned, levitating); `Ghast` and
+  **0x81, a byte 1252 leaves undefined** (a name 0.2 refuses); `Bob` (carrying a body from the
+  morgue list) and **`bob`**; and `Ghost` in a record **past the count**, the file's last and short,
+  which the original never lists.
+- **Every world file**: MDATA6 (two shelves), MDATA7 (the seeded Crashland, Aldric a character
+  master, a guild with none), MDATA8 (deepest level 3, squares stood on and one only seen, 901 Longs
+  a level as sub0536 makes it), MDATA9 (four guild log entries, one with “curly quotes” and a dash),
+  MDATA10 (tallies, a standing group with a chest, an emptied room), MDATA12 (two parties and a
+  forgotten blank group between them), MDATA13 (a creature recorded by `Œlwyn`, an item by
+  `Tam’s Kin`, the rest as sub05AA makes a new file's), MDATA14 (two records set, the rest sub0595's,
+  and "Nothing") and MDATA15 (two pens).

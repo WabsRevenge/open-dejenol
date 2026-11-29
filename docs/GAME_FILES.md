@@ -986,6 +986,13 @@ MAIN.TXT's own, and selfcheck compares each type field for field with MAIN.TXT. 
 by hand are checked too, among them GuildsJoined at 1678 in a character record, the offset seen
 when a copy of MDATA4 was edited.
 
+**Text is Windows-1252.** Names, the guild log, the Library's finders and places and the Hall's
+holders are the Windows ANSI code page, decoded by `Storage.Cp1252` (its own table for 0x80-0x9F,
+no system code pages, so the browser build reads it too): `€ Œ ’ “ ” – —` and the rest read as
+themselves, not as Latin-1's C1 controls (`VbFile.Text`; until 0.2 the import read Latin-1). The five
+bytes 1252 leaves undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D) read as the C1 control of their number: a
+name holding one is refused by the 0.2 name rules and needs a rename.
+
 ### A character, field by field (T5810)
 
 | record | port | notes |
@@ -1054,6 +1061,10 @@ a character whose race or current guild is not in MDATA1). The preview shows the
   offsets (two characters, a deleted record, one past the count, every world file) read back and
   written into a scratch saves folder, field by field, then loaded by the port's own code;
   importing over it again (the backup, a character not confirmed left alone).
+- Always, on the original-Mordor fixture (tests/fixtures/original-data.zip, an invented DATA folder
+  its generator builds at those offsets, held to it entry for entry; tests/fixtures/README.md):
+  `OriginalReader` (the 1252 names, the blanked record, the record past the count, `Bob` and `bob`,
+  every world file) and `OriginalWriter` back (below).
 - With the decompiled source: every type against MAIN.TXT, every file's `Len` against every
   `Open`.
 - With `MORDOR_ORIGINAL_DATA` naming a copy of an original DATA folder (never committed): sizes,
@@ -1068,3 +1079,189 @@ Imported from the developer's own original DATA folder (a copy): one character, 
 pens holding 21 creatures, the twelve guildmasters, 13 squares of level 1 walked, 4 rooms with
 records, 10 creature and 16 item Library records, the twelve Hall records and 15 guild log
 entries - with one note (the Library's found counts) and no warning.
+
+## Converting a world back: to 0.1 and to the original (`V01Writer`, `OriginalWriter`)
+
+A world can always be taken back to an older format (docs/design/SAVES-0.2.md 10.3): every format
+is read into one model, `Storage.SaveWorld`, and written out from it. The readers are `V01Reader`
+(a 0.1 folder or zip) and `OriginalReader` (an original `DATA` folder, through `OriginalSaves` as
+the import reads it); the writers here are `V01Writer` (a 0.1.8 folder) and `OriginalWriter` (an
+original `DATA` folder). Nothing in the game calls them yet; the Save Tool and its `odj-save convert`
+will.
+
+Code: `src/Mordor.Core/Storage/V01Writer.cs`, `OriginalWriter.cs`, `OriginalReader.cs` (with
+`OriginalTables`), `Conversion.cs` (the rules and the result), `Cp1252.cs`.
+
+```
+OriginalTables t = OriginalTables.FromGameFolder(gameDir);   // MDATA3, MDATA5 (and their stamps), MDATA11's area counts
+SaveWorld w = OriginalReader.Read(dataDir, t);                 // or V01Reader.Read(folderOrZip)
+w.AssignIds();                                                 // the writers write from the ids
+var options = new ConversionOptions { Ask = need => PromptForName(need) };   // or none
+options.AddRename("k7m2q9x4h1za=Robin");                       // the CLI's --rename id=name
+ConversionResult r = V01Writer.Write(w, dest, options);        // or OriginalWriter.Write(w, dest, t, options)
+// r.Status: Done, RenamesNeeded (nothing written), NotVerified; r.ExitCode 0, 3, 4
+// r.Renames (what still needs a name, with why), r.Renamed, r.Notes (what was lost), r.Mismatches, r.Report()
+```
+
+**The rules, for both.** The source is only read (the model is read whole first; the writers never
+open the source). The output goes into a folder that is not there yet or is empty; any other
+throws before a file is written (`Conversion.TakeEmptyDestination`). After writing, the folder is read
+back by the reader of its format and compared with what was meant; only then is the status `Done`.
+A character the target cannot hold under its name needs a new name **for that copy**: from
+`ConversionOptions.Renames` (character id to new name, the CLI's `--rename id=name`) or asked one at a
+time through `Ask`; a new name is held to the name rules (above), to every other name in the copy and
+to the target's own rules. While any still needs one, nothing is written and the status is
+`RenamesNeeded` (exit code 3), each listed with its reason. There is no automatic renaming. A rename
+also rewrites the copy's exact references: the roster, parties, guildmasters and a carried body follow
+the id; Hall of Records holders and Library finders that are exactly the old name take the new one.
+
+### To 0.1 (`V01Writer`)
+
+Exactly the layout 0.1.7 and 0.1.8 write (tests/fixtures/README.md): everything at the top of the
+folder - `<name>.json` per character (`Character.SafeFileName`), `roster.json` (the record order, by
+name, `""` a blank slot), `party-<leader>.json` per remembered party (the leader, then the members),
+`automap.json`, the **single `dungeon.json`** with every room (0.1.8's own layout: the rooms, then
+the deepest level, then the tallies), `library.json`, `records.json`, `store.json`,
+`confinement.json`, `guildmasters.json`, `MDATA9.MDR` (the guild log, 0.1's own binary layout) and
+`saves-format.json` (`{"Format": 1, "WrittenBy": "0.1.8"}`). Ids become names: guildmasters, parties
+and a carried body by the characters' current names. The world files are byte for byte what 0.1.8
+writes for the same world; a character is 0.1.8's file without the read-only members 0.1.8 also wrote
+and never read back (`V01Writer.ComputedMembers`: `Title`, `RaceDef`, `AilmentText`, ...) and without
+0.2's `Id`, `Format`, `Review` and `CarryingCharacterId`.
+
+**Names 0.1 cannot hold** (one file a name):
+
+| Case | Reason given |
+|---|---|
+| every character of the name is one a file name may not have (`???`) | its 0.1 file name would be empty |
+| the same file name as another's, ignoring case (`Bob`, `bob`; `Who?` and `Who`) | its 0.1 file, Bob.json, is also "bob"'s, ignoring case: 0.1 keeps one file a name (both are listed; renaming one is enough) |
+| the name of one of 0.1's own files: `roster`, `automap`, `dungeon`, `store`, `library`, `records`, `confinement`, `guildmasters`, `saves-format`; `dungeon-NN`; `party-*`; `kaizen`, `dpsmeter`, `cartographer`, `icloudsaves` | its 0.1 file, kaizen.json, is a bundled mod's file (or one of the world's files, a dungeon level's file, a remembered party's file) |
+
+Names 0.1 stored as they were need nothing: a pasted `"`, a zero-width space, 31 characters, an emoji.
+
+### To the original (`OriginalWriter`)
+
+The ten files of the original's `DATA` folder, laid out as the original's own `Put`s lay them
+(`VbLayout`, "How a record is read" above) - the import's tables read the other way:
+
+| file | written |
+|---|---|
+| MDATA4 | record 1 the stamp `"1.1"` (exactly: any other makes mdrBetaUpdate convert every character, MAINMOD.BAS:155), record 2 the count of characters, then the roster's slots from record 3: a character's T5810, or a blank slot as the original's delete leaves one (the name thirty spaces, FRMMENU.BAS:191), so the record numbers hold. The count is exactly the characters written - every loader walks the count's worth of names, and VB's `RTrim` takes only spaces off, so a record of NULs would be a character. Trailing blank slots are left off |
+| MDATA6, MDATA15 | the stamp, MDATA3's (MDATA5's) record 2 - a different one makes the original re-map the file by Id (MODULE1.BAS:781-787) - the count, then a shelf (pen) per table index: the index and Id when stocked, the counts by alignment |
+| MDATA7 | the stamp, then per guild at record guild + 2 a variable-length name and an Integer level; `""` for a guild with no master (the original's own delete writes the masters it re-appoints from record 2 onwards, over guild 0's seat; this writes each at its place) |
+| MDATA8 | the stamp, the deepest level reached, then 901 Longs a level as sub0536 makes the file: recorded flags, the squares worked out, the been-here bit (23) |
+| MDATA9 | an Integer count, then each entry an Integer guild, a Long day, an Integer length and the text with no prefix (sub0578) |
+| MDATA10 | 15, the fifteen tallies (a level with none gets its area count from MDATA11, as sub04A3 starts it), then fifteen levels of 200 areas of four T4E8B and a T4F0B (size 420,436) |
+| MDATA12 | an Integer count, then four variable-length names a party, the leader first, `""` for none; parties in the leader's record order |
+| MDATA13 | the stamp, the monster and item counts, the monsters and items **found** (the records with a grade, as the game counts them up), then a T5BF1 per monster and per item table index; an empty one as a new file's (the Id, name and place in spaces, M5C14 0 for a creature and -1 for an item) |
+| MDATA14 | no stamp (sub0595 writes the first record over it): the twelve records, then "Nothing" |
+
+**A character record, the other way round.** Everything the import reads is written back to its
+field (the table "A character, field by field" above, X and Y one more, guild experience into the
+character's own M579B and its guild's slot, a companion's Att and Def the monster's, Unaligned as
+-1). What the original keeps in the record and the port works out is worked out here as the
+original would hold it: Att and Def (base, stats, the best guild, the gear, and `ADShift`), StatMods,
+each guild's Att and Def as Singles (`Rules.GuildADSingle`), the experience cap M5970 (fn13ED), the
+A/D interval M59A1, the hands in use M5700, worn per class M586D, the weapon slots M5997
+(sub0F74's counting), ItemEffects and ItemResistances (gatherItemEffects), Resistances
+(recomputeEffects: the race's, 90 for a fitting item's, a spell's if higher) and the record number
+M5962. Fixed strings are padded with spaces, as VB pads an assigned one; the raiser's name is left
+as NULs when there is none, as a new character's is. M5914(1), which nothing the port knows reads,
+is True as creation sets it. Empty companion slots are a new character's (`" "`, Ref -1, M57D4 -1);
+Companions(4), Pack(40), M5860(40) and M5958(20) stay zero.
+
+**Names the original cannot hold:**
+
+| Case | Reason given |
+|---|---|
+| a character Windows-1252 has not (`Жан`, an emoji, a zero-width space) | it has a character the original's code page, Windows-1252, has not: Ж (U+0416) |
+| one of the five bytes 1252 leaves undefined (read from the original as a control) | ... has not: U+0081 |
+| more than 30 bytes in 1252 | it is 31 bytes in Windows-1252, longer than the original's 30 (Name As String * 30) |
+| a vertical bar | it has a \|, which the original refuses in a name (CHARCREA.BAS:129) |
+| a `"` | it has a ", which the original's name box does not take (CHARCREA.BAS:420-424) |
+| a space at the end | it ends in a space, which the original's fixed-length name drops |
+| the same name as another ignoring case (`Bob`, `bob`) | it is the same name as "bob" ignoring case: the original loads a character by its name ignoring case (fn04CD), so only one would load |
+
+**History text** - Hall of Records holders, guildmaster names, Library finders and places, the guild
+log, a raiser's name, a companion's name - is written in 1252 with `?` for each character it has
+not, and a note naming each field. The five undefined bytes, which the reader gives as controls, go
+back to the bytes they were.
+
+### What is lost, each way
+
+| | to 0.1 | to the original |
+|---|---|---|
+| ids | not carried: 0.1 refers by name | not carried: by name and record |
+| mods | their data not carried (0.1 mods start empty) | not carried; the characters' `Mods` tag dropped |
+| `Review` flags | dropped, said | dropped, said |
+| settings, logs, last-good, backups, the player's files | not carried (the source keeps them) | not carried |
+| a character that did not read | not written, said | not written, said |
+| a carried body | kept when it is a character of the world, by name; else put down | put down (the original keeps it by morgue-list place and puts it down at the next load, fn04CD) |
+| the port's own records | - | the creatures and items seen, the character's own explored squares, a bank past forty slots, a password past ten characters |
+| the automap | - | squares past fifteen levels of 30 by 30; flags and worked-out squares become one word |
+| the rooms | - | room stamps from double to Single (M4EE6); groups past a room's four records; areas past 200 |
+| the Library | - | records of nothing in the tables; the found counts are counted afresh |
+| the remembered parties | - | a forgotten (blank) group; the count is the groups written |
+| a deleted MDATA4 record | - | what it held besides the blank name |
+| shelves, pens | - | items or creatures not in the tables |
+| guild log | - | entries past the Integer count, 32,767 |
+
+The other direction (original to 0.1 and 0.2) is lossy as the import is: the fields the port works
+out, a carried body, the Library's found counts, MORDOR.INI; and `OriginalReader` also leaves out
+a character the port cannot read (its race or current guild not in MDATA1) and the record past the
+count. Each reader's notes say so.
+
+### The manual check before the original writer is offered
+
+No test runs the original on a written folder: CI has no game, and the original checks its files
+in ways only it can show. Before the Save Tool offers "to the original", a written folder is run
+in the original under OTVDM (private: docs/RUNNING-THE-ORIGINAL.md), from a copy, never a real
+`DATA` folder:
+
+1. Write the original fixture (tests/fixtures/original-data.zip, read with `OriginalReader` and
+   renamed as the selfcheck does) and a real world converted from 0.2 or 0.1 into new folders;
+   copy each in turn into the OTVDM install's `DATA` with the game's own MDATA1, 2, 3, 5 and 11.
+2. **Start.** No "versions are different" box (MDATA6, 7, 15), no "Error reading" and no rebuild
+   of MDATA13 (its counts against the tables). mdrBetaUpdate must not run (MDATA4's stamp "1.1"): the
+   characters keep their gear equipped and their place in the dungeon.
+3. **Character List and Load**: every character, in record order, the deleted slot absent, no
+   NUL-named phantom; each loads with its password (none asked when there is none).
+4. **Each character's screens** against the port's own Char page on the same world: race, guilds
+   and levels, the guild list's A/D, Att and Def, stats and their modifiers, hits, spell points,
+   gold and bank, pack and bank items with their charges and ID levels, equipped and cursed marks,
+   companions and their hits, resistances on the toolbar, ailments, kills and deaths, age.
+5. **Equip and unequip** an item and see Att/Def, the hands count and the resistances move by the
+   item's own amounts and come back (the counters M5700, M586D, M5997, ItemEffects and
+   ItemResistances were written as the original keeps them).
+6. **The world**: the store's stock and the Confinement's pens; the guild halls' masters; the Hall
+   of Records; the Library's records and finders (the 1252 names right, `?` where a name had none);
+   the guild log's lines and their days; the automap of a level walked; a room with a standing
+   group.
+7. **Play a little**: leave town, fight, return, save and quit; the files must reload in the
+   original and read back with `OriginalReader` with no Refused note.
+
+Anything that differs is a fault of the writer (or of the import's table), not of the original.
+
+### Tests
+
+`selfcheck`, the down-conversion section (`SelfCheckProbe.DownConversion.cs`), on the two fixtures
+and the FixtureGame's tables:
+
+- **original -> model -> original**: the rename prompts first (`Bob`, `bob`, the 0x81 name; nothing
+  written, exit code 3), then with `--rename`s: written and verified; MDATA6, 7, 8, 9, 10, 13, 14 and
+  15 byte for byte the fixture's; MDATA12 the fixture's but for its forgotten group; each MDATA4
+  record differing from the fixture's only in the fields the original works out, the renames, M5962
+  and a put-down body (named field by field); a deleted record the original's blank; read and written
+  again, the same bytes; every field the port keeps equal (`OriginalWriter.Compare`); the source
+  untouched. The same world to 0.1, verified.
+- **a character record's golden bytes**: a small hand-made character, its fields at their offsets and
+  the whole record's hash.
+- **0.1.8 -> model -> 0.1**: the rename prompts (`Bob`, `bob`, `kaizen`), then written and verified;
+  the folder taken for a 0.1 one by the current game (`SaveFolder.Detect`, `SaveFolder.V01.OwnEntries`);
+  the world files byte for byte 0.1.8's own; each character 0.1.8's file but for `ComputedMembers`;
+  read back, every character equal by name and the shared world equal; the losses said; the fixture
+  untouched.
+- **0.1.8 -> original**: the names the original cannot hold, each with its reason, then verified.
+- **the rename prompts, rule by rule** for both targets, with the exact reasons; a new name held to
+  the name rules, the copy's other names and the target's rules; the prompt asked one at a time.
+- **a destination that is not empty** refused by both writers, and left as it was.

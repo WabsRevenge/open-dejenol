@@ -236,8 +236,13 @@ public sealed class VbFile
         return Text(record.AsSpan(at + 2, len));
     }
 
-    /// <summary>The 1995 game's strings are the Windows ANSI code page; its names are plain ASCII.</summary>
-    public static string Text(ReadOnlySpan<byte> bytes) => Encoding.Latin1.GetString(bytes);
+    /// <summary>
+    /// The 1995 game's strings are the Windows ANSI code page, Windows-1252 (Storage.Cp1252): the
+    /// bytes 0x80-0x9F are its typographic characters (the euro sign, curly quotes, dashes), not
+    /// Latin-1's C1 controls; the five bytes 1252 leaves undefined still read as controls
+    /// (docs/design/SAVES-0.2.md 6.3).
+    /// </summary>
+    public static string Text(ReadOnlySpan<byte> bytes) => Storage.Cp1252.Decode(bytes);
 
     /// <summary>A fixed string as the game compares it, <c>RTrim</c>: trailing spaces (and NULs, from a record never written) off.</summary>
     public static string RTrim(string s) => s.TrimEnd(' ', '\0');
