@@ -287,6 +287,67 @@ public sealed class CharacterDraft
         }
     }
 
+    /// <summary>
+    /// The changes between a character and its edit, one line each ("Strength: 12 → 24", "Brawler joined,
+    /// level 1", "Pack slot 5: (empty) → Test Sword, Good, ..."), for the editor's confirmation.
+    /// </summary>
+    internal static List<string> Describe(Character b, Character a, ToolGameData data)
+    {
+        var lines = new List<string>();
+        void Line(string what, object? was, object? now)
+        {
+            string w = Convert.ToString(was, CultureInfo.InvariantCulture) ?? "", n = Convert.ToString(now, CultureInfo.InvariantCulture) ?? "";
+            if (w != n) lines.Add($"{what}: {w} → {n}");
+        }
+        Line("Race", b.Race, a.Race);
+        Line("Alignment", b.Alignment, a.Alignment);
+        for (int i = 0; i < 6; i++) Line(RaceData.StatNamesLong[i], b.Stats.ElementAtOrDefault(i), a.Stats.ElementAtOrDefault(i));
+        Line("Gold on hand", Money(b.GoldOnHand.ToDecimal()), Money(a.GoldOnHand.ToDecimal()));
+        Line("Gold in the bank", Money(b.GoldInBank.ToDecimal()), Money(a.GoldInBank.ToDecimal()));
+
+        Line("Active guild", b.Guilds.FirstOrDefault()?.Guild, a.Guilds.FirstOrDefault()?.Guild);
+        foreach (var m in a.Guilds)
+        {
+            var w = b.Guilds.FirstOrDefault(g => g.Guild == m.Guild);
+            if (w == null) { lines.Add($"{m.Guild} joined, level {m.Level}"); continue; }
+            Line($"{m.Guild} level", w.Level, m.Level);
+            Line($"{m.Guild} experience", Whole(w.Experience), Whole(m.Experience));
+        }
+        foreach (var w in b.Guilds.Where(w => a.Guilds.All(g => g.Guild != w.Guild))) lines.Add($"{w.Guild} left");
+
+        string SlotText(InventorySlot? s) => s == null || s.ItemId == 0 && !s.Equipped ? "(empty)"
+            : string.Join(", ", new[] { data.ItemName(s.ItemId), s.Alignment.ToString(), Loot.IdLevelName(s.Known).ToLowerInvariant(), $"{s.Charges} charges", s.Equipped ? "worn" : null, s.SlotCursed ? "cursed" : null }.Where(x => x != null));
+        void Slots(string what, IReadOnlyList<InventorySlot?> was, IReadOnlyList<InventorySlot?> now, int first)
+        {
+            for (int i = 0; i < Math.Max(was.Count, now.Count); i++)
+            {
+                var x = i < was.Count ? was[i] : null;
+                var y = i < now.Count ? now[i] : null;
+                if (!SameSlot(x, y)) lines.Add($"{what} {i + first}: {SlotText(x)} → {SlotText(y)}");
+            }
+        }
+        Slots("Pack slot", b.Pack, a.Pack, 0);
+        Slots("Bank slot", b.Bank, a.Bank, 1);
+
+        string[] facings = { "North", "East", "South", "West" };
+        string Where(Character c) => c.DungeonLevel == 0 ? "town"
+            : $"level {c.DungeonLevel} ({c.X}, {c.Y}), facing {(c.Facing is >= 1 and <= 4 ? facings[c.Facing - 1] : c.Facing.ToString(CultureInfo.InvariantCulture))}";
+        Line("Location", Where(b), Where(a));
+
+        Line("Poisoned", b.Poisoned ? "yes" : "no", a.Poisoned ? "yes" : "no");
+        Line("Poison level", b.PoisonLevel, a.PoisonLevel);
+        Line("Diseased", b.Diseased ? "yes" : "no", a.Diseased ? "yes" : "no");
+        Line("Disease level", b.DiseaseLevel, a.DiseaseLevel);
+        Line("Paralysis level", b.ParalysisLevel, a.ParalysisLevel);
+
+        string CompanionText(Companion? c) => c == null ? "(empty)"
+            : $"{data.MonsterName(c.Ref)}, {c.Alignment}, {c.Hits}/{c.MaxHits} hits, binding {c.BindingLevel}";
+        for (int i = 0; i < CompanionSlots.Slots; i++) Line($"Companion slot {i + 1}", CompanionText(b.Companions[i]), CompanionText(a.Companions[i]));
+        return lines;
+    }
+
+    private static string Whole(long n) => n.ToString("#,0", CultureInfo.InvariantCulture);
+
     /// <summary>A short line of what a part holds, for the editor's summary.</summary>
     public static string Money(decimal m) => m.ToString("#,0.####", CultureInfo.InvariantCulture);
 }

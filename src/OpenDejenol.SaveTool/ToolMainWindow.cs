@@ -22,7 +22,7 @@ public static class ToolPages
 /// <summary>
 /// The Save Tool's window (docs/SAVE_TOOL.md): the world open and what it is, a banner when it is
 /// read-only and why, and its characters - id, name, version, status, records, last saved - with
-/// Rename, Upgrade, Edit, Delete and History; Check, Convert and Import for the whole world.
+/// Upgrade, Delete and History, and a double-click to edit; Check, Convert and Import for the whole world.
 /// </summary>
 public sealed class ToolMainWindow : Window
 {
@@ -44,7 +44,6 @@ public sealed class ToolMainWindow : Window
     internal TextBlock DetailText { get; }
     internal TextBlock StatusText { get; }
     internal TabControl Pages { get; }
-    internal Button RenameButton { get; }
     internal Button UpgradeButton { get; }
     internal Button HistoryButton { get; }
     internal Button CheckButton { get; }
@@ -52,7 +51,8 @@ public sealed class ToolMainWindow : Window
     internal Button ImportButton { get; }
     internal Button GameDataButton { get; }
     internal TextBlock GameDataText { get; }
-    internal Button EditButton { get; }
+    /// <summary>Whether a double-click on the character chosen opens the editor.</summary>
+    internal bool CanEdit { get; private set; }
     internal Button DeleteButton { get; }
 
     /// <summary>The game's tables the editor reads (the game folder chosen in the tool), or null when none could be read.</summary>
@@ -109,7 +109,7 @@ public sealed class ToolMainWindow : Window
                 ToolUi.Text(r.Records, ToolPalette.Muted), ToolUi.Text(r.Saved, ToolPalette.Muted))),
         };
         CharacterList.SelectionChanged += (_, _) => ShowSelected();
-        CharacterList.DoubleTapped += async (_, _) => { if (EditButton.IsEnabled) await EditSelected(); };
+        CharacterList.DoubleTapped += async (_, _) => { if (CanEdit) await EditSelected(); };
         FirstHeading = ToolUi.Text("Id", ToolPalette.Caption, bold: true);
         var heading = ToolUi.Row(Columns,
             FirstHeading, ToolUi.Text("Name", ToolPalette.Caption, bold: true), ToolUi.Text("Version", ToolPalette.Caption, bold: true),
@@ -118,10 +118,8 @@ public sealed class ToolMainWindow : Window
         // over the rows: the list's border and its items' padding
         heading.Margin = new Thickness(13, 0, 13, 4);
 
-        RenameButton = ToolUi.Button("Rename...", async () => await RenameSelected());
         UpgradeButton = ToolUi.Button("Upgrade...", async () => await UpgradeSelected());
         HistoryButton = ToolUi.Button("History...", () => HistorySelected());
-        EditButton = ToolUi.Button("Edit...", async () => await EditSelected());
         DeleteButton = ToolUi.Button("Delete...", async () => await DeleteSelected());
         DetailText = ToolUi.Text("", ToolPalette.Text, wrap: true);
         var side = new StackPanel
@@ -131,8 +129,7 @@ public sealed class ToolMainWindow : Window
             Spacing = 8,
             Children =
             {
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { RenameButton, UpgradeButton } },
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { EditButton, DeleteButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { UpgradeButton, DeleteButton } },
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { HistoryButton } },
                 new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0), Child = DetailText },
             },
@@ -323,10 +320,9 @@ public sealed class ToolMainWindow : Window
         var c = row?.Character;
         bool canWrite = World is { ReadOnly: false };
         DetailText.Text = row == null || row.Details == "" ? "" : $"{row.Name}{(row.Name.Length > 0 ? "\n" : "")}{row.Details}";
-        RenameButton.IsEnabled = canWrite && c != null && c.Status is ToolCharacterStatus.Ok or ToolCharacterStatus.NameClash;
         UpgradeButton.IsEnabled = canWrite && c?.Status == ToolCharacterStatus.V01;
         HistoryButton.IsEnabled = c?.Log != null;
-        EditButton.IsEnabled = canWrite && c is { Status: ToolCharacterStatus.Ok } && GameData != null;
+        CanEdit = canWrite && c is { Status: ToolCharacterStatus.Ok or ToolCharacterStatus.NameClash } && GameData != null;
         DeleteButton.IsEnabled = canWrite && c != null && GameData != null;
     }
 
@@ -339,25 +335,12 @@ public sealed class ToolMainWindow : Window
     }
 
 
-    /// <summary>The rename box for the character chosen; the list read again after a rename.</summary>
-    internal async Task RenameSelected()
-    {
-        if (World is not ToolWorld w || Selected is not ToolCharacter c) return;
-        var dialog = new RenameDialog(w, c);
-        var result = await dialog.ShowDialog<EditResult?>(this);
-        if (result is { Ok: true })
-        {
-            Fill();
-            StatusText.Text = $"Renamed: record {result.Seq} written" + (result.Rewritten is { Total: > 0 } r ? $", and {r}" : "")
-                              + (result.Backup != null ? $". A backup from before it: {Path.GetFileName(result.Backup)}" : "");
-        }
-    }
 
     /// <summary>The upgrade box for the 0.1 character chosen; the list read again, the new log chosen, after an upgrade.</summary>
     internal async Task UpgradeSelected()
     {
         if (World is not ToolWorld w || Selected is not ToolCharacter c) return;
-        var result = await new RenameDialog(w, c, upgrade: true).ShowDialog<EditResult?>(this);
+        var result = await new UpgradeDialog(w, c).ShowDialog<EditResult?>(this);
         if (result is { Ok: true })
         {
             Fill();
@@ -394,7 +377,7 @@ public sealed class ToolMainWindow : Window
         if (r is { Ok: true })
         {
             Fill();
-            StatusText.Text = $"Saved: record {r.Seq} written" + (r.Backup != null ? $". A backup from before it: {Path.GetFileName(r.Backup)}" : "");
+            StatusText.Text = $"Saved: record {r.Seq} written" + (r.Rewritten is { Total: > 0 } rw ? $", and {rw}" : "") + (r.Backup != null ? $". A backup from before it: {Path.GetFileName(r.Backup)}" : "");
         }
     }
 

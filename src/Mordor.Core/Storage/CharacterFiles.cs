@@ -4,7 +4,7 @@ using Mordor.Core.Storage.Log;
 
 namespace Mordor.Core.Storage;
 
-/// <summary>A character's file that cannot be played: its log is corrupted, or its name clashes (it waits for the Save Tool's Rename).</summary>
+/// <summary>A character's file that cannot be played: its log is corrupted, or its name clashes (it waits for a new name in the Save Tool's editor).</summary>
 public class CharacterHeldBackException : IOException
 {
     public CharacterHeldBackException(string message) : base(message) { }

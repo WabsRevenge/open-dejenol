@@ -1,4 +1,4 @@
-# The Save Tool and odj-save
+| Name clash |  | the editor's Name box |# The Save Tool and odj-save
 
 OpenDejenol 0.2 keeps its saves in a new form (each character an append-only log,
 [CHARACTER_LOG.md](CHARACTER_LOG.md); the world's other files binary, [SAVE_FORMAT.md](SAVE_FORMAT.md)).
@@ -12,7 +12,7 @@ Two programs come with the game to look after them, in the game's own folder:
 - **odj-save**, its command line: `convert`, `check`, `inspect`, `history`.
 
 **Status: steps 10a, 12 and 13 of the 0.2 saves work.** What is here: opening a world (with its
-lock), the character list, Rename, Upgrade, History, Check, Import, `inspect`, the conversion's checks
+lock), the character list, Upgrade, History, Check, Import, `inspect`, the conversion's checks
 and rename prompts; the editor (below, "The editor"): a character's fields and raw JSON, Delete,
 and the Parties, World, Mods and Backups pages; and the Game data page and its editors
 (below, "Game data"). Every conversion of docs/design/SAVES-0.2.md 10.3 is here (below, "Plug
@@ -43,7 +43,7 @@ the last said plainly, each time, to be not yet tried in the original game itsel
 The top row: **Open folder...**, **Check**, **Convert...**, **Import...**, **Game folder...**. The
 world open, what it is (a 0.2 world and the version that last wrote it; 0.1 saves; a newer
 version's), and the files of its `characters/`: **id, name, version, status, records, last saved**,
-with **Rename**, **Upgrade**, **Edit**, **Delete** and **History** for the one chosen. The version
+with **Upgrade**, **Delete** and **History** for the one chosen, and a double-click to edit it. The version
 is `v0.2` for a character's log (`<id>.jsonl`) and `v0.1`, in red, for a 0.1 character's file
 (`<name>.json`). The statuses are the game's (the owner's call, 2026-11-29): while any character is
 not OK the game does not start, and says which in one box (docs/GAME_FILES.md, "Saves"). Every
@@ -55,7 +55,7 @@ folder it shows) and a write's `.tmp` are not listed.
 |---|---|---|
 | OK | | |
 | v0.1 | a 0.1 character's file: one the conversion could not convert cleanly (design 7.4), or one copied in | Upgrade |
-| Name clash | a 0.2 character whose name breaks the name rules (an invisible character, a `"`, more than 30 characters...), is not stored cleaned, or is another 0.2 character's ignoring case (both of a pair are listed) | Rename |
+| Name clash | a 0.2 character whose name breaks the name rules (an invisible character, a `"`, more than 30 characters...), is not stored cleaned, or is another 0.2 character's ignoring case (both of a pair are listed) | the editor's Name box |
 | Corrupt | a log that does not replay (a hash, a `seq` gap, a bad line; CHARACTER_LOG.md, "Reading"), or a file in `characters/` that is not a character | Delete (History shows where a log broke) |
 
 A log whose only fault is a torn last line is OK: the game sets the line aside (CHARACTER_LOG.md).
@@ -64,10 +64,10 @@ A log whose only fault is a torn last line is OK: the game sets the line aside (
 read-only, with a banner saying why. While the tool has a world open read-write it holds
 `world.lock` itself, so a game started meanwhile is refused (the same box as two games on one world).
 
-**Rename.** The new name is checked as it is typed: the name rules with the game's own refusal boxes
-(`NameRules`), and every name in the world ignoring case, the held-back characters' too (a corrupted
-log keeps its name reserved). Rename is off, and nothing is said, while the name is the character's
-own. The new name always goes to the old one's **exact** matches in the
+**Renaming** is the editor's **Name** box (Stats and gold). The new name is checked as it is typed:
+the name rules with the game's own refusal boxes (`NameRules`), and every name in the world ignoring
+case, the held-back characters' too (a corrupted log keeps its name reserved). Nothing is said while
+the name is the character's own. The new name always goes to the old one's **exact** matches in the
 Hall of Records and the Library's finders, and to the guildmasters the character holds by its id
 (their stored name is only for display; a name-only master of the same name, someone long gone, is
 left alone). The rename is one record appended to the character's log, cause `edited in Save Tool`,
@@ -76,7 +76,7 @@ changed since the world was opened is not written: open it again.
 
 **Upgrade** (a v0.1 character, the world open read-write, the game folder chosen): its 0.1 file made
 a 0.2 log in place. The box asks for a new name only when its own will not do - the rename box's
-check, a 0.1 character's own name counting as new to the world - and says, when its file is named as
+name check, a 0.1 character's own name counting as new to the world - and says, when its file is named as
 a world or bundled mod file (`kaizen.json`), that "its file was shared with the Kaizen mod's file;
 its progress may have been overwritten". The character is read as 0.1 reads one and loaded by the
 game's loader; after an event backup (`before-edit`) it is written as a new log under a new id,
@@ -137,18 +137,21 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
   parts that changed go into the record, so nothing else moves. Each changed value is held to the
   game's rule for it (below); a value the game itself left outside a rule does not block an edit of
   something else. The result must load through the game's loader again before it is written.
-- **A character that is not OK** (v0.1, Name clash, Corrupt) is not edited: Upgrade or Rename come
-  first. Any of them can be deleted.
+- **A v0.1 or Corrupt character** is not edited: Upgrade comes first, and either can be deleted. A
+  Name clash is edited: its Name box is where it is put right.
 - **The game data**: items, monsters, guilds and levels are picked by name from the game's own tables,
   read (only read) from the game folder chosen with **Game folder...** (remembered in `savetool.ini`
   beside the per-user saves folder, never in a world; else the folder the game would find), and from
   the world's copy of the game data (`gamedata/<name>/`, saves-format.json's `GameData`) where it has
-  the file. With none, nothing but a rename is edited.
+  the file. With none, nothing is edited.
 
 ### Characters
 
-**Edit...**, or a double-click on the character, opens the character's pages; **Save** writes them all as one record, and stays open with the
-refusal when one is refused.
+A double-click on the character opens the character's pages. **Save** first lists every change,
+one a line ("These changes will be applied to Mira (id): - Strength: 12 → 24 ..."), for **Save** or
+**Cancel**; then it writes the fields as one record and a new name as its own (Renaming, above), and
+stays open with the refusal when one is refused. **Cancel** closes without saving. The raw JSON's
+own save lists its changed fields the same way.
 
 The editor is a powerful one: the game world's own rules (a race's stats, a guild's door, an item's
 alignments, a worn item, solid rock, the Confinement's binding) are the player's to break. It refuses
@@ -164,7 +167,7 @@ data does not have, a square off its level, a slot the character does not have.
 | Location | town or a level, X and Y (from 0), facing. The character's area (`Area`, M59BB) becomes the square's, or -1 in town, as the game keeps it | a level not in MDATA11; a square outside the level; a facing other than 1 to 4 |
 | Ailments | poison and disease (on or off, and their level); the paralysis level (0 is none). Dead and stone are shown, not changed (the Morgue raises) | - |
 | Companions | hits and binding; let one go; add one, as the Confinement sells it (its creature's place in MDATA5 and Id, its hits, bound at 5 and its floor up to 10) | a creature not in MDATA5 |
-| Raw JSON | any field of the replayed state | not one JSON object; `Name` but by Rename; `Id` and `Format`; what the game's loader does not take (a field of the wrong kind, a race or guild not in MDATA1); each part above that changed refused as there |
+| Raw JSON | any field of the replayed state | not one JSON object; `Name` but by the Name box; `Id` and `Format`; what the game's loader does not take (a field of the wrong kind, a race or guild not in MDATA1); each part above that changed refused as there |
 
 **Delete...**: as the game's Delete Character (sub2D18, `TitleWindow.OnDelete`), after a `before-delete`
 backup: every guild the character holds by id loses its master and the seeded master is put back

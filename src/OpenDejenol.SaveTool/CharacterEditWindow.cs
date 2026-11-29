@@ -9,12 +9,12 @@ using Mordor.Core.Storage.Tool;
 namespace OpenDejenol.SaveTool;
 
 /// <summary>
-/// Edit a character (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The editor"): stats and gold,
-/// guilds and levels, the pack and the bank with items picked by name from the game data, location,
-/// ailments, companions, and the raw JSON of the replayed state. Save holds every changed part to the
-/// game's rules and appends one record (cause "edited in Save Tool", detail the parts edited) after an
-/// event backup; a refusal stays in the window with what to put right. Closes with the
-/// <see cref="EditResult"/>, or null.
+/// Edit a character (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The editor"): name, race,
+/// alignment, stats and gold, guilds and levels, the pack and the bank with items picked by name from
+/// the game data, location, ailments, companions, and the raw JSON of the replayed state. Save first
+/// lists every change in a confirmation box; then it appends one record for the fields (cause "edited in
+/// Save Tool", detail the parts edited) after an event backup, and the rename as its own. A refusal
+/// stays in the window. Closes with the last <see cref="EditResult"/>, or null.
 /// </summary>
 public sealed class CharacterEditWindow : Window
 {
@@ -23,6 +23,8 @@ public sealed class CharacterEditWindow : Window
     internal CharacterDraft Draft { get; }
 
     internal TabControl Tabs { get; }
+    internal TextBox NameBox { get; private set; } = null!;
+    internal TextBlock NameVerdict { get; private set; } = null!;
     internal ComboBox RaceBox { get; private set; } = null!;
     internal ComboBox AlignmentBox { get; private set; } = null!;
     internal TextBox[] StatBoxes { get; } = new TextBox[6];
@@ -82,8 +84,8 @@ public sealed class CharacterEditWindow : Window
 
         Verdict = ToolUi.Text("", ToolPalette.Muted, wrap: true);
         SaveButton = new Button { Content = "Save", IsDefault = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
-        var close = new Button { Content = "Close", IsCancel = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
-        SaveButton.Click += (_, _) => Commit();
+        var close = new Button { Content = "Cancel", IsCancel = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+        SaveButton.Click += async (_, _) => await Save();
         close.Click += (_, _) => Close(null);
         SaveButton.IsEnabled = !world.ReadOnly;
         var foot = new DockPanel { Margin = new Thickness(12, 8, 12, 12) };
@@ -115,6 +117,19 @@ public sealed class CharacterEditWindow : Window
     private Control StatsPage()
     {
         var s = new StackPanel { Spacing = 6 };
+        // the name, checked as it is typed as Rename checks it (the name rules, every other name); nothing said while it is the character's own
+        NameBox = EditorUi.Box(Draft.Name, 200);
+        NameBox.MaxLength = 200;
+        NameVerdict = ToolUi.Text("", ToolPalette.Muted);
+        var nameRow = EditorUi.Labelled("Name", NameBox);
+        nameRow.Children.Add(NameVerdict);
+        NameBox.TextChanged += (_, _) =>
+        {
+            var check = _world.CheckName(Draft.Id, NameBox.Text ?? "");
+            NameVerdict.Text = check.Unchanged ? "" : check.Ok ? $"\"{check.Clean}\" is free." : check.Box.Text;
+            NameVerdict.Foreground = check.Ok ? ToolPalette.Green : ToolPalette.Maroon;
+        };
+        s.Children.Add(nameRow);
         // the race's names from MDATA1, and the character's own if MDATA1 does not have it
         var races = RaceData.All.Select(r => r.Name).ToList();
         if (!races.Contains(Draft.Race)) races.Insert(0, Draft.Race);
@@ -529,7 +544,7 @@ public sealed class CharacterEditWindow : Window
             TextWrapping = TextWrapping.NoWrap,
             IsReadOnly = _world.ReadOnly,
         };
-        var save = ToolUi.Button("Save raw JSON", () => CommitRaw());
+        var save = ToolUi.Button("Save raw JSON", async () => await SaveRawConfirmed());
         save.IsEnabled = !_world.ReadOnly;
         var foot = EditorUi.Row(save, ToolUi.Text("Saved alone (not with the other pages): checked by the game's loader and the editor's rules first.", ToolPalette.Muted));
         foot.Margin = new Thickness(0, 6, 0, 0);
@@ -573,17 +588,65 @@ public sealed class CharacterEditWindow : Window
         return true;
     }
 
-    /// <summary>Save: the pages' changes as one record; the window closes when it is written, and stays with the refusal when not.</summary>
-    internal EditResult? Commit()
+    /// <summary>The confirmation box's words: who the changes go to, then one change a line.</summary>
+    internal string ConfirmText(IEnumerable<string> changes) =>
+        $"These changes will be applied to {Draft.Name} ({Draft.Id}):\n" + string.Join("\n", changes.Select(c => "- " + c));
+
+    /// <summary>Save: every change listed for a yes first, then written; the window closes when they are.</summary>
+    internal async Task Save()
+    {
+        if (Pending() is not List<string> changes) return;
+        if (await ToolUi.Ask(this, "Save changes", ConfirmText(changes), "Save", "Cancel")) Apply();
+    }
+
+    /// <summary>
+    /// The changes Save would make, one a line, the rename first; null, with why on the foot line, when
+    /// a box does not read, the name is refused, an edit is refused, or nothing changed.
+    /// </summary>
+    internal List<string>? Pending()
     {
         if (!ReadBoxes()) return null;
-        var r = _world.SaveCharacter(Draft);
-        if (r.Ok) Close(r);
-        else EditorUi.Say(Verdict, r.Text, r.Title == "Nothing to save" ? ToolPalette.Muted : ToolPalette.Maroon);
+        var name = _world.CheckName(Draft.Id, NameBox.Text ?? "");
+        if (!name.Unchanged && !name.Ok) { Tabs.SelectedIndex = 0; EditorUi.Say(Verdict, name.Box.Text, ToolPalette.Maroon); return null; }
+        var changes = _world.CharacterChanges(Draft, out var refusal);
+        if (changes == null && !(refusal?.Title == "Nothing to save" && !name.Unchanged))
+        {
+            EditorUi.Say(Verdict, refusal?.Text ?? "", refusal?.Title == "Nothing to save" ? ToolPalette.Muted : ToolPalette.Maroon);
+            return null;
+        }
+        changes ??= new List<string>();
+        if (!name.Unchanged) changes.Insert(0, $"Name: {Draft.Name} → {name.Clean}");
+        return changes;
+    }
+
+    /// <summary>
+    /// The changes written: the fields as one record, then the rename as its own (which also renames the
+    /// character's exact matches in the Hall of Records and the Library, and its guildmasterships). The
+    /// window closes with the last result when all are written, and stays with the refusal when not.
+    /// </summary>
+    internal EditResult? Apply()
+    {
+        bool renaming = !_world.CheckName(Draft.Id, NameBox.Text ?? "").Unchanged;
+        EditResult? r = null;
+        if (_world.CharacterChanges(Draft, out _) != null) r = _world.SaveCharacter(Draft);
+        if (r is not { Ok: false } && renaming) r = _world.Rename(Draft.Id, NameBox.Text ?? "", rewriteReferences: true);
+        if (r is { Ok: true }) Close(r);
+        else if (r != null) EditorUi.Say(Verdict, r.Text, ToolPalette.Maroon);
         return r;
     }
 
-    /// <summary>The raw JSON saved alone.</summary>
+    /// <summary>Save without the confirmation box (<see cref="Pending"/>, then <see cref="Apply"/>), as the checks drive it.</summary>
+    internal EditResult? Commit() => Pending() == null ? null : Apply();
+
+    /// <summary>The raw JSON's Save: its changed fields listed for a yes first, then saved alone.</summary>
+    internal async Task SaveRawConfirmed()
+    {
+        var changes = _world.RawChanges(Draft.Id, RawBox.Text ?? "", out var refusal);
+        if (changes == null) { EditorUi.Say(Verdict, refusal?.Text ?? "", refusal?.Title == "Nothing to save" ? ToolPalette.Muted : ToolPalette.Maroon); return; }
+        if (await ToolUi.Ask(this, "Save changes", ConfirmText(changes), "Save", "Cancel")) CommitRaw();
+    }
+
+    /// <summary>The raw JSON saved alone, without the confirmation box.</summary>
     internal EditResult CommitRaw()
     {
         var r = _world.SaveRaw(Draft.Id, RawBox.Text ?? "");

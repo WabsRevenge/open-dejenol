@@ -56,22 +56,22 @@ internal static class EditorWindowChecks
         var rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
         main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Mira"));
         Pump();
-        Check("Mira chosen: Edit and Delete on, Upgrade off; Import... off (the world has characters)", (main.EditButton.IsEnabled, main.DeleteButton.IsEnabled, main.UpgradeButton.IsEnabled, main.ImportButton.IsEnabled), (true, true, false, false));
+        Check("Mira chosen: a double-click edits, Delete on, Upgrade off; Import... off (the world has characters)", (main.CanEdit, main.DeleteButton.IsEnabled, main.UpgradeButton.IsEnabled, main.ImportButton.IsEnabled), (true, true, false, false));
         Both(main, "editor-main");
         main.CharacterList.SelectedItem = rows.First(r => r.Id == "kaizen.json");
         Pump();
-        Check("Old Bran's 0.1 file: Upgrade and Delete on, Edit and Rename off", (main.UpgradeButton.IsEnabled, main.DeleteButton.IsEnabled, main.EditButton.IsEnabled, main.RenameButton.IsEnabled), (true, true, false, false));
+        Check("Old Bran's 0.1 file: Upgrade and Delete on, no editing", (main.UpgradeButton.IsEnabled, main.DeleteButton.IsEnabled, main.CanEdit), (true, true, false));
         main.CharacterList.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!));
         Pump();
         Check("...a double-click on it opens no editor (Edit is off)", main.OwnedWindows.OfType<CharacterEditWindow>().Count(), 0);
 
         // ---- the upgrade box: the rename box's check, a name asked only when one is needed, the shared file's warning
-        var up = new RenameDialog(main.World!, main.Selected!, upgrade: true);
+        var up = new UpgradeDialog(main.World!, main.Selected!);
         up.Show(main);
         Pump();
         True("the upgrade box for Old Bran (kaizen.json): no name asked, the Kaizen mod's warning, Upgrade on",
-             !up.NameBox.IsVisible && up.Warning.IsVisible && up.Warning.Text == "Its file was shared with the Kaizen mod's file; its progress may have been overwritten." && up.RenameButton.IsEnabled
-             && (up.RenameButton.Content as string) == "Upgrade", up.Warning.Text);
+             !up.NameBox.IsVisible && up.Warning.IsVisible && up.Warning.Text == "Its file was shared with the Kaizen mod's file; its progress may have been overwritten." && up.UpgradeButton.IsEnabled
+             && (up.UpgradeButton.Content as string) == "Upgrade", up.Warning.Text);
         Both(up, "upgrade-shared");
         var ru = up.Commit();
         True("...Upgrade: a 0.2 log now, the box closed", ru.Ok && !up.IsVisible, ru.Text);
@@ -81,15 +81,15 @@ internal static class EditorWindowChecks
         Check("...listed as Old Bran, v0.2, OK", rows.FirstOrDefault(r => r.Id == ru.NewId) is { } nb ? (nb.Name, nb.Version, nb.Status) : default, ("Old Bran", "v0.2", "OK"));
         main.CharacterList.SelectedItem = rows.First(r => r.Id == "TOBIN.json");
         Pump();
-        var up2 = new RenameDialog(main.World!, main.Selected!, upgrade: true);
+        var up2 = new UpgradeDialog(main.World!, main.Selected!);
         up2.Show(main);
         Pump();
         True("the upgrade box for TOBIN, whose name Tobin has: the name asked, said taken, Upgrade off, no warning",
-             up2.NameBox.IsVisible && !up2.Warning.IsVisible && up2.Verdict.Text?.Contains("taken") == true && !up2.RenameButton.IsEnabled, up2.Verdict.Text);
+             up2.NameBox.IsVisible && !up2.Warning.IsVisible && up2.Verdict.Text?.Contains("taken") == true && !up2.UpgradeButton.IsEnabled, up2.Verdict.Text);
         Both(up2, "upgrade-name");
         up2.NameBox.Text = "Tobias";
         Pump();
-        True("...a free name: Upgrade on", up2.RenameButton.IsEnabled && up2.Verdict.Text?.StartsWith("\"Tobias\" is free.") == true, up2.Verdict.Text);
+        True("...a free name: Upgrade on", up2.UpgradeButton.IsEnabled && up2.Verdict.Text?.StartsWith("\"Tobias\" is free.") == true, up2.Verdict.Text);
         var ru2 = up2.Commit();
         True("...upgraded as Tobias", ru2.Ok, ru2.Text);
         main.Fill();
@@ -104,7 +104,7 @@ internal static class EditorWindowChecks
         main.CharacterList.RaiseEvent(new Avalonia.Input.TappedEventArgs(Avalonia.Input.InputElement.DoubleTappedEvent, null!));
         Pump();
         var tapped = main.OwnedWindows.OfType<CharacterEditWindow>().ToList();
-        Check("a double-click on Mira opens her editor, as Edit... does", tapped.Count, 1);
+        Check("a double-click on Mira opens her editor", tapped.Count, 1);
         foreach (var w in tapped) w.Close();
         Pump();
         var e = main.OpenEditor();
@@ -164,7 +164,8 @@ internal static class EditorWindowChecks
         e.XBox.Text = "999";
         Pump();
         var refused = e.Commit();
-        True("a square off the level saved from the editor: refused, said in the window", refused is { Ok: false } && e.Verdict.Text?.Contains("(999,") == true && e.IsVisible, e.Verdict.Text);
+        True("a square off the level saved from the editor: refused before the confirmation, said in the window", refused == null && e.Verdict.Text?.Contains("(999,") == true && e.IsVisible, e.Verdict.Text);
+        Check("...the editor's buttons: Save and Cancel", string.Join(",", e.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).Where(s => s is "Save" or "Cancel" or "Close")), "Save,Cancel");
         Both(e, "edit-refused");
         // then a save through it: gold, and a sword put in the pack
         e.XBox.Text = xWas;
@@ -208,12 +209,47 @@ internal static class EditorWindowChecks
              e.Draft.Pack[5] is { ItemId: 3, Known: IdLevel.Mostly } s5 && s5.Alignment == otherAlign && s5.SlotCursed == sword.SlotCursed
              && pp.List.ItemsSource!.Cast<CharacterEditWindow.SlotRow>().ElementAt(5).Known == "Mostly",
              $"{e.Draft.Pack[5]?.Alignment} {e.Draft.Pack[5]?.Known}");
+        // the confirmation lists every change, one a line, before anything is written
+        int linesBefore = File.ReadAllLines(ew.LogPath("Mira")).Length;
+        var pending = e.Pending();
+        Check("...Save's confirmation: who, then each change",
+              pending == null ? null : e.ConfirmText(pending),
+              $"These changes will be applied to Mira ({ew.Id("Mira")}):\n- Gold on hand: 1,500 → 2,750\n- Pack slot 5: (empty) → Test Sword, {otherAlign}, mostly identified, {sword.Charges} charges");
+        Check("...nothing written by it", File.ReadAllLines(ew.LogPath("Mira")).Length, linesBefore);
         var saved = e.Commit();
         True("...Save: written, the window closed", saved is { Ok: true } && !e.IsVisible, saved?.Text);
         using (var doc = JsonDocument.Parse(File.ReadAllLines(ew.LogPath("Mira"))[^1]))
             Check("...one record, detail \"gold, pack\"", (doc.RootElement.GetProperty("cause").GetString(), doc.RootElement.GetProperty("detail").GetString()), ("edited in Save Tool", "gold, pack"));
         main.Fill();
         Pump();
+
+        // ---- the name, in the editor: checked as typed, confirmed, then the rename record
+        rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == ru2.NewId);
+        Pump();
+        var en = main.OpenEditor();
+        if (en == null) { Fail("the editor on Tobias", "it did not open"); return; }
+        en.Show(main);
+        Pump();
+        Check("Tobias's editor: his name in the box, nothing said", (en.NameBox.Text, en.NameVerdict.Text), ("Tobias", ""));
+        en.NameBox.Text = "mira";
+        Pump();
+        True("...\"mira\": taken by Mira, ignoring case", en.NameVerdict.Text?.Contains("Mira") == true, en.NameVerdict.Text);
+        en.NameBox.Text = "To|bias";
+        Pump();
+        Check("...\"To|bias\": the game's own box", en.NameVerdict.Text, NameRules.Box(NameProblem.Bar).Text);
+        True("...Save with it: refused, nothing asked", en.Pending() == null && en.Verdict.Text == NameRules.Box(NameProblem.Bar).Text, en.Verdict.Text);
+        en.NameBox.Text = "  Tobiah ";
+        Pump();
+        Check("...\"  Tobiah \": free, stored without its spaces", en.NameVerdict.Text, "\"Tobiah\" is free.");
+        Both(en, "edit-name");
+        var renaming = en.Pending();
+        Check("...the confirmation: the rename alone", renaming == null ? null : string.Join("|", renaming), "Name: Tobias → Tobiah");
+        var rn = en.Commit();
+        True("...Save: renamed, the window closed", rn is { Ok: true } && !en.IsVisible, rn?.Text);
+        main.Fill();
+        Pump();
+        Check("...the list shows Tobiah", main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().First(r => r.Id == ru2.NewId).Name, "Tobiah");
 
         // ---- Parties
         main.Pages.SelectedItem = PageOf(main, "Parties");

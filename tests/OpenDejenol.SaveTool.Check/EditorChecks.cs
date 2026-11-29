@@ -286,6 +286,8 @@ internal static class EditorChecks
             Check("...read back: slot 1 empty, the bat still in slot 2", (Reread(ew, "Mira").Ch.Companions[0] == null, Reread(ew, "Mira").Ch.Companions[1]?.MonsterId), (true, (short?)bat.Id));
 
         // ---- the raw JSON
+        using (var w = Open(ew, data))
+            Check("the raw JSON's confirmation: each changed field, old and new, nothing written", string.Join("|", w.RawChanges(mira, w.RawText(mira)!.Replace("\"Kills\": 0", "\"Kills\": 5"), out _) ?? new List<string>()), "Kills: 0 → 5");
         (_, beforeState, _) = Reread(ew, "Mira");
         if (Saved("the raw JSON: Kills 5", ew, "Mira", w =>
             {
@@ -299,7 +301,7 @@ internal static class EditorChecks
         }
         Refused("the raw JSON: not JSON", ew, w => w.SaveRaw(mira, "{\"Kills\": "), "not a character", data);
         Refused("the raw JSON: an array", ew, w => w.SaveRaw(mira, "[1,2]"), "not one JSON object", data);
-        Refused("the raw JSON: the name changed", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Mira\"", "\"Myra\"")), "Rename", data);
+        Refused("the raw JSON: the name changed", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Mira\"", "\"Myra\"")), "Name box", data);
         Refused("the raw JSON: a race not in MDATA1 (the game's loader)", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Plainfolk\"", "\"Elf\"")), "game would not load", data);
         Refused("the raw JSON: a field of the wrong kind", ew, w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Kills\": 5", "\"Kills\": \"many\"")), "game would not load", data);
         if (Saved("the raw JSON: Strength 40, past the race's range: saved all the same", ew, "Mira", w => w.SaveRaw(mira, w.RawText(mira)!.Replace("\"Stats\": [13,", "\"Stats\": [40,")), "raw JSON: Stats", data))

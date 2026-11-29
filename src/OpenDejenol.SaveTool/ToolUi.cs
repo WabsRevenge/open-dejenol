@@ -65,7 +65,8 @@ internal static class ToolUi
             Spacing = 14,
             Children =
             {
-                Text(text, wrap: true),
+                // a long list (an edit's every change) scrolls rather than run off the screen
+                new ScrollViewer { MaxHeight = 420, Content = Text(text, wrap: true) },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { y, n } },
             },
         };

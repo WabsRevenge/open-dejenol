@@ -19,14 +19,12 @@ public sealed partial class ToolWorld
 
     /// <summary>
     /// The refusals before any edit of a character's fields: the world read-only, no such character,
-    /// or one the game does not start with (a corrupted file, a 0.1 one, a name clash) - those are put
-    /// right by Upgrade or Rename first.
+    /// a corrupted file or a 0.1 one (Upgrade it first). A name clash is edited: the editor's name box
+    /// is where it is put right.
     /// </summary>
     private EditResult? FieldRefusal(string id, out ToolCharacter? c)
     {
         if (Refusal(id, out c) is EditResult no) return no;
-        if (c!.Status != ToolCharacterStatus.Ok)
-            return EditResult.Refused("Sorry!", $"{c.Name} is held back ({c.StatusText}): put that right first (Rename), then edit.");
         return NeedsGameData();
     }
 
@@ -53,24 +51,41 @@ public sealed partial class ToolWorld
     /// </summary>
     public EditResult SaveCharacter(CharacterDraft draft)
     {
-        if (FieldRefusal(draft.Id, out var c) is EditResult no) return no;
+        if (Prepare(draft, out var c, out _, out var after, out var parts) is EditResult no) return no;
+        var next = c!.State!;
+        foreach (var (part, members) in CharacterDraft.Parts.Where(p => parts.Contains(p.Part)))
+            foreach (string m in members)
+                next = after![m] is JNode v ? With(next, m, v) : Without(next, m);
+        return WriteChecked(c, next, string.Join(", ", parts));
+    }
+
+    /// <summary>
+    /// What <see cref="SaveCharacter"/> would write, said one change a line ("Strength: 12 → 24"), for the
+    /// editor's confirmation; nothing is written. Null with the refusal Save would give.
+    /// </summary>
+    public List<string>? CharacterChanges(CharacterDraft draft, out EditResult? refusal)
+    {
+        refusal = Prepare(draft, out _, out var edited, out _, out _);
+        return refusal == null ? CharacterDraft.Describe(draft.Baseline, edited!, GameData!) : null;
+    }
+
+    // the draft applied and held to the editor's refusals: the character, the edited one, its serialized form and the parts changed
+    private EditResult? Prepare(CharacterDraft draft, out ToolCharacter? c, out Character? edited, out JObject? after, out List<string> parts)
+    {
+        edited = null;
+        after = null;
+        parts = new List<string>();
+        if (FieldRefusal(draft.Id, out c) is EditResult no) return no;
         if (!ReferenceEquals(c!.State, draft.State) && !c.State!.DeepEquals(draft.State))
             return EditResult.Refused("Sorry!", "The character changed since this edit began. Open it again, then make the change.");
-        Character edited;
         try { edited = draft.Applied(GameData!); }
         catch (OverflowException) { return EditResult.Refused("Sorry!", "That much gold is past what Currency holds (about 922 trillion)."); }
         catch (Exception e) { return EditResult.Refused("Sorry!", "The game would not load the edited character: " + e.Message); }
-        var before = CharacterDraft.Serialized(draft.Baseline);
-        var after = CharacterDraft.Serialized(edited);
-        var parts = CharacterDraft.ChangedParts(before, after);
+        after = CharacterDraft.Serialized(edited);
+        parts = CharacterDraft.ChangedParts(CharacterDraft.Serialized(draft.Baseline), after);
         if (parts.Count == 0) return EditResult.Refused("Nothing to save", "Nothing was changed.");
         var problems = CharacterDraft.Problems(draft.Baseline, edited, parts, GameData!);
-        if (problems.Count > 0) return EditResult.Refused("Sorry!", string.Join("\n", problems));
-        var next = c.State!;
-        foreach (var (part, members) in CharacterDraft.Parts.Where(p => parts.Contains(p.Part)))
-            foreach (string m in members)
-                next = after[m] is JNode v ? With(next, m, v) : Without(next, m);
-        return WriteChecked(c, next, string.Join(", ", parts));
+        return problems.Count > 0 ? EditResult.Refused("Sorry!", string.Join("\n", problems)) : null;
     }
 
     /// <summary>The character's state as the raw view shows it: its stored fields, indented.</summary>
@@ -84,18 +99,44 @@ public sealed partial class ToolWorld
     /// </summary>
     public EditResult SaveRaw(string id, string json)
     {
-        if (FieldRefusal(id, out var c) is EditResult no) return no;
-        JObject next;
+        if (PrepareRaw(id, json, out var c, out var next, out var changed) is EditResult no) return no;
+        return WriteChecked(c!, next!, "raw JSON: " + string.Join(", ", changed));
+    }
+
+    /// <summary>
+    /// What <see cref="SaveRaw"/> would write, one changed field a line ("Kills: 0 → 5"), for the editor's
+    /// confirmation; nothing is written. Null with the refusal Save would give.
+    /// </summary>
+    public List<string>? RawChanges(string id, string json, out EditResult? refusal)
+    {
+        refusal = PrepareRaw(id, json, out var c, out var next, out var changed);
+        if (refusal != null) return null;
+        string Shown(JNode? n)
+        {
+            if (n == null) return "(none)";
+            string t = n.ToText(false);
+            return t.Length <= 60 ? t : t[..57] + "...";
+        }
+        return changed.Select(k => $"{k}: {Shown(c!.State![k])} → {Shown(next![k])}").ToList();
+    }
+
+    // the raw text read and held to the editor's refusals: the character, the new state, the fields changed
+    private EditResult? PrepareRaw(string id, string json, out ToolCharacter? c, out JObject? next, out List<string> changed)
+    {
+        next = null;
+        changed = new List<string>();
+        if (FieldRefusal(id, out c) is EditResult no) return no;
         try { next = JNode.Parse(json) as JObject ?? throw new FormatException("it is not one JSON object { ... }"); }
         catch (Exception e) { return EditResult.Refused("Not valid JSON", "The text is not a character: " + e.Message); }
         next = (JObject)next.WithoutNullMembers();
         var state = c!.State!;
         if (!Equals(Text(state["Name"]), Text(next["Name"])))
-            return EditResult.Refused("Sorry!", "The name is changed with Rename, which checks it against the name rules and every other name.");
+            return EditResult.Refused("Sorry!", "The name is changed in the Name box (Stats and gold), which checks it against the name rules and every other name.");
         foreach (string key in new[] { "Id", "Format" })
             if (!SameNode(state[key], next[key])) return EditResult.Refused("Sorry!", $"\"{key}\" is the log's, and is not changed.");
-        var changed = next.Members.Keys.Concat(state.Members.Keys).Distinct(StringComparer.Ordinal)
-            .Where(k => !SameNode(state[k], next[k])).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var n = next;
+        changed = n.Members.Keys.Concat(state.Members.Keys).Distinct(StringComparer.Ordinal)
+            .Where(k => !SameNode(state[k], n[k])).OrderBy(k => k, StringComparer.Ordinal).ToList();
         if (changed.Count == 0) return EditResult.Refused("Nothing to save", "Nothing was changed.");
         Character before, after;
         try
@@ -106,8 +147,7 @@ public sealed partial class ToolWorld
         catch (Exception e) { return EditResult.Refused("Sorry!", "The game would not load it: " + e.Message); }
         var parts = CharacterDraft.ChangedParts(CharacterDraft.Serialized(before), CharacterDraft.Serialized(after));
         var problems = CharacterDraft.Problems(before, after, parts, GameData!);
-        if (problems.Count > 0) return EditResult.Refused("Sorry!", string.Join("\n", problems));
-        return WriteChecked(c, next, "raw JSON: " + string.Join(", ", changed));
+        return problems.Count > 0 ? EditResult.Refused("Sorry!", string.Join("\n", problems)) : null;
     }
 
     private static string? Text(JNode? n) => n is JString s ? s.Value : n?.ToText(false);

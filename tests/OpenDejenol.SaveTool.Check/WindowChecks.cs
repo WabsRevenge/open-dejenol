@@ -102,9 +102,9 @@ internal static class WindowChecks
         Check("...every character listed", rows.Count, 11);
         Check("...with its id, name, version and status", rows.Any(r => r.Id == tw.Id("Bob") && r.Name == "Bob" && r.Version == "v0.2" && r.Status == "Name clash"), true);
         Check("...and its records", rows.First(r => r.Id == tw.Id("Aldric")).Records, "5");
-        True("the top row: Open folder..., Check, Convert..., Import..., Game folder...; per character: Rename, Upgrade, Edit, Delete, History; no Clear Review, no Bring in",
+        True("the top row: Open folder..., Check, Convert..., Import..., Game folder...; per character: Upgrade, Delete, History (a double-click edits); no Rename, Edit, Clear Review or Bring in",
              string.Join(",", main.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).Where(s => s != null))
-                 == "Open folder...,Check,Convert...,Import...,Game folder...,Rename...,Upgrade...,Edit...,Delete...,History...",
+                 == "Open folder...,Check,Convert...,Import...,Game folder...,Upgrade...,Delete...,History...",
              string.Join(",", main.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string)));
         Check("the columns: Id, Name, Version, Status, Records, Last saved",
               string.Join(",", main.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Where(t => t is "Id" or "Name" or "Version" or "Status" or "Records" or "Last saved (UTC)")),
@@ -115,51 +115,26 @@ internal static class WindowChecks
         main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Bob"));
         Pump();
         True("choosing Bob shows why his name clashes", main.DetailText.Text?.Contains("BOB") == true, main.DetailText.Text);
-        Check("...Rename is on, Upgrade off", (main.RenameButton.IsEnabled, main.UpgradeButton.IsEnabled), (true, false));
+        Check("...a double-click edits it (the editor is where its name is put right) when the game data is read; Upgrade off", (main.CanEdit, main.UpgradeButton.IsEnabled), (main.GameData != null, false));
         Ground("the main window", Shot(main, "main-light"), "Light");
         Theme("Dark");
         Ground("the main window", Shot(main, "main-dark"), "Dark");
         main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Gone"));
         Pump();
-        Check("a corrupted log: Rename off, History on (to see where it broke)", (main.RenameButton.IsEnabled, main.HistoryButton.IsEnabled), (false, true));
+        Check("a corrupted log: no editing, History on (to see where it broke)", (main.CanEdit, main.HistoryButton.IsEnabled), (false, true));
         var wren = rows.First(r => r.Id == "Wren.json");
         main.CharacterList.SelectedItem = wren;
         Pump();
-        Check("Wren.json: v0.1 in maroon, status v0.1 in maroon; Upgrade on, Rename and History off",
-              (wren.Version, wren.Status, wren.Ink == ToolPalette.Maroon, main.UpgradeButton.IsEnabled, main.RenameButton.IsEnabled, main.HistoryButton.IsEnabled),
+        Check("Wren.json: v0.1 in maroon, status v0.1 in maroon; Upgrade on, editing and History off",
+              (wren.Version, wren.Status, wren.Ink == ToolPalette.Maroon, main.UpgradeButton.IsEnabled, main.CanEdit, main.HistoryButton.IsEnabled),
               ("v0.1", "v0.1", true, true, false, false));
         True("every status but OK in maroon", rows.All(r => (r.Status == "OK") == (r.Ink != ToolPalette.Maroon)), string.Join(", ", rows.Select(r => $"{r.Name} {r.Status}")));
         Check("Import... off: the world has characters already", main.ImportButton.IsEnabled, false);
 
-        // ---- the rename box
-        main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Bob"));
-        Pump();
-        var d = new RenameDialog(main.World!, main.Selected!);
-        d.Show(main);
-        Pump();
-        True("the rename box at the character's own name: Rename off, nothing said, no option or note",
-             !d.RenameButton.IsEnabled && string.IsNullOrEmpty(d.Verdict.Text) && !d.GetVisualDescendants().OfType<CheckBox>().Any()
-             && !d.GetVisualDescendants().OfType<TextBlock>().Any(tb => tb.Text is string s && (s.Contains("nowhere") || s.Contains("written as") || s.Contains("name already"))), d.Verdict.Text);
-        d.NameBox.Text = "bob";
-        Pump();
-        True("the rename box: \"bob\" is taken by BOB, ignoring case", d.Verdict.Text?.Contains("BOB") == true && !d.RenameButton.IsEnabled, d.Verdict.Text);
-        Ground("the rename box", Shot(d, "rename-taken-dark"), "Dark");
-        d.NameBox.Text = "Bo|b";
-        Pump();
-        Check("...\"Bo|b\": the game's own box", d.Verdict.Text, NameRules.Box(NameProblem.Bar).Text);
-        d.NameBox.Text = "  Robert ";
-        Pump();
-        True("...\"  Robert \": free, stored without its spaces", d.Verdict.Text?.StartsWith("\"Robert\" is free.") == true && d.RenameButton.IsEnabled, d.Verdict.Text);
         Theme("Light");
-        Ground("the rename box", Shot(d, "rename-free-light"), "Light");
-        var r = d.Commit();
-        True("...Rename: renamed", r.Ok, r.Text);
         main.Fill();
         Pump();
         rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
-        Check("the list shows Robert, OK", rows.First(x => x.Id == tw.Id("Bob")) is var bob ? (bob.Name, bob.Status) : default, ("Robert", "OK"));
-        Check("...and BOB is OK too now", rows.First(x => x.Id == tw.Id("BOB")).Status, "OK");
-        Check("...the log has the rename record", JsonDocument.Parse(File.ReadAllLines(tw.LogPath("Bob"))[^1]).RootElement.GetProperty("cause").GetString(), "edited in Save Tool");
 
         // ---- the history
         main.CharacterList.SelectedItem = rows.First(x => x.Id == tw.Id("Aldric"));
@@ -199,7 +174,6 @@ internal static class WindowChecks
              cw.Summary.Text?.Contains("problem") == true && cw.Findings.ItemsSource!.Cast<CheckFinding>().Any(x => x.Area == "logs"), cw.Summary.Text);
         Ground("the check's window", Shot(cw, "check-dark"), "Dark");
         cw.Close();
-        d.Close();
 
         // ---- read-only: the world held by a game
         main.World!.Dispose();
@@ -213,7 +187,7 @@ internal static class WindowChecks
             main.CharacterList.SelectedItem = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().First(x => x.Id == tw.Id("Zed​"));
             Pump();
             True("a world a game has open: the read-only banner, naming it", main.Banner.IsVisible && main.BannerText.Text?.Contains("process 424242") == true, main.BannerText.Text);
-            Check("...Rename off", main.RenameButton.IsEnabled, false);
+            Check("...no editing", main.CanEdit, false);
             Theme("Light");
             Ground("the main window, read-only", Shot(main, "main-readonly-light"), "Light");
         }
