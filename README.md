@@ -68,6 +68,13 @@ update on the main menu. To build it yourself instead, see [Building from source
 For `M1FULL.zip`, select the original ZIP directly. There is no need to extract it or select its
 `SETUP.EXE` or `.WIP` files; OpenDejenol reads the game and audio from the package itself.
 
+### The Save Tool
+
+From 0.2, every package also has the **OpenDejenol Save Tool**, beside the game (its main menu's
+**Save Tool...** button starts it): it lists your characters, renames one, shows a character's
+history save by save, checks your saves and converts them between versions. `odj-save` is the same
+from the command line. See [docs/SAVE_TOOL.md](docs/SAVE_TOOL.md).
+
 ## Building from source
 
 ### Windows

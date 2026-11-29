@@ -19,6 +19,14 @@ their own copy of Mordor.
 The program is self-contained (no .NET to install) and not a single file: the bundled mods are in
 `mods\` beside it, as in a build (docs/MODDING.md). Each copy carries `LICENSE.txt` (GPL-3.0).
 
+From 0.2 every copy also holds the **Save Tool** and **odj-save** (docs/SAVE_TOOL.md) beside the
+game - `OpenDejenol.SaveTool(.exe)` and `odj-save(.exe)` with their dlls - on the game's own runtime
+files: `tools/publish-savetool.sh` publishes them with the game's publish options right after the
+game's publish and refuses any file of theirs that is not the game's byte for byte, or that the game
+does not ship, so the three programs always run on one .NET and one Avalonia. The macOS app
+(`tools/pack-macos.sh`) has them in `Contents/MacOS`. The AppImage has the game as its one entry
+point: `OpenDejenol.Game.AppImage --save-tool` and `--odj-save ...` hand over to them.
+
 The packages are made by [Velopack](https://velopack.io): `vpk`, at the version pinned in
 `.config/dotnet-tools.json`, run by `tools/pack-release.sh`. That script is the whole recipe, and
 CI runs it on every push (without uploading anything), so a tree that cannot be packed is caught
@@ -26,8 +34,9 @@ before it is tagged. To see what a release would hold, run it yourself (Windows,
 
     sh tools/pack-release.sh ../release-test
 
-It publishes into `../release-test/publish/win-x64`, `../release-test/publish/win-arm64` and `../release-test/publish/linux-x64`, checks
-each publish (the program built for that processor, the SoundFont and the fonts' licence, each bundled mod's dll and mod.json, the
+It publishes into `../release-test/publish/win-x64`, `../release-test/publish/win-arm64` and `../release-test/publish/linux-x64`,
+publishes the Save Tool and odj-save into each (`tools/publish-savetool.sh`), checks
+each publish (the program and the tool's two built for that processor, the SoundFont and the fonts' licence, each bundled mod's dll and mod.json, the
 licence, no file of the game's, no path of your user folder) and packs all three into
 `../release-test/releases`, listing each file's size and SHA-256. It never runs the program or the
 installer.

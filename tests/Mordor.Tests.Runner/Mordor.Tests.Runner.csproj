@@ -4,7 +4,8 @@
     `dotnet test` for the existing suites: each test runs one of them (Mordor.Tests selfcheck, mods,
     citations; Mordor.UiCheck) as its own process against the game folder in MORDOR_GAMEDIR, and
     fails on a non-zero exit or any FAIL line. Without MORDOR_GAMEDIR every test is skipped, saying
-    why. tools/check.sh stays the full gate (docs/TOOLS.md).
+    why - but the Save Tool's (OpenDejenol.SaveTool.Check), which needs no game folder and runs
+    anywhere. tools/check.sh stays the full gate (docs/TOOLS.md).
   -->
 
   <PropertyGroup>
@@ -30,10 +31,12 @@
   <ItemGroup>
     <ProjectReference Include="..\Mordor.Tests\Mordor.Tests.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Mordor.UiCheck\Mordor.UiCheck.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\OpenDejenol.SaveTool.Check\OpenDejenol.SaveTool.Check.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyMetadata Include="Mordor.Tests.Dir" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\Mordor.Tests\bin\$(Configuration)\net10.0'))" />
     <AssemblyMetadata Include="Mordor.UiCheck.Dir" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\Mordor.UiCheck\bin\$(Configuration)\net10.0'))" />
+    <AssemblyMetadata Include="OpenDejenol.SaveTool.Check.Dir" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\OpenDejenol.SaveTool.Check\bin\$(Configuration)\net10.0'))" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,40 @@
+using SaveToolCheck;
+
+// The Save Tool's checks (docs/SAVE_TOOL.md): its library in Mordor.Core (Storage/Tool), odj-save, the
+// tool's windows headless, and its packaging. No game folder is needed or read: the worlds are made
+// here by the game's own writers, the 0.1 saves are the permanent fixtures (tests/fixtures) and the
+// races and guilds the invented FixtureGame's. Only scratch folders are written.
+//
+//   OpenDejenol.SaveTool.Check [--shots <dir>]     exit code 1 if anything failed
+//     --shots: the windows' pictures (Light and Dark) saved there as PNGs
+//     --only api|cli|windows|packaging: one part alone
+
+string? shots = null, only = null;
+for (int i = 0; i < args.Length; i++)
+{
+    if (args[i] == "--shots" && i + 1 < args.Length) shots = args[++i];
+    else if (args[i] == "--only" && i + 1 < args.Length) only = args[++i];
+    else if (Directory.Exists(args[i])) { }   // a game folder, as the other suites are given: not needed here
+    else { Console.WriteLine($"  FAIL  no argument {args[i]}"); return 1; }
+}
+
+string scratch = Path.Combine(Path.GetTempPath(), "odj-savetool-check-" + Guid.NewGuid().ToString("N")[..8]);
+Directory.CreateDirectory(scratch);
+try
+{
+    if (only is null or "packaging") PackagingChecks.Run(scratch);
+    if (only is null or "api") ApiChecks.Run(scratch);
+    if (only is null or "cli") CliChecks.Run(scratch);
+    if (only is null or "windows") WindowChecks.Run(scratch, shots);
+}
+catch (Exception e)
+{
+    Checks.Fail("the checks themselves", $"{e.GetType().Name}: {e.Message}\n{e.StackTrace}");
+}
+finally
+{
+    Checks.Scrub(scratch);
+}
+Console.WriteLine();
+Console.WriteLine(Checks.Failed == 0 ? $"the Save Tool: all {Checks.Passed} checks passed" : $"the Save Tool: {Checks.Failed} FAILED of {Checks.Passed + Checks.Failed}");
+return Checks.Failed == 0 ? 0 : 1;

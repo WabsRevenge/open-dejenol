@@ -58,6 +58,10 @@
                 Classes="menu" Content="Character Li_st"/>
         <Button x:Name="HallBtn" Canvas.Left="453" Canvas.Top="186" Width="120" Height="27" Click="OnHall"
                 Classes="menu" Content="Hall of _Records"/>
+        <!-- not the original's: the port's Save Tool (docs/SAVE_TOOL.md), under Character List, a row
+             down at the menu's own pitch (186 to 217, as Exchange Items to Change Password), 120 x 27 -->
+        <Button x:Name="SaveToolBtn" Canvas.Left="26" Canvas.Top="217" Width="120" Height="27" Click="OnSaveTool"
+                Classes="menu" Content="Save _Tool..."/>
 
         <!-- not the original's: where a failed delete's system message goes, since it has no box of its own -->
         <TextBlock x:Name="StatusText" Canvas.Left="4" Canvas.Top="380" Width="160" Foreground="{x:Static app:FixedColour.Win31Maroon}"

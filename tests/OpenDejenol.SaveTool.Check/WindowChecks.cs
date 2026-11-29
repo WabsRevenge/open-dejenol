@@ -1,0 +1,214 @@
+using OpenDejenol.SaveTool;
+using System.IO.Compression;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using Mordor.Core;
+using Mordor.Core.Storage.Tool;
+using static SaveToolCheck.Checks;
+
+namespace SaveToolCheck;
+
+/// <summary>
+/// The Save Tool's windows in Avalonia's headless platform, with the tool's own application (its
+/// Fluent theme and accent): the main window on a 0.2 world, read-only on a locked one and on 0.1
+/// saves; the rename box refusing and accepting, and renaming; the history of a character and of a
+/// corrupted log, "as at" and the bug report; the check's window; the convert box. Each drawn in
+/// Light and in Dark, its ground held to the game's role colour, and saved as a PNG when asked.
+/// </summary>
+internal static class WindowChecks
+{
+    private static string? _shots;
+
+    private static void Pump()
+    {
+        for (int i = 0; i < 6; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+    }
+
+    /// <summary>The window drawn: its picture saved (when asked) and the colour at a point of its own ground.</summary>
+    private static Color? Shot(Window w, string name, Point? groundAt = null)
+    {
+        Pump();
+        using var frame = w.CaptureRenderedFrame();
+        if (frame == null) { Fail($"{name}: drawn", "no frame was captured"); return null; }
+        if (_shots != null)
+        {
+            Directory.CreateDirectory(_shots);
+            frame.Save(Path.Combine(_shots, name + ".png"), PngBitmapEncoderOptions.Default);
+        }
+        var at = groundAt ?? new Point(3, frame.PixelSize.Height - 3);
+        return Pixel(frame, (int)at.X, (int)at.Y);
+    }
+
+    private static Color Pixel(WriteableBitmap bmp, int x, int y)
+    {
+        using var fb = bmp.Lock();
+        var bytes = new byte[4];
+        System.Runtime.InteropServices.Marshal.Copy(fb.Address + y * fb.RowBytes + x * 4, bytes, 0, 4);
+        return fb.Format == PixelFormat.Rgba8888
+            ? Color.FromArgb(bytes[3], bytes[0], bytes[1], bytes[2])
+            : Color.FromArgb(bytes[3], bytes[2], bytes[1], bytes[0]);
+    }
+
+    private static void Theme(string theme)
+    {
+        ToolPalette.Apply(theme);
+        Pump();
+    }
+
+    private static void Ground(string what, Color? got, string theme)
+    {
+        var want = ToolPalette.Values["Window"];
+        Check($"{what}: drawn on the game's window ground in {theme}", got?.ToString(), (theme == "Light" ? want.Light : want.Dark).ToString());
+    }
+
+    public static void Run(string scratch, string? shots)
+    {
+        Section("the Save Tool's windows, headless, in Light and Dark (OpenDejenol.SaveTool)");
+        _shots = shots;
+        AppBuilder.Configure<ToolApp>()
+            .UseSkia()
+            .UseHarfBuzz()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .WithInterFont()
+            .SetupWithoutStarting();
+
+        var tw = TestWorld.Make(Path.Combine(scratch, "window-world"));
+        var main = new ToolMainWindow();
+        main.OpenWorld(tw.Dir, ApiChecks.Options());
+        main.Show();
+        Pump();
+        Check("the main window opens the world, read-write", (main.World?.Kind, main.World?.ReadOnly), ((WorldKind?)WorldKind.V02, (bool?)false));
+        Check("...in the world's own theme (config/settings.ini: Light)", ToolPalette.IsLight, true);
+        Check("...no read-only banner", main.Banner.IsVisible, false);
+        var rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
+        Check("...every character listed", rows.Count, 10);
+        Check("...with its id, name and status", rows.Any(r => r.Id == tw.Id("Bob") && r.Name == "Bob" && r.Status == "needs rename"), true);
+        Check("...and its records", rows.First(r => r.Id == tw.Id("Aldric")).Records, "5");
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Bob"));
+        Pump();
+        True("choosing Bob shows why he needs a new name", main.DetailText.Text?.Contains("BOB") == true, main.DetailText.Text);
+        Check("...Rename is on, Clear Review off", (main.RenameButton.IsEnabled, main.ReviewButton.IsEnabled), (true, false));
+        Ground("the main window", Shot(main, "main-light"), "Light");
+        Theme("Dark");
+        Ground("the main window", Shot(main, "main-dark"), "Dark");
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Gone"));
+        Pump();
+        Check("a corrupted log: Rename off, History on (to see where it broke)", (main.RenameButton.IsEnabled, main.HistoryButton.IsEnabled), (false, true));
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Cyrus"));
+        Pump();
+        Check("Cyrus, to review: Clear Review on", main.ReviewButton.IsEnabled, true);
+
+        // ---- the rename box
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Bob"));
+        Pump();
+        var d = new RenameDialog(main.World!, main.Selected!);
+        d.Show(main);
+        d.NameBox.Text = "bob";
+        Pump();
+        True("the rename box: \"bob\" is taken by BOB, ignoring case", d.Verdict.Text?.Contains("BOB") == true && !d.RenameButton.IsEnabled, d.Verdict.Text);
+        Ground("the rename box", Shot(d, "rename-taken-dark"), "Dark");
+        d.NameBox.Text = "Bo|b";
+        Pump();
+        Check("...\"Bo|b\": the game's own box", d.Verdict.Text, NameRules.Box(NameProblem.Bar).Text);
+        d.NameBox.Text = "  Robert ";
+        Pump();
+        True("...\"  Robert \": free, stored without its spaces", d.Verdict.Text?.StartsWith("\"Robert\" is free.") == true && d.RenameButton.IsEnabled, d.Verdict.Text);
+        Theme("Light");
+        Ground("the rename box", Shot(d, "rename-free-light"), "Light");
+        var r = d.Commit();
+        True("...Rename: renamed", r.Ok, r.Text);
+        main.Fill();
+        Pump();
+        rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
+        Check("the list shows Robert, OK", rows.First(x => x.Id == tw.Id("Bob")) is var bob ? (bob.Name, bob.Status) : default, ("Robert", "OK"));
+        Check("...and BOB is OK too now", rows.First(x => x.Id == tw.Id("BOB")).Status, "OK");
+        Check("...the log has the rename record", JsonDocument.Parse(File.ReadAllLines(tw.LogPath("Bob"))[^1]).RootElement.GetProperty("cause").GetString(), "edited in Save Tool");
+
+        // ---- the history
+        main.CharacterList.SelectedItem = rows.First(x => x.Id == tw.Id("Aldric"));
+        Pump();
+        var hw = main.HistorySelected();
+        if (hw == null) { Fail("the history window", "it did not open"); return; }
+        Pump();
+        Check("the history lists Aldric's five records, the newest first", hw.Records.ItemsSource!.Cast<HistoryRecord>().Select(x => x.Seq).ToArray().SequenceEqual(new long[] { 4, 3, 2, 1, 0 }), true);
+        hw.Records.SelectedIndex = 2;   // seq 2, the Tome
+        Pump();
+        True("...the Tome's record: the stat by name, old and new", hw.Changes.Text?.Contains("Stats[Int]: 11 -> 12") == true && hw.Changes.Text.Contains("item used (Tome of Intelligence)"), hw.Changes.Text);
+        Ground("the history window", Shot(hw, "history-light"), "Light");
+        Theme("Dark");
+        Ground("the history window", Shot(hw, "history-dark"), "Dark");
+        var page = hw.ShowAsAt();
+        True("\"as at\" this record: Aldric with Int 12 and his gold then", page?.Content is TextBox { Text: var t } && t!.Contains("\"GoldOnHand\": 742.5") && t.Contains("\"Name\": \"Aldric\""));
+        if (page != null) { Shot(page, "as-at-dark"); page.Close(); }
+        string zip = Path.Combine(scratch, "window-bug-report.zip");
+        Check("\"Save for a bug report\": written", hw.SaveBugReport(zip), null);
+        using (var z = ZipFile.OpenRead(zip)) Check("...the log and about.txt", z.Entries.Count, 2);
+        hw.Close();
+        main.CharacterList.SelectedItem = rows.First(x => x.Id == tw.Id("Gone"));
+        Pump();
+        var hg = main.HistorySelected();
+        True("a corrupted log's history: the banner says where it broke", hg?.Banner.IsVisible == true && hg.Banner.Text!.Contains("line 2"), hg?.Banner.Text);
+        if (hg != null) { Shot(hg, "history-corrupt-dark"); hg.Close(); }
+
+        // ---- the check
+        var cw = new CheckWindow(main.World!, main.World!.Check());
+        cw.Show(main);
+        True("the check's window: problems found, the corrupted log among them",
+             cw.Summary.Text?.Contains("problem") == true && cw.Findings.ItemsSource!.Cast<CheckFinding>().Any(x => x.Area == "logs"), cw.Summary.Text);
+        Ground("the check's window", Shot(cw, "check-dark"), "Dark");
+        cw.Close();
+        d.Close();
+
+        // ---- read-only: the world held by a game
+        main.World!.Dispose();
+        var was = WorldLock.IsRunning;
+        try
+        {
+            File.WriteAllText(new SaveFolder(tw.Dir).LockFile, JsonSerializer.Serialize(new WorldLock.Holder(424242, Environment.MachineName, DateTime.UtcNow, DateTime.UtcNow)));
+            WorldLock.IsRunning = (pid, _) => pid == 424242;
+            main.OpenWorld(tw.Dir, ApiChecks.Options());
+            Pump();
+            main.CharacterList.SelectedItem = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().First(x => x.Id == tw.Id("Zed​"));
+            Pump();
+            True("a world a game has open: the read-only banner, naming it", main.Banner.IsVisible && main.BannerText.Text?.Contains("process 424242") == true, main.BannerText.Text);
+            Check("...Rename off", main.RenameButton.IsEnabled, false);
+            Theme("Light");
+            Ground("the main window, read-only", Shot(main, "main-readonly-light"), "Light");
+        }
+        finally
+        {
+            WorldLock.IsRunning = was;
+            File.Delete(new SaveFolder(tw.Dir).LockFile);
+        }
+
+        // ---- 0.1 saves, and the convert box
+        string game = Game(scratch);
+        main.OpenWorld(At("tests", "fixtures", "saves-0.1.8.zip"), ApiChecks.Options(game));
+        Pump();
+        var v01 = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
+        Check("0.1 saves: read-only, a 0.1 world", (main.World?.Kind, main.Banner.IsVisible), ((WorldKind?)WorldKind.V01, true));
+        True("...their characters as the conversion meets them: Bob.json and bob.json need a rename",
+             v01.Any(x => x.Id == "Bob.json" && x.Status == "needs rename") && v01.Any(x => x.Id == "bob.json" && x.Status == "needs rename"),
+             string.Join(", ", v01.Select(x => $"{x.Id} {x.Status}")));
+        Theme("Dark");
+        Ground("the main window on 0.1 saves", Shot(main, "main-v01-dark"), "Dark");
+        var cd = new ConvertDialog(main.World!, "test");
+        cd.Show(main);
+        Pump();
+        True("the convert box: an empty folder asked for first", cd.Verdict.Text?.Contains("empty folder") == true && !cd.ConvertButton.IsEnabled, cd.Verdict.Text);
+        cd.Destination.Text = Path.Combine(scratch, "convert-into");
+        Pump();
+        True("...then the names still needed", cd.Verdict.Text?.Contains("Bob.json") == true && !cd.ConvertButton.IsEnabled, cd.Verdict.Text);
+        Ground("the convert box", Shot(cd, "convert-dark"), "Dark");
+        cd.Close();
+        main.Close();
+        Pump();
+        Check("closing the window lets go of the world", File.Exists(new SaveFolder(tw.Dir).LockFile), false);
+    }
+}

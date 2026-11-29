@@ -18,6 +18,14 @@ class Program
         Exception? velopack = null;
         try { Velopack.VelopackApp.Build().Run(); }
         catch (Exception ex) { velopack = ex; }
+        // --save-tool and --odj-save: the Save Tool or odj-save, beside the game, in its place
+        // (docs/SAVE_TOOL.md). A Linux AppImage has the game as its one entry point, so this is how
+        // the tool is started from it, and how the game starts it with a mount of its own.
+        if (Mordor.Core.Storage.Tool.SaveToolLaunch.Dispatch(args, AppContext.BaseDirectory) is int tool)
+        {
+            Environment.Exit(tool);
+            return;
+        }
         // %APPDATA%\Mordor Port and %LOCALAPPDATA%\Mordor Port, from before the program had its
         // name, become OpenDejenol (Mordor.Core.UserFolders), before anything reads or writes there.
         // Not on a test run (MORDOR_TEST), which keeps to scratch folders and leaves the player's alone.

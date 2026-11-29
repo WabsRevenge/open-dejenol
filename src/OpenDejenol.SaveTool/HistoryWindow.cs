@@ -1,0 +1,153 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+using Mordor.Core.Storage.Tool;
+
+namespace OpenDejenol.SaveTool;
+
+/// <summary>
+/// A character's history (docs/design/SAVES-0.2.md 10.2): every record of its log - seq, time, cause,
+/// detail, version - and, for the one chosen, each field it changed with the old value and the new;
+/// the character as at that record; and "Save for a bug report", a zip of the log. A corrupted log is
+/// shown up to the record before the failing one, with why.
+/// </summary>
+public sealed class HistoryWindow : Window
+{
+    private static readonly GridLength[] Columns = { new(60), new(170), new(150), new(1, GridUnitType.Star) };
+
+    private readonly ToolWorld _world;
+    private readonly ToolCharacter _character;
+    private readonly string _by;
+
+    internal CharacterHistory History { get; }
+    internal ListBox Records { get; }
+    internal TextBlock Changes { get; }
+    internal TextBlock Banner { get; }
+    internal Button AsAtButton { get; }
+    internal Button BugReportButton { get; }
+
+    public HistoryWindow(ToolWorld world, ToolCharacter character, CharacterHistory history, string by)
+    {
+        _world = world;
+        _character = character;
+        _by = by;
+        History = history;
+        Title = $"History of {character.Name} ({character.Id})";
+        Width = 920;
+        Height = 600;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ToolApp.Dress(this);
+
+        Banner = ToolUi.Text("", ToolPalette.Maroon, bold: true, wrap: true);
+        if (!history.Ok) Banner.Text = $"The log is corrupted at {history.Corruption}. These are the records before it; the game neither loads nor writes this character.";
+        else if (history.Torn != null) Banner.Text = $"The log's last line was cut short ({history.Torn.Reason}): it is not a record, and the game sets it aside at the next load.";
+        Banner.IsVisible = !string.IsNullOrEmpty(Banner.Text);
+
+        Records = new ListBox
+        {
+            Background = ToolPalette.List,
+            Foreground = ToolPalette.Text,
+            ItemsSource = history.Records.Reverse().ToList(),
+            ItemTemplate = new FuncDataTemplate<HistoryRecord>((r, _) => r == null ? new TextBlock() : ToolUi.Row(Columns,
+                ToolUi.Text(r.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture), ToolPalette.Muted),
+                ToolUi.Text(r.TimeText, ToolPalette.Muted),
+                ToolUi.Text(r.Entry.Cause, r.Entry.Cause == ToolWorld.Cause ? ToolPalette.Navy : ToolPalette.Text, bold: r.Entry.Cause == ToolWorld.Cause),
+                ToolUi.Text(r.Entry.Detail ?? "", ToolPalette.Text))),
+        };
+        Records.SelectionChanged += (_, _) => ShowChosen();
+        var heading = ToolUi.Row(Columns,
+            ToolUi.Text("Seq", ToolPalette.Caption, bold: true), ToolUi.Text("Time (UTC)", ToolPalette.Caption, bold: true),
+            ToolUi.Text("Cause", ToolPalette.Caption, bold: true), ToolUi.Text("Detail", ToolPalette.Caption, bold: true));
+        heading.Margin = new Thickness(12, 4, 12, 4);
+
+        Changes = new TextBlock { FontFamily = ToolUi.Mono, FontSize = 12, Foreground = ToolPalette.Text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        AsAtButton = ToolUi.Button("Show the character as at this record", () => ShowAsAt());
+        BugReportButton = ToolUi.Button("Save for a bug report...", async () => await PickBugReport());
+
+        var top = new DockPanel();
+        DockPanel.SetDock(heading, Dock.Top);
+        top.Children.Add(heading);
+        top.Children.Add(new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(1), Child = Records });
+        var bottom = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 8, 0, 0), Children = { AsAtButton, BugReportButton } };
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        bottom.Children.Add(buttons);
+        bottom.Children.Add(new Border
+        {
+            Background = ToolPalette.Well,
+            BorderBrush = ToolPalette.Shadow,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(8),
+            Child = new ScrollViewer { Content = Changes },
+        });
+
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,3*,2*"), Margin = new Thickness(12) };
+        Grid.SetRow(Banner, 0);
+        Grid.SetRow(top, 1);
+        Grid.SetRow(bottom, 2);
+        Banner.Margin = new Thickness(0, 0, 0, 8);
+        grid.Children.Add(Banner);
+        grid.Children.Add(top);
+        grid.Children.Add(bottom);
+        Content = grid;
+        Records.SelectedIndex = 0;
+        ShowChosen();
+    }
+
+    internal HistoryRecord? Chosen => Records.SelectedItem as HistoryRecord;
+
+    private void ShowChosen()
+    {
+        var r = Chosen;
+        AsAtButton.IsEnabled = r != null;
+        if (r == null) { Changes.Text = History.Records.Count == 0 ? "No record could be read." : ""; return; }
+        var e = r.Entry;
+        var lines = new List<string>
+        {
+            $"seq {e.Seq}, {r.TimeText} UTC, {e.Cause}{(e.Detail != null ? " (" + e.Detail + ")" : "")}"
+            + (e.By != null ? $", written by {e.By}" : "") + (e.History != null ? $", the records before it in {e.History}" : ""),
+            $"hash {e.Hash}, line {e.Line}",
+            "",
+        };
+        lines.AddRange(r.Changes.Select(c => c.ToString()));
+        Changes.Text = string.Join("\n", lines);
+    }
+
+    /// <summary>"Show the character as at record N": the whole character after the chosen record.</summary>
+    internal Window? ShowAsAt()
+    {
+        if (Chosen is not HistoryRecord r || History.StateText(r.Seq) is not string text) return null;
+        var page = ToolUi.TextPage($"{_character.Name} as at record {r.Seq}", text);
+        page.Show(this);
+        return page;
+    }
+
+    private async Task PickBugReport()
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save for a bug report",
+            SuggestedFileName = $"{_character.Id}-history.zip",
+            DefaultExtension = "zip",
+            FileTypeChoices = new[] { new FilePickerFileType("Zip") { Patterns = new[] { "*.zip" } } },
+        });
+        if (file?.TryGetLocalPath() is not string path) return;
+        string? error = SaveBugReport(path);
+        await ToolUi.Tell(this, "Save for a bug report", error ?? $"Saved: {path}\n\nIt holds the character's log as it is, and a note of what the tool read of it.");
+    }
+
+    /// <summary>The zip written to <paramref name="path"/>; null when it was, else why not.</summary>
+    internal string? SaveBugReport(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);   // the picker has asked about replacing it
+            byte[] log = _world.LogBytes(_character.Id) ?? throw new IOException("the log is gone from the world");
+            CharacterHistory.SaveBugReport(path, _character.Id, log, _by);
+            return null;
+        }
+        catch (Exception e) { return $"It could not be saved: {e.Message}"; }
+    }
+}

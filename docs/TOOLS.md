@@ -20,9 +20,11 @@ it: pass the game folder as the first argument. None of it opens a window on scr
 
     Mordor.sln
     src/      Mordor.Core (the rules, no UI), Mordor.Modding (the mod API and loader),
-              Mordor.App (the program, OpenDejenol.exe), Mods/ (the bundled mods, ShipMods.targets)
-    tests/    Mordor.Tests, Mordor.UiCheck, Mordor.Tests.Runner
-    tools/    Mordor.Tools, NeRes, NameMap, VbToCs, check.sh, gen-mazeselect.sh, pack-release.sh
+              Mordor.App (the program, OpenDejenol.exe), Mods/ (the bundled mods, ShipMods.targets),
+              OpenDejenol.SaveTool and OpenDejenol.SaveTool.Cli (the Save Tool and odj-save, docs/SAVE_TOOL.md)
+    tests/    Mordor.Tests, Mordor.UiCheck, Mordor.Tests.Runner, OpenDejenol.SaveTool.Check
+    tools/    Mordor.Tools, NeRes, NameMap, VbToCs, check.sh, gen-mazeselect.sh, pack-release.sh,
+              pack-macos.sh, publish-savetool.sh
     docs/     this and the rest
     .github/workflows/   CI (build and test) and the release from a tag (docs/RELEASING.md)
     .config/dotnet-tools.json   the pinned Velopack CLI (vpk) the release packs with
@@ -38,6 +40,8 @@ Mordor.Tests) is the nearest folder above the build that holds `Mordor.sln`.
 1. `Mordor.Tools gamefolder` - the folder as the app's start sees it; with no Mordor to play it stops there;
 2. `Mordor.Tests selfcheck` - every number that has a source to be checked against;
 3. `Mordor.Tests mods` - the mod system and the bundled mods;
+3b. `OpenDejenol.SaveTool.Check` - the Save Tool and odj-save: their library, the command line,
+    their windows headless and their packaging (docs/SAVE_TOOL.md; no game folder needed);
 4. `Mordor.UiCheck` - the windows, headless;
 5. the sweep - every tool below not marked otherwise, and `Mordor.Tests citations`, for a crash
    (the list is the tools' own table: `Mordor.Tools --sweep-list`);
@@ -50,7 +54,7 @@ checks that read them print `skipped: decompiled source not present` and are not
 ## dotnet test
 
 `Mordor.Tests.Runner` puts the suites under the standard tooling - `dotnet test`, an IDE's test
-explorer, a CI runner - without rewriting a check: each of its four tests runs one suite as its own
+explorer, a CI runner - without rewriting a check: each of its five tests runs one suite as its own
 process from the folder that suite built into, and fails on a non-zero exit or any `FAIL` line,
 listing those lines under their sections' headings. The suite's whole output is the test's output.
 
@@ -60,6 +64,7 @@ listing those lines under their sections' headings. The suite's whole output is 
 | mods | `Mordor.Tests <gamedir> mods` |
 | citations | `Mordor.Tests <gamedir> citations` |
 | windows | `Mordor.UiCheck <gamedir>` |
+| savetool | `OpenDejenol.SaveTool.Check` (needs no game folder, so it runs without `MORDOR_GAMEDIR` too) |
 
 The game folder comes from `MORDOR_GAMEDIR`, the variable the app itself reads. Without it every
 test is skipped with a line saying so:

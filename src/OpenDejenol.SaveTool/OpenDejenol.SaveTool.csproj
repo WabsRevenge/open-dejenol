@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The OpenDejenol Save Tool (docs/SAVE_TOOL.md; docs/design/SAVES-0.2.md 10): open a world, list its
+    characters, rename one, clear a review, read a character's history, check the world, convert.
+    A program of its own beside the game, sharing its runtime files: Mordor.Core only, not the game
+    (Mordor.App), and the game's own .NET and Avalonia versions - the tool's checks hold the
+    packages to the game's, and tools/publish-savetool.sh the published files.
+  -->
+
+  <Import Project="..\OpenDejenol.SaveTool.Shared.props" />
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>OpenDejenol.SaveTool</AssemblyName>
+    <RootNamespace>OpenDejenol.SaveTool</RootNamespace>
+    <AssemblyTitle>OpenDejenol Save Tool</AssemblyTitle>
+    <Description>OpenDejenol Save Tool - renames, checks and converts OpenDejenol's saves</Description>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- the game's own icon (the port's, not Mordor's): the exe's, and every window's -->
+    <ApplicationIcon>..\Mordor.App\Assets\Icon\opendejenol.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the game's versions exactly (src/Mordor.App/Mordor.App.csproj): checked by the tool's checks -->
+    <PackageReference Include="Avalonia" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\Mordor.App\Assets\Icon\opendejenol.ico" Link="Assets\opendejenol.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mordor.Core\Mordor.Core.csproj" />
+  </ItemGroup>
+
+  <!-- the checks drive the windows headless -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenDejenol.SaveTool.Check" />
+  </ItemGroup>
+
+</Project>

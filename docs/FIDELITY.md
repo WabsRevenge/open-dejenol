@@ -6145,6 +6145,12 @@ rest still follows.
 - Port necessity: the frame's scroll range holds still while a window's resize grip is held, as it already did for a
   title-bar drag, so shrinking the window that sets the range cannot move the others under the pointer.
 
+**The port's own: a Save Tool button on the main menu - 2026-11-28.** The second control added to frmMenu, after
+Mods...: "Save Tool..." in the side column's 120 x 27 at 26,217, under Character List a row down at the menu's pitch.
+It asks, closes the game as Exit does (a character loaded at the menu left as last saved) and starts the Save Tool, a
+program of its own beside the game (docs/SAVE_TOOL.md) that renames, checks and converts the 0.2 saves. Nothing of
+play changes.
+
 **The port's own: the menu waits for the mods - 2026-10-30.** With a mod hooking `MainMenuOpened` (API version 17;
 docs/MODDING.md), the main menu's buttons but Exit are off while its hook runs, and the status line under them
 (the port's own, where a failed delete's message goes) reads "Waiting for the mods...". With no mod hooked the menu

@@ -1,0 +1,140 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+using Mordor.Core.Storage.Tool;
+
+namespace OpenDejenol.SaveTool;
+
+/// <summary>
+/// Convert (docs/design/SAVES-0.2.md 10.3): the world open written out in another form, into an empty
+/// folder; the source is only read. For 0.1 saves to 0.2, each character the 0.2 world cannot hold
+/// under its name asks for a new name for the converted copy here, checked as it is typed. The
+/// conversion itself is the converter's (<see cref="WorldConverters"/>): TODO(step 7) 0.1 to 0.2,
+/// TODO(step 11) 0.2 to 0.1 and to the original; this build says so when it has none.
+/// </summary>
+public sealed class ConvertDialog : Window
+{
+    private readonly ToolWorld _world;
+    private readonly string _by;
+    private readonly Dictionary<string, TextBox> _names = new(StringComparer.Ordinal);
+
+    internal ComboBox Target { get; }
+    internal TextBox Destination { get; }
+    internal TextBlock Verdict { get; }
+    internal Button ConvertButton { get; }
+
+    public ConvertDialog(ToolWorld world, string by)
+    {
+        _world = world;
+        _by = by;
+        Title = "Convert " + world.Source;
+        Width = 620;
+        SizeToContent = SizeToContent.Height;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ToolApp.Dress(this);
+
+        string from = world.Kind == WorldKind.V01 ? SaveForms.V01 : SaveForms.V02;
+        var targets = SaveForms.All.Where(t => t != from && (from == SaveForms.V02 || t == SaveForms.V02)).ToList();
+        Target = new ComboBox { ItemsSource = targets, SelectedIndex = 0, MinWidth = 120 };
+        Destination = new TextBox { PlaceholderText = "an empty folder, or one that is not there yet", Background = ToolPalette.Field, Foreground = ToolPalette.Text };
+        var browse = ToolUi.Button("Browse...", async () => await PickDestination());
+        Verdict = ToolUi.Text("", ToolPalette.Muted, wrap: true);
+        ConvertButton = new Button { Content = "Convert", IsDefault = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var close = new Button { Content = "Close", IsCancel = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+        ConvertButton.Click += (_, _) => Run();
+        close.Click += (_, _) => Close();
+        Destination.TextChanged += (_, _) => Update();
+        Target.SelectionChanged += (_, _) => Update();
+
+        var renames = new StackPanel { Spacing = 6 };
+        if (world.Kind == WorldKind.V01 && world.V01 != null)
+        {
+            var plan = V01Preflight.Build(world.V01, null);
+            var needing = plan.NeedingRename.ToList();
+            if (needing.Count > 0)
+            {
+                renames.Children.Add(ToolUi.Text("These characters need a new name in the converted copy (their 0.1 files keep theirs):", ToolPalette.Warning, wrap: true));
+                foreach (var c in needing)
+                {
+                    var box = new TextBox { Text = c.Name, Background = ToolPalette.Field, Foreground = ToolPalette.Text };
+                    box.TextChanged += (_, _) => Update();
+                    _names[c.FileName] = box;
+                    renames.Children.Add(ToolUi.Row(new[] { new GridLength(260), new GridLength(1, GridUnitType.Star) },
+                        ToolUi.Text($"{c.FileName} ({c.Name})", ToolPalette.Text), box));
+                }
+            }
+        }
+
+        Content = new StackPanel
+        {
+            Margin = new Thickness(16),
+            Spacing = 10,
+            Children =
+            {
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { ToolUi.Text($"From {from} to"), Target } },
+                ToolUi.Text("Into:"),
+                new DockPanel { Children = { browse, Destination } },
+                renames,
+                Verdict,
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { ConvertButton, close } },
+            },
+        };
+        DockPanel.SetDock(browse, Dock.Right);
+        Update();
+    }
+
+    private string From => _world.Kind == WorldKind.V01 ? SaveForms.V01 : SaveForms.V02;
+    private string To => Target.SelectedItem as string ?? SaveForms.V02;
+
+    private Dictionary<string, string> Renames() =>
+        _names.ToDictionary(kv => kv.Key, kv => kv.Value.Text ?? "", StringComparer.Ordinal);
+
+    /// <summary>What stands in the way, said; Convert on only when nothing does.</summary>
+    internal string? Update()
+    {
+        string? why = null;
+        string dest = Destination.Text?.Trim() ?? "";
+        if (_world.Kind == WorldKind.V01 && _world.V01 == null) why = "The 0.1 characters could not be read: " + _world.V01Error;
+        else if (dest.Length == 0) why = "Choose an empty folder to write the converted saves into.";
+        else if (File.Exists(dest) || (Directory.Exists(dest) && Directory.EnumerateFileSystemEntries(dest).Any())) why = "That folder is not empty: a conversion never writes over anything.";
+        else if (_world.Kind == WorldKind.V01 && To == SaveForms.V02)
+        {
+            var plan = V01Preflight.Build(_world.V01!, Renames());
+            var still = plan.NeedingRename.ToList();
+            if (still.Count > 0) why = string.Join("\n", still.Select(c => $"{c.FileName}: {string.Join("; ", c.Reasons)}"));
+        }
+        Verdict.Text = why ?? $"Ready to convert to {To}. The source is only read.";
+        Verdict.Foreground = why == null ? ToolPalette.Green : ToolPalette.Maroon;
+        ConvertButton.IsEnabled = why == null;
+        return why;
+    }
+
+    private async Task PickDestination()
+    {
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Convert into", AllowMultiple = false });
+        if (picked.Count > 0 && picked[0].TryGetLocalPath() is string path) Destination.Text = path;
+    }
+
+    /// <summary>The conversion, through the converter this build has for the direction; what came of it, said.</summary>
+    internal ConvertOutcome Run()
+    {
+        if (Update() != null) return new ConvertOutcome { Status = ConvertStatus.SourceUnreadable, Error = Verdict.Text };
+        var converter = WorldConverters.Find(From, To);
+        ConvertOutcome outcome = converter == null
+            ? new ConvertOutcome
+            {
+                Status = ConvertStatus.NotAvailable,
+                Error = $"This build cannot convert {From} to {To} yet: that comes with {WorldConverters.StepFor(From, To)} of the saves redesign. Nothing was written.",
+            }
+            : converter.Convert(new ConvertRequest
+            {
+                From = From, To = To, Source = _world.Source, Destination = Destination.Text!.Trim(), Renames = Renames(), By = _by,
+            });
+        Verdict.Text = outcome.Status == ConvertStatus.Done
+            ? "Converted, and read back equal to the source. " + string.Join(" ", outcome.Report)
+            : outcome.Error ?? outcome.Status.ToString();
+        Verdict.Foreground = outcome.Status == ConvertStatus.Done ? ToolPalette.Green : ToolPalette.Maroon;
+        return outcome;
+    }
+}
