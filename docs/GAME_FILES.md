@@ -289,7 +289,7 @@ S/recovery/damaged/          world files that would not read, and character logs
 S/backups/                   the world's backups: daily-<stamp>.zip (20 kept), before-<what>-<stamp>.zip (below); Options' Backup starts here
 S/exports/GUILDLOG.TXT       the guild log clean's print
 S/0.1-files/                 after a conversion from 0.1: the files 0.1 wrote, unchanged (below; IModContext.LegacyDataDirectory)
-S/gamedata/<name>/           an editable copy of the game data, with set.json (below, "Game data copies")
+S/gamedata/<name>/           a copy of game data files the player made (below, "Game data copies")
 ```
 
 The world files are small binary files in one container format ([SAVE_FORMAT.md](SAVE_FORMAT.md)):
@@ -571,14 +571,14 @@ monsters (MDATA5) and the dungeon (MDATA11) - can be copied into the saves folde
 and the game can be played on the edited copy (docs/design/SAVES-0.2.md 10.2). The editor screens
 come with the Save Tool; the game side is here.
 
-- **A copy** is `S/gamedata/<name>/`: those five files, read from the game folder (or its `DATA`
-  subfolder) and written whole, and `set.json`, which records each source file's SHA-256 and size and
-  when the copy was made. The game folder's files are only ever opened for reading; `selfcheck`
-  compares their hashes, sizes, and written and created times before and after a copy is made, edited
-  and deleted. A name is 1 to 40 letters, digits, spaces and `- _ . ( ) '`, not beginning or ending
-  with a space or a dot, and not a Windows device name; two copies cannot share a name in any case.
-  Deleting a copy takes its five files and `set.json` away and then the folder if nothing else is
-  in it; a file of the player's own put beside them is left, and nothing is deleted recursively.
+- **A copy** is a folder `S/gamedata/<name>/` the player makes, holding any of those five files
+  copied from the game folder (or its `DATA` subfolder); neither the game nor the tool makes or
+  deletes one (the owner's call, 2026-11-29). Each file it holds is read in place of the game
+  folder's; a file it lacks is the game folder's. A `set.json` left in one by an earlier version is
+  ignored. A folder is a copy when its name is 1 to 40 letters, digits, spaces and `- _ . ( ) '`, not
+  beginning or ending with a space or a dot, and not a Windows device name; another is not listed.
+  The game folder's files are only ever opened for reading; `selfcheck` compares their hashes,
+  sizes, and written and created times before and after a copy is edited and played on.
 - **Playing on a copy** is a setting in `config/settings.ini`, `[Game data] Copy=<name>` (empty, or
   absent, for the game folder's own files), chosen in Options under *Game Data* from the main menu
   (greyed in a game, as Backup and Restore are). `GameFiles.DataFile`, the one place an MDATA path
@@ -586,8 +586,7 @@ come with the Save Tool; the game side is here.
   town, the dungeon, the Hall, the import - reads the copy; a file the copy does not hold, or a
   copy that is not there any more, reads the game folder's own, without a word. Changing the choice
   at the title reads MDATA1's tables again at once. Nothing in play warns that a copy is in use: the
-  player chose it. A copy made from another game folder (its `set.json` hashes differ from this
-  folder's files, `GameDataCopy.FromThisGame`) is offered and used like any other. The tool reads the
+  player chose it. A copy made from another game folder is offered and used like any other. The tool reads the
   same setting to know which copy a world is played on, so the format marker does not repeat it.
 - **The full or the shareware** is decided from the game folder alone: `GameFiles.Check` reads
   `GameFiles.RealDataFile`, never a copy, so a copy cannot turn the shareware into the full game.
@@ -624,7 +623,8 @@ Checked by `selfcheck` (the game data copies section), on the fixture with its u
 values of their own: every editable field of every table patched alone, saved, read back through the
 game's own loader, with only that field's bytes and that value changed; names longer and shorter;
 the refusals; the game on a copy (the race, the guild and a character's worn attack as edited) and
-back; the full/shareware check; a copy from another folder; deleting. The window checks hold the
+back; a copy holding only MDATA3 (its MDATA3, the game folder's others; a `set.json` from before
+left alone); the full/shareware check; a copy from another folder. The window checks hold the
 Options choice: offered, taken by OK, left by Cancel, greyed in a game.
 
 ## Files the port writes (`PortFiles`)

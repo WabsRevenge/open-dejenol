@@ -58,7 +58,8 @@ public sealed class ToolGameData
         var spells = MdrLoader.LoadSpells(From("MDATA2.MDR"));
         var floors = MdrLoader.LoadDungeon(From("MDATA11.MDR"));
         Mdata1.LoadFrom(m1Dir); RaceData.LoadFrom(m1Dir); GuildData.LoadFrom(m1Dir);
-        return new ToolGameData(gameDir, copyDir != null && File.Exists(GameFiles.DataFile(copyDir, "MDATA3.MDR")) ? copyDir : null,
+        bool fromCopy = copyDir != null && GameData.GameDataCopy.Files.Any(f => File.Exists(GameFiles.DataFile(copyDir, f)));
+        return new ToolGameData(gameDir, fromCopy ? copyDir : null,
                                 items, monsters, spells, floors);
     }
 

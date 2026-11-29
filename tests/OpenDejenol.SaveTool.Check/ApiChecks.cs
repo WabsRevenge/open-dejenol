@@ -260,7 +260,7 @@ internal static class ApiChecks
         Check("...the pack: only the slots that changed", string.Join(" | ", h.Records[3].Changes), "Pack[1]: {\"Charges\":2,\"ItemId\":3} -> {\"Charges\":1,\"ItemId\":3} | Pack[2]: null -> {\"ItemId\":9}");
         Check("...a field that was not there before", h.Records[4].Changes.Single().ToString(), "X: (none) -> 7");
         Check("...and the rename, with its cause", (h.Records[5].Entry.Cause, h.Records[5].Changes.Single().ToString()), ("edited in Save Tool", "Name: \"Aldric\" -> \"Aldwin\""));
-        True("\"as at record 2\": the name then Aldric, gold 742.5", h.StateText(2) is string s2 && s2.Contains("\"Name\": \"Aldric\"") && s2.Contains("\"GoldOnHand\": 742.5"), h.StateText(2));
+        True("\"as-of record 2\": the name then Aldric, gold 742.5", h.StateText(2) is string s2 && s2.Contains("\"Name\": \"Aldric\"") && s2.Contains("\"GoldOnHand\": 742.5"), h.StateText(2));
         var hg = CharacterHistory.Read(File.ReadAllBytes(tw.LogPath("Gone")), tw.Id("Gone"));
         Check("a corrupted log's history: the records before the bad one, and why", (hg.Records.Count, hg.Corruption?.Reason, hg.Corruption?.Line), (1, (LogDamage?)LogDamage.HashMismatch, (int?)2));
 

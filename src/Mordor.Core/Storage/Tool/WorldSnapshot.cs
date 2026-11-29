@@ -20,7 +20,7 @@ public enum WorldKind
 
 /// <summary>
 /// The world's files read into memory, from a folder or a zip, for the tool's listing and checks:
-/// <c>saves-format.json</c>, <c>characters/</c>, <c>world/</c>, <c>mods/</c>, <c>gamedata/*/set.json</c>
+/// <c>saves-format.json</c>, <c>characters/</c>, <c>world/</c>, <c>mods/</c>
 /// and <c>config/settings.ini</c>, by path (forward slashes), and the names at the top level. The
 /// backups, logs, recovery and exports are not read (they can be large and are not the world). Only
 /// ever reads.
@@ -47,7 +47,6 @@ public sealed class WorldSnapshot
         string top = rel[..slash];
         if (top is SaveFolder.CharactersName or SaveFolder.WorldName or SaveFolder.ModsName) return true;
         if (top == SaveFolder.ConfigName) return rel == SaveFolder.ConfigName + "/" + SaveFolder.SettingsName;
-        if (top == "gamedata") return rel.EndsWith("/set.json", StringComparison.Ordinal);
         return false;
     }
 
@@ -68,7 +67,7 @@ public sealed class WorldSnapshot
             string full = Path.Combine(dir, top);
             IEnumerable<string> files;
             if (File.Exists(full)) files = new[] { full };
-            else if (top is SaveFolder.CharactersName or SaveFolder.WorldName or SaveFolder.ModsName or SaveFolder.ConfigName or "gamedata")
+            else if (top is SaveFolder.CharactersName or SaveFolder.WorldName or SaveFolder.ModsName or SaveFolder.ConfigName)
                 files = Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories);
             else continue;
             foreach (string f in files)

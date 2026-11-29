@@ -398,7 +398,7 @@ public sealed class OptionsWindow : Window
 
     /// <summary>
     /// The port's own: which game data the game plays on - the game folder's own files, or an editable
-    /// copy of them made in the Save Tool (GameDataCopy; docs/GAME_FILES.md, "Game data copies").
+    /// copy of them the player made in the saves folder (GameDataCopy; docs/GAME_FILES.md, "Game data copies").
     /// Taken by OK, from the main menu only, as Backup and Restore are: the tables are read again
     /// there, and a game in play keeps the ones it was started on. Nothing warns about a copy.
     /// </summary>
