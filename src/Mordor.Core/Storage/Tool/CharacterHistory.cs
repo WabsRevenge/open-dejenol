@@ -103,7 +103,7 @@ public sealed class CharacterHistory
     /// <summary>The record with this seq, or null.</summary>
     public HistoryRecord? At(long seq) => Records.FirstOrDefault(r => r.Seq == seq);
 
-    /// <summary>"Show the character as at record N": the whole character after it, as indented JSON; null when there is no such record.</summary>
+    /// <summary>"Show the character as-of record N": the whole character after it, as indented JSON; null when there is no such record.</summary>
     public string? StateText(long seq) => At(seq) is HistoryRecord r ? Indented(r.State) : null;
 
     /// <summary>The fields that differ between two characters, in sorted order of their places.</summary>
@@ -144,7 +144,7 @@ public sealed class CharacterHistory
         return s.Length <= ValueWidth ? s : s[..(ValueWidth - 3)] + "...";
     }
 
-    /// <summary>A character as indented JSON, members sorted, for "as at record N".</summary>
+    /// <summary>A character as indented JSON, members sorted, for "as-of record N".</summary>
     public static string Indented(JObject o)
     {
         var sb = new StringBuilder();

@@ -10,7 +10,7 @@ namespace OpenDejenol.SaveTool;
 /// <summary>
 /// A character's history (docs/design/SAVES-0.2.md 10.2): every record of its log - seq, time, cause,
 /// detail, version - and, for the one chosen, each field it changed with the old value and the new;
-/// the character as at that record; and "Show file", the log file shown in the system's file manager (to attach to a bug report, say). A corrupted log is
+/// the character as-of that record; and "Show file", the log file shown in the system's file manager (to attach to a bug report, say). A corrupted log is
 /// shown up to the record before the failing one, with why.
 /// </summary>
 public sealed class HistoryWindow : Window
@@ -63,7 +63,7 @@ public sealed class HistoryWindow : Window
         heading.Margin = new Thickness(12, 4, 12, 4);
 
         Changes = new TextBlock { FontFamily = ToolUi.Mono, FontSize = 12, Foreground = ToolPalette.Text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        AsAtButton = ToolUi.Button("Show the character as at this record", () => ShowAsAt());
+        AsAtButton = ToolUi.Button("Show the character as-of this record", () => ShowAsAt());
         ShowFileButton = ToolUi.Button($"Show file ({Path.GetFileName(_character.File)})", async () => await ShowFile());
 
         var top = new DockPanel();
@@ -115,11 +115,11 @@ public sealed class HistoryWindow : Window
         Changes.Text = string.Join("\n", lines);
     }
 
-    /// <summary>"Show the character as at record N": the whole character after the chosen record.</summary>
+    /// <summary>"Show the character as-of record N": the whole character after the chosen record.</summary>
     internal Window? ShowAsAt()
     {
         if (Chosen is not HistoryRecord r || History.StateText(r.Seq) is not string text) return null;
-        var page = ToolUi.TextPage($"{_character.Name} as at record {r.Seq}", text);
+        var page = ToolUi.TextPage($"{_character.Name} as-of record {r.Seq}", text);
         page.Show(this);
         return page;
     }
