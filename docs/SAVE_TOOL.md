@@ -25,7 +25,10 @@ the last said plainly, each time, to be not yet tried in the original game itsel
   macOS inside the app, `OpenDejenol.app/Contents/MacOS/OpenDejenol.SaveTool`). With no world named it
   opens the saves folder the game uses, when there is one.
 
-      OpenDejenol.SaveTool [--world <saves folder or zip>] [--wait-for <process id>]
+      OpenDejenol.SaveTool [--world <saves folder>] [--wait-for <process id>]
+
+  The window opens folders only: a zip (a backup, saves sent by someone) is extracted to a folder
+  first (the owner's call, 2026-11-29). `odj-save` still reads zips.
 
 - **Linux AppImage**: the AppImage has one entry point, the game, which hands over on an argument:
 
@@ -54,7 +57,8 @@ read-only, with a banner saying why. While the tool has a world open read-write 
 
 **Rename.** The new name is checked as it is typed: the name rules with the game's own refusal boxes
 (`NameRules`), and every name in the world ignoring case, the held-back characters' too (a corrupted
-log keeps its name reserved). An option gives the new name to the old one's **exact** matches in the
+log keeps its name reserved). Rename is off, and nothing is said, while the name is the character's
+own. The new name always goes to the old one's **exact** matches in the
 Hall of Records and the Library's finders, and to the guildmasters the character holds by its id
 (their stored name is only for display; a name-only master of the same name, someone long gone, is
 left alone). The rename is one record appended to the character's log, cause `edited in Save Tool`,
@@ -130,8 +134,8 @@ backup: every guild the character holds by id loses its master and the seeded ma
 removed; the party it leads forgotten. A party it is only a member of keeps naming it, as in the game
 (the autoload says it cannot find it). Mods are not told (the game's `CharacterDeleted`).
 
-**Bring in...**: a character from another world: a 0.2 world (folder or zip, a converted one) or 0.1
-saves (folder, `0.1-files/`, stray files or a zip; their races and guilds from the game data). The
+**Bring in...**: a character from another world: a 0.2 world (a folder, a converted one) or 0.1
+saves (a folder, `0.1-files/`, or stray files; their races and guilds from the game data). A zip is extracted to a folder first. The
 source is only read. The name is checked against this world's as it is typed; the id is kept unless
 this world has it, else a new one is drawn; the game's loader must take it with this world's game data;
 a character carrying a body is refused (the body stays in its own world). It is written after a
@@ -166,7 +170,7 @@ a character carrying a body is refused (the body stays in its own world). It is 
   as the chosen backup holds it, through step 8's `WorldBackups.Restore`: the zip checked whole, a
   `before-restore` backup of the world as it is, its files written and the world files it lacks
   removed; refused on a world open read-only, and for the conversion's backup of 0.1's files (not a
-  world). A backup also opens read-only with **Open zip...**. A character's **History** reads the
+  world). To look inside a backup without restoring it, extract it to a folder and open that. A character's **History** reads the
   records before a compaction from the daily backup its compacted line names.
 
 ## Game data

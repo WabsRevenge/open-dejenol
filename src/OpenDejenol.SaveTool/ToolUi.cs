@@ -10,6 +10,12 @@ internal static class ToolUi
 {
     public static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Courier New");
 
+    /// <summary>What the window says to a zip: it opens folders only (the owner's call, 2026-11-29; odj-save still reads zips).</summary>
+    public const string ZipRefusedText = "That is a zip file. Extract it to a folder first, then open the folder.";
+
+    /// <summary><see cref="ZipRefusedText"/> when <paramref name="path"/> is a file rather than a folder (a zip, or anything else); else null.</summary>
+    public static string? ZipRefused(string path) => File.Exists(path) ? ZipRefusedText : null;
+
     public static TextBlock Text(string text, IBrush? ink = null, bool bold = false, double size = 13, bool wrap = false) => new()
     {
         Text = text,

@@ -8,7 +8,7 @@ namespace OpenDejenol.SaveTool;
 
 /// <summary>
 /// Bring a character in from another world (docs/design/SAVES-0.2.md 10.2): another 0.2 world, a
-/// converted folder or 0.1 saves (a folder or a zip), its characters listed with why one cannot come,
+/// converted folder or 0.1 saves (a folder; a zip is extracted first), its characters listed with why one cannot come,
 /// the name checked against this world's as it is typed, and the character written as a new log
 /// (cause "edited in Save Tool", detail "brought in from another world: " and where from) after an event backup. Its id is kept unless this world has
 /// it. Closes with the <see cref="EditResult"/>, or null.
@@ -32,13 +32,12 @@ public sealed class ImportDialog : Window
         ToolApp.Dress(this);
 
         SourceBox = EditorUi.Box("", 380);
-        var folder = ToolUi.Button("Folder...", async () => await Pick(folder: true));
-        var zip = ToolUi.Button("Zip...", async () => await Pick(folder: false));
+        var folder = ToolUi.Button("Folder...", async () => await Pick());
         var (panel, list) = EditorUi.Table<ImportCandidate>(new GridLength[] { new(140), new(1, GridUnitType.Star), new(1, GridUnitType.Star) }, new[] { "Id or file", "Name", "" },
             c => new Control[] { ToolUi.Text(c.Key, ToolPalette.Muted), ToolUi.Text(c.Name), ToolUi.Text(c.Problem ?? "can come", c.Ok ? ToolPalette.Green : ToolPalette.Maroon, wrap: true) });
         List = list;
         NameBox = EditorUi.Box("", 260);
-        Verdict = ToolUi.Text("Choose the other world: a 0.2 saves folder, a converted folder, 0.1 saves, or a zip of one. It is only read.", ToolPalette.Muted, wrap: true);
+        Verdict = ToolUi.Text("Choose the other world: a 0.2 saves folder, a converted folder, or 0.1 saves. It is only read.", ToolPalette.Muted, wrap: true);
         ImportButton = new Button { Content = "Bring in", IsDefault = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center, IsEnabled = false };
         var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
         ImportButton.Click += (_, _) => Commit();
@@ -52,7 +51,7 @@ public sealed class ImportDialog : Window
             Spacing = 8,
             Children =
             {
-                EditorUi.Row(SourceBox, folder, zip),
+                EditorUi.Row(SourceBox, folder),
             },
         };
         var foot = new StackPanel
@@ -76,23 +75,10 @@ public sealed class ImportDialog : Window
         Content = root;
     }
 
-    private async Task Pick(bool folder)
+    private async Task Pick()
     {
-        if (folder)
-        {
-            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The other world", AllowMultiple = false });
-            if (picked.Count > 0 && picked[0].TryGetLocalPath() is string p) { SourceBox.Text = p; Load(); }
-        }
-        else
-        {
-            var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "A zip of the other world",
-                AllowMultiple = false,
-                FileTypeFilter = new[] { new FilePickerFileType("Zip") { Patterns = new[] { "*.zip" } } },
-            });
-            if (picked.Count > 0 && picked[0].TryGetLocalPath() is string p) { SourceBox.Text = p; Load(); }
-        }
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The other world", AllowMultiple = false });
+        if (picked.Count > 0 && picked[0].TryGetLocalPath() is string p) { SourceBox.Text = p; Load(); }
     }
 
     /// <summary>The other world's characters listed.</summary>
@@ -100,6 +86,12 @@ public sealed class ImportDialog : Window
     {
         string src = (SourceBox.Text ?? "").Trim();
         if (src.Length == 0) return;
+        if (ToolUi.ZipRefused(src) is string zip)
+        {
+            List.ItemsSource = null;
+            EditorUi.Say(Verdict, zip, ToolPalette.Maroon);
+            return;
+        }
         try
         {
             if (string.Equals(Path.GetFullPath(src).TrimEnd('\\', '/'), Path.GetFullPath(_world.Source).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))

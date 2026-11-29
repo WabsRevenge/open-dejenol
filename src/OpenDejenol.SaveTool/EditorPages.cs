@@ -181,7 +181,7 @@ public sealed class BackupsPage : DockPanel
         RestoreButton = ToolUi.Button("Restore...", () => Restore(world));
         RestoreButton.IsEnabled = !world.ReadOnly && files.Count > 0;
         var note = ToolUi.Text("Restore puts the world back as the chosen backup holds it, after a before-restore backup of the world as it is now. "
-                               + "A backup is a zip: the Save Tool also opens one read-only (Open zip...).", ToolPalette.Muted, wrap: true);
+                               + "A backup is a zip: to look inside one without restoring it, extract it to a folder and open that.", ToolPalette.Muted, wrap: true);
         note.Margin = new Thickness(0, 8, 0, 0);
         var bottom = new StackPanel { Spacing = 6, Children = { RestoreButton, note } };
         SetDock(bottom, Dock.Bottom);

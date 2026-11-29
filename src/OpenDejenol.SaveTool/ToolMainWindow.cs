@@ -82,13 +82,13 @@ public sealed class ToolMainWindow : Window
         WorldText = ToolUi.Text("", ToolPalette.Navy, bold: true, size: 14);
         KindText = ToolUi.Text("", ToolPalette.Muted);
         var open = ToolUi.Button("Open folder...", async () => await PickFolder());
-        var openZip = ToolUi.Button("Open zip...", async () => await PickZip());
+
         CheckButton = ToolUi.Button("Check", async () => await RunCheck());
         ConvertButton = ToolUi.Button("Convert...", async () => await RunConvert());
         GameDataButton = ToolUi.Button("Game folder...", async () => await PickGameData());
         GameDataText = ToolUi.Text("", ToolPalette.Muted);
         var head = new DockPanel { LastChildFill = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, openZip, CheckButton, ConvertButton, GameDataButton } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, CheckButton, ConvertButton, GameDataButton } };
         DockPanel.SetDock(buttons, Dock.Right);
         head.Children.Add(buttons);
         head.Children.Add(new StackPanel { Spacing = 2, Children = { WorldText, KindText, GameDataText } });
@@ -172,15 +172,22 @@ public sealed class ToolMainWindow : Window
     {
         ToolPalette.Apply("Dark");
         WorldText.Text = "No world open";
-        KindText.Text = "Open a saves folder, or a zip of one, to see its characters.";
+        KindText.Text = "Open a saves folder to see its characters.";
         Fill();
     }
 
-    /// <summary>A folder or zip opened (the one open before is let go of, its lock with it). Says why when it cannot be.</summary>
+    /// <summary>A folder opened (the one open before is let go of, its lock with it). Says why when it cannot be: a zip is not opened here.</summary>
     public void OpenWorld(string path, ToolOptions? options = null)
     {
         World?.Dispose();
         World = null;
+        if (ToolUi.ZipRefused(path) is string zip)
+        {
+            WorldText.Text = path;
+            KindText.Text = zip;
+            Fill();
+            return;
+        }
         try
         {
             World = ToolWorld.Open(path, options ?? new ToolOptions { By = By, FindGameDir = GameDirForV01 });
@@ -335,16 +342,6 @@ public sealed class ToolMainWindow : Window
         if (picked.Count > 0 && picked[0].TryGetLocalPath() is string path) OpenWorld(path);
     }
 
-    private async Task PickZip()
-    {
-        var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Open a zip of saves",
-            AllowMultiple = false,
-            FileTypeFilter = new[] { new FilePickerFileType("Zip") { Patterns = new[] { "*.zip" } } },
-        });
-        if (picked.Count > 0 && picked[0].TryGetLocalPath() is string path) OpenWorld(path);
-    }
 
     /// <summary>The rename box for the character chosen; the list read again after a rename.</summary>
     internal async Task RenameSelected()

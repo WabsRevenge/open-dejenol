@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Mordor.Core;
 using Mordor.Core.Storage.Tool;
 using static SaveToolCheck.Checks;
@@ -120,6 +121,10 @@ internal static class WindowChecks
         Pump();
         var d = new RenameDialog(main.World!, main.Selected!);
         d.Show(main);
+        Pump();
+        True("the rename box at the character's own name: Rename off, nothing said, no option or note",
+             !d.RenameButton.IsEnabled && string.IsNullOrEmpty(d.Verdict.Text) && !d.GetVisualDescendants().OfType<CheckBox>().Any()
+             && !d.GetVisualDescendants().OfType<TextBlock>().Any(tb => tb.Text is string s && (s.Contains("nowhere") || s.Contains("written as") || s.Contains("name already"))), d.Verdict.Text);
         d.NameBox.Text = "bob";
         Pump();
         True("the rename box: \"bob\" is taken by BOB, ignoring case", d.Verdict.Text?.Contains("BOB") == true && !d.RenameButton.IsEnabled, d.Verdict.Text);
@@ -200,13 +205,29 @@ internal static class WindowChecks
 
         // ---- 0.1 saves, and the convert box
         string game = Game(scratch);
-        main.OpenWorld(At("tests", "fixtures", "saves-0.1.8.zip"), ApiChecks.Options(game));
+        // the window opens folders only (2026-11-29): a zip is told to be extracted first, nothing opened
+        string fixtureZip = At("tests", "fixtures", "saves-0.1.8.zip");
+        main.OpenWorld(fixtureZip, ApiChecks.Options(game));
+        Pump();
+        Check("a zip: not opened, the window says to extract it to a folder first", (main.World == null, main.KindText.Text), (true, ToolUi.ZipRefusedText));
+        True("...and the window has no Open zip button", !main.GetVisualDescendants().OfType<Button>().Any(b => (b.Content as string ?? "").Contains("zip", StringComparison.OrdinalIgnoreCase)));
+        // the fixture extracted as a player would on this machine: where the file system ignores case,
+        // bob.json and Bob.json are one file, the first kept
+        string v01Dir = Directory.CreateDirectory(Path.Combine(scratch, "saves-0.1.8")).FullName;
+        using (var z = ZipFile.OpenRead(fixtureZip))
+            foreach (var entry in z.Entries.Where(en => en.Name != ""))
+            {
+                string to = Path.Combine(v01Dir, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                if (!File.Exists(to)) entry.ExtractToFile(to);
+            }
+        main.OpenWorld(v01Dir, ApiChecks.Options(game));
         Pump();
         var v01 = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
         Check("0.1 saves: read-only, a 0.1 world", (main.World?.Kind, main.Banner.IsVisible), ((WorldKind?)WorldKind.V01, true));
-        True("...their characters as the conversion meets them: Bob.json and bob.json need a rename",
-             v01.Any(x => x.Id == "Bob.json" && x.Status == "needs rename") && v01.Any(x => x.Id == "bob.json" && x.Status == "needs rename"),
-             string.Join(", ", v01.Select(x => $"{x.Id} {x.Status}")));
+        var needing = v01.FirstOrDefault(x => x.Status == "needs rename");
+        True("...their characters as the conversion meets them: some need a rename",
+             needing != null, string.Join(", ", v01.Select(x => $"{x.Id} {x.Status}")));
         Theme("Dark");
         Ground("the main window on 0.1 saves", Shot(main, "main-v01-dark"), "Dark");
         var cd = new ConvertDialog(main.World!, "test");
@@ -215,7 +236,7 @@ internal static class WindowChecks
         True("the convert box: an empty folder asked for first", cd.Verdict.Text?.Contains("empty folder") == true && !cd.ConvertButton.IsEnabled, cd.Verdict.Text);
         cd.Destination.Text = Path.Combine(scratch, "convert-into");
         Pump();
-        True("...then the names still needed", cd.Verdict.Text?.Contains("Bob.json") == true && !cd.ConvertButton.IsEnabled, cd.Verdict.Text);
+        True("...then the names still needed", needing != null && cd.Verdict.Text?.Contains(needing.Id) == true && !cd.ConvertButton.IsEnabled, cd.Verdict.Text);
         Ground("the convert box", Shot(cd, "convert-dark"), "Dark");
         cd.Close();
         main.Close();
