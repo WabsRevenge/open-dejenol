@@ -51,7 +51,7 @@ public sealed class DpsMeterMod : IMod, IModLifecycle
         ctx.Events.DamageDealt += tally.Add;
         ctx.Events.ExperienceGained += tally.Add;
         // a character deleted on the main menu takes their tally with them
-        ctx.Events.CharacterDeleted += tally.Remove;
+        ctx.Events.CharacterDeleted += who => tally.Remove(who.Name);
         var settings = ctx.Settings;
         ctx.UI.AddWindow(WindowTitle, () => Draw.View(ctx.Game, tally, Report, settings));
         ctx.Log.Info("ready");

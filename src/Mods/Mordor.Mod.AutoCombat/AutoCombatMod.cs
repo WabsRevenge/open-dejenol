@@ -77,11 +77,11 @@ public sealed class AutoCombatMod : IMod, IModLifecycle
             if (!s.Get(FightByRules)) return;
             Round(round, Read(s), s.Get(LeaveInCommand));
         };
-        // Characters cannot be renamed in Mordor, so rules are keyed by name (as Kaizen and DPS Meter
-        // do); when a character is deleted, drop rules targeting that name.
-        ctx.Events.CharacterDeleted += name =>
+        // Rules are settings, kept in settings.ini by the name the player picked (this machine's, never
+        // re-keyed: docs/design/SAVES-0.2.md 9.2); when a character is deleted, drop rules targeting that name.
+        ctx.Events.CharacterDeleted += who =>
         {
-            string n = name.Trim();
+            string n = who.Name.Trim();
             if (n == "") return;
             var all = Read(s);
             if (all.RemoveAll(r => string.Equals(r.Who.Trim(), n, StringComparison.OrdinalIgnoreCase)) > 0)

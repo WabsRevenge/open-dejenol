@@ -6,7 +6,6 @@
   "gameVersion": "1.1",
   "assembly": "Mordor.Mod.DpsMeter.dll",
   "entryType": "Mordor.Mod.DpsMeter.DpsMeterMod",
-  "dataFiles": [ "dpsmeter.json" ],
   "description": "Shows damage dealt or XP gained by each character",
   "settings": []
 }

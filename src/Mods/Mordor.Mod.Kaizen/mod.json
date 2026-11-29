@@ -6,7 +6,6 @@
   "gameVersion": "1.1",
   "assembly": "Mordor.Mod.Kaizen.dll",
   "entryType": "Mordor.Mod.Kaizen.KaizenMod",
-  "dataFiles": [ "kaizen.json" ],
   "description": "Casts each character's buff list on entering the dungeon, and heals the party before returning to town.",
   "settings": [
     {

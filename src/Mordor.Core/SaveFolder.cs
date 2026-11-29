@@ -21,12 +21,14 @@ namespace Mordor.Core;
 /// S/world/dungeon/NN.bin       one level of rooms and its tally each
 /// S/mods/&lt;mod id&gt;/            each mod's DataDirectory
 /// S/config/settings.ini        this machine's settings
+/// S/config/mods/&lt;mod id&gt;/     each mod's LocalDirectory, this machine's
 /// S/logs/                      saves-journal.log, mods.log, crash.log
 /// S/backups/                   the import's copies, Options' Backup's starting place
 /// S/recovery/damaged/          world files that would not read, damaged characters
 /// S/recovery/last-good/        each character's last good copy (until step 6b's logs retire it)
 /// S/exports/GUILDLOG.TXT       the guild log clean's print
 /// S/world.lock                 present while a game has the world open (WorldLock)
+/// S/0.1-files/                 after a conversion, the files 0.1 wrote (mods' LegacyDataDirectory)
 /// </code>
 /// The 0.1 layout - everything at the top of the folder - is <see cref="V01"/>'s, kept for reading a
 /// 0.1 folder (Storage.V01Reader) and for telling one at the title, which this game never writes.
@@ -75,6 +77,10 @@ public sealed class SaveFolder
     public const string RecoveryName = "recovery";
     public const string ExportsName = "exports";
     public const string LockName = "world.lock";
+    /// <summary>Editable copies of the game data (the standalone tool's, docs/design/SAVES-0.2.md 10.2): part of the world.</summary>
+    public const string GameDataName = "gamedata";
+    /// <summary>The files 0.1 wrote, kept unchanged after a conversion (<see cref="LegacyFilesDir"/>).</summary>
+    public const string LegacyFilesName = "0.1-files";
 
     /// <summary>
     /// A character's file ends so, and the folder's characters are listed by <see cref="CharacterPattern"/>.
@@ -331,6 +337,30 @@ public sealed class SaveFolder
     /// and named by nothing a character can be called (docs/design/SAVES-0.2.md 9.1). Only named here.
     /// </summary>
     public string ModDataDirectory(string modId) => Path.Combine(ModsDir, modId);
+
+    /// <summary>
+    /// A mod's machine-only folder (<c>IModContext.LocalDirectory</c>): <c>config/mods/&lt;mod id&gt;/</c>,
+    /// this machine's like settings.ini beside it, never backed up or synced (docs/design/SAVES-0.2.md
+    /// 9.1). Only named here.
+    /// </summary>
+    public string ModLocalDirectory(string modId) => Path.Combine(ConfigDir, ModsName, modId);
+
+    /// <summary>
+    /// Where the conversion of a 0.1 saves folder keeps the files 0.1 wrote, unchanged
+    /// (docs/design/SAVES-0.2.md 7.3): <c>0.1-files/</c>. The game never writes there; mods copy their own
+    /// 0.1 files out of it (<c>IModContext.LegacyDataDirectory</c>).
+    /// </summary>
+    public string LegacyFilesDir => Path.Combine(Dir, LegacyFilesName);
+
+    /// <summary>
+    /// <see cref="LegacyFilesDir"/> when the folder is there - the world was converted from 0.1 and the
+    /// player has not deleted it since - else null. Only looks.
+    /// </summary>
+    public string? LegacyFilesDirectory()
+    {
+        try { return Directory.Exists(LegacyFilesDir) ? LegacyFilesDir : null; }
+        catch { return null; }
+    }
 
     /// <summary>The folder Options' Backup and Restore start in, and the import's copies go under.</summary>
     public string BackupDir => BackupsDir;

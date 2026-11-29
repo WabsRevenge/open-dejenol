@@ -655,11 +655,11 @@ public static partial class ModProbe
         Check("entering: done at once (the casts await nothing)", entered.IsCompleted, true);
         Check("... Cas's list cast", string.Join(" | ", hf.Calls), $"cast Cas {q} Oto");
         Check("... the row for Zed, not in the party, passed over without a word", hf.Said.Count, 0);
-        on.CharacterDeleted("cas");
+        on.CharacterDeleted(null, "cas");
         Check("a character deleted on the main menu: their list dropped, and from the file",
               $"{ListOf(modLists, "Cas") == ""} {File.ReadAllText(kaizenJson).Contains("\"Cas\"")}", "True False");
         Check("... the main menu tells the mods after the delete",
-              PortSource("src/Mordor.App", "TitleWindow.axaml.cs").Contains("Mordor.Modding.ModHost.Active.CharacterDeleted(ch.Name.TrimEnd());"), true);
+              PortSource("src/Mordor.App", "TitleWindow.axaml.cs").Contains("Mordor.Modding.ModHost.Active.CharacterDeleted(ch.Id, ch.Name.TrimEnd());"), true);
         string? setting = null;
         lm.Settings.Changed += k => setting = k;
         lm.Settings.Changed += _ => throw new InvalidOperationException("a window's handler failing");

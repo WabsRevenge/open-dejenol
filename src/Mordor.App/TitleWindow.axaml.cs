@@ -560,7 +560,7 @@ public partial class TitleWindow : Window
         // a remembered party is the leader's, by id: it goes with the leader (docs/design/SAVES-0.2.md 3.2)
         Party.Forget(SavesDir, ch);
         // a mod that keeps something per character lets it go (docs/MODDING.md, CharacterDeleted)
-        Mordor.Modding.ModHost.Active.CharacterDeleted(ch.Name.TrimEnd());
+        Mordor.Modding.ModHost.Active.CharacterDeleted(ch.Id, ch.Name.TrimEnd());
 
         await OriginalBox.Tell(this, "CHARACTER DELETED", "Character has been deleted!");
         _loaded = null;

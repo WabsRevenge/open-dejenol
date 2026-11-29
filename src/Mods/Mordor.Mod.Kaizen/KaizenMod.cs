@@ -53,7 +53,7 @@ public sealed class KaizenMod : IMod, IModLifecycle
         ctx.Actions.LeavingByStairs = d =>
             s.Get(HealBeforeTown) ? HealOut.Run(d) : Task.CompletedTask;
         // a character deleted on the main menu takes their list with them
-        ctx.Events.CharacterDeleted += name => lists.Set(name, Array.Empty<BuffRow>());
+        ctx.Events.CharacterDeleted += who => lists.Set(who.Name, Array.Empty<BuffRow>());
         ctx.UI.AddWindow(WindowTitle, () => Draw.View(ctx.Game, lists, s, Report));
         ctx.Log.Info("ready");
     }

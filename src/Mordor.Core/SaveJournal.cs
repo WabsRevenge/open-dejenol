@@ -310,8 +310,7 @@ public static class SaveJournal
         if (!full.StartsWith(root, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) return null;
         string rel = full[root.Length..].Replace('\\', '/');
         string name = Path.GetFileName(full);
-        if (name.EndsWith(SafeFile.TempSuffix, StringComparison.OrdinalIgnoreCase) || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
-            || SaveRecovery.IsModFile(name)) return null;
+        if (name.EndsWith(SafeFile.TempSuffix, StringComparison.OrdinalIgnoreCase) || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) return null;
         int slash = rel.IndexOf('/');
         if (slash < 0) return string.Equals(rel, SaveFolder.FormatName, StringComparison.OrdinalIgnoreCase) ? rel : null;
         string top = rel[..slash];

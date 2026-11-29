@@ -352,6 +352,9 @@ public static partial class ModProbe
             // ---- switching mods on and off on the main menu (ModProbe.Switch.cs) ----
             SwitchChecks(scratch, bundled, items, Lookup);
 
+            // ---- the mod API on the 0.2 saves folder (ModProbe.Saves.cs) ----
+            SavesApiChecks(scratch, bundled);
+
             // ---- a mod built against another Avalonia (ModProbe.Avalonia.cs) ----
             AvaloniaChecks(scratch);
 

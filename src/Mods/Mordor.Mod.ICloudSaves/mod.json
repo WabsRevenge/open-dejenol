@@ -6,7 +6,6 @@
   "gameVersion": "1.1",
   "assembly": "Mordor.Mod.ICloudSaves.dll",
   "entryType": "Mordor.Mod.ICloudSaves.ICloudSavesMod",
-  "dataFiles": [ "icloudsaves.json" ],
   "description": "macOS only: keeps copies of your saved world in iCloud Drive, to carry on playing on another Mac",
   "settings": [
     {

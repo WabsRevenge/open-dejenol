@@ -45,12 +45,8 @@ public static partial class ModProbe
         var dm = off.Discovered.FirstOrDefault(d => d.Id == "DpsMeter");
         Check("DpsMeter manifest found, no problem", dm != null && dm.Problem == null, true);
         Check("its name and version (1.1.1: a tally file in use is read again, not moved aside)", $"{dm?.Manifest.Name} {dm?.Manifest.Version}", "DPS Meter 1.1.1");
-        Check("its tally file declared as its own (dataFiles, API version 18), so never taken for a character",
-              string.Join(",", dm?.Manifest.DataFiles ?? new()) + " " + SaveRecovery.IsModFile(Path.Combine(dpsDir, "dpsmeter.json")) + " " + SaveRecovery.MayBeCharacter(Path.Combine(dpsDir, "dpsmeter.json")), "dpsmeter.json True False");
-        Check("and every shipped mod with a file of its own in the saves folder declares it",
-              string.Join(" ", new[] { "Cartographer", "Kaizen", "ICloudSaves" }.Select(id =>
-                  id + ":" + string.Join(",", off.Discovered.FirstOrDefault(d => d.Id == id)?.Manifest.DataFiles ?? new()))),
-              "Cartographer:cartographer.json Kaizen:kaizen.json ICloudSaves:icloudsaves.json");
+        Check("its tally file, in its own folder (mods/DpsMeter), never taken for a character: by its path, nothing declared",
+              SaveRecovery.MayBeCharacter(Path.Combine(new SaveFolder(dpsDir).ModDataDirectory("DpsMeter"), "dpsmeter.json")), false);
         Check("no toggles", dm?.Manifest.Settings.Count, 0);
         Check("not enabled by default", off.IsEnabled("DpsMeter"), false);
         var nobody = Fighter("Nobody", "Warrior", 1);
@@ -486,7 +482,7 @@ public static partial class ModProbe
         Check("the mod's tally waits a second before writing", $"{modTally.SaveDelay.TotalMilliseconds} {modTally.Dirty}", "1000 True");
         modTally.Flush();
         Check("an event through the host lands in dpsmeter.json in its own folder, mods/DpsMeter (its DataDirectory)", Row(NewTally(json), "Anna"), "40/0/0/40/1");
-        on.CharacterDeleted("Anna");
+        on.CharacterDeleted(a.Id, "Anna");
         Check("Delete Character drops the tally", Row(NewTally(json), "Anna"), "0/0/0/0/0");
     }
 }

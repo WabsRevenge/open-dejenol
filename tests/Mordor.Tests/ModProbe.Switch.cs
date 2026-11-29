@@ -79,7 +79,7 @@ public static partial class ModProbe
         h.DamageDealt(new CombatDamage(hitter, 9, DamageKind.Physical, 0, true));
         Check("... a blow not counted", Total() - t0, 9);
         Check("... its window gone", h.Windows.Any(w => w.Window.Title == "DPS Meter"), false);
-        h.CharacterDeleted(hitter.Name);
+        h.CharacterDeleted(hitter.Id, hitter.Name);
         Check("... a character deleted meanwhile: its tally goes even so", Total(), 0);
         t0 = 0;
         Check("DPS switched on again", h.Switch("DpsMeter", true), ModSwitchResult.Now);

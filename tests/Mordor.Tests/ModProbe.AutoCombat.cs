@@ -339,7 +339,7 @@ public static partial class ModProbe
 
         // ---- CharacterDeleted removes rules targeting the deleted character, keeping Anyone and others ----
         Rules(R(who: "Brak", act: "Fight"), R(who: "Cas", act: "Defend"), R(who: "", act: "Fight"));
-        host.CharacterDeleted("Brak");
+        host.CharacterDeleted(null, "Brak");
         var remaining = st.GetRows("Rules");
         Check("CharacterDeleted drops Brak's rules and keeps Cas's and Anyone's",
               $"{remaining.Count} {string.Join(",", remaining.Select(r => r[0]))}", "2 Cas,");

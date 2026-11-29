@@ -36,43 +36,20 @@ public static class SaveRecovery
     private static readonly HashSet<string> Reported = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>A file in use is said once a run for each state of it, as a damaged one is.</summary>
     private static readonly HashSet<string> ReportedBusy = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>The mods' own files in the saves folder (<see cref="ModDataFiles"/>), by name.</summary>
-    private static readonly HashSet<string> ModFiles = new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>A character file's last good copy (<see cref="SaveFolder.LastGoodCopyOf"/>).</summary>
     public static string GoodPathFor(string path) => SaveFolder.LastGoodCopyOf(path);
 
     /// <summary>
-    /// Files in the saves folder that a mod keeps for itself - the DPS Meter's dpsmeter.json, the
-    /// Kaizen mod's kaizen.json - as its mod.json names them (<c>dataFiles</c>, read by the mod host
-    /// for every mod found, on or off). Never characters: one that will not read is no damaged save,
-    /// and the save journal does not count its writes (<see cref="IsModFile"/>). Bare names only.
-    /// </summary>
-    public static void ModDataFiles(IEnumerable<string> names)
-    {
-        lock (Gate)
-            foreach (string n in names)
-                if (!string.IsNullOrWhiteSpace(n) && Path.GetFileName(n) == n) ModFiles.Add(n.Trim());
-    }
-
-    /// <summary>Whether a mod has said this file is its own (<see cref="ModDataFiles"/>).</summary>
-    public static bool IsModFile(string path)
-    {
-        string name = Path.GetFileName(path);
-        lock (Gate) return ModFiles.Contains(name);
-    }
-
-    /// <summary>
     /// Whether a file that will not read as a character may be one: in 0.2 every <c>*.json</c> in
-    /// <c>characters/</c>, where nothing else ever lives (docs/design/SAVES-0.2.md 3), and nothing else.
+    /// <c>characters/</c>, where nothing else ever lives (docs/design/SAVES-0.2.md 3), and nothing else -
+    /// a mod's files are in its own folder, <c>mods/&lt;mod id&gt;/</c>, by path.
     /// </summary>
     public static bool MayBeCharacter(string path)
     {
         string name = Path.GetFileName(path);
         string? dir = Path.GetFileName(Path.GetDirectoryName(path) ?? "");
         return name.EndsWith(SaveFolder.CharacterExtension, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(dir, SaveFolder.CharactersName, StringComparison.OrdinalIgnoreCase)
-            && !IsModFile(name);
+            && string.Equals(dir, SaveFolder.CharactersName, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
