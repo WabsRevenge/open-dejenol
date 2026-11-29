@@ -230,39 +230,94 @@ public sealed class CharacterEditWindow : Window
 
     // ------------------------------------------------------------------ pack and bank
 
-    internal sealed record SlotRow(int Slot, InventorySlot? S, string Item, string Align, string Charges, string Note);
+    internal sealed record SlotRow(int Slot, InventorySlot? S, string Item, string Align, string Known, string Charges, string Note);
+
+    /// <summary>The Pack's or the Bank's page: its list, and the boxes that show and change the chosen slot.</summary>
+    internal sealed class SlotPage
+    {
+        public ListBox List { get; set; } = null!;
+        public Picker<Item> Item { get; set; } = null!;
+        public ComboBox Align { get; set; } = null!;
+        public ComboBox Known { get; set; } = null!;
+        public TextBox Charges { get; set; } = null!;
+        public Button Set { get; set; } = null!;
+        public Button Empty { get; set; } = null!;
+    }
+
+    internal SlotPage PackPage { get; } = new();
+    internal SlotPage BankPage { get; } = new();
+
+    /// <summary>The identification levels, fullest first.</summary>
+    internal static readonly IdLevel[] KnownLevels = { IdLevel.All, IdLevel.Mostly, IdLevel.Partial, IdLevel.Barely };
+
+    /// <summary>A level as the game says it (fn132C: "Completely Identified", "Mostly identified", ...), its first word.</summary>
+    internal static string KnownName(IdLevel k) => Loot.IdLevelName(k).Split(' ')[0];
 
     private SlotRow RowOf(int i, InventorySlot? s, bool pack)
     {
         bool empty = s == null || s.ItemId == 0 && !(pack && i == 0);
         return new SlotRow(i, s, empty ? "" : _data.ItemName(s!.ItemId), empty ? "" : s!.Alignment.ToString(),
+            empty || pack && i == 0 ? "" : KnownName(s!.Known),
             empty ? "" : s!.Charges.ToString(CultureInfo.InvariantCulture),
-            empty ? "" : string.Join(", ", new[] { s!.Equipped ? "worn" : null, s.SlotCursed ? "cursed" : null, s.Known != IdLevel.All ? "known " + s.Known : null, pack && i == 0 ? "hands" : null }.Where(x => x != null)));
+            empty ? "" : string.Join(", ", new[] { s!.Equipped ? "worn" : null, s.SlotCursed ? "cursed" : null, pack && i == 0 ? "hands" : null }.Where(x => x != null)));
     }
 
     private Control SlotsPage(bool pack)
     {
-        var (panel, list) = EditorUi.Table<SlotRow>(new GridLength[] { new(44), new(1, GridUnitType.Star), new(90), new(70), new(150) },
-            new[] { "Slot", "Item", "Alignment", "Charges", "" },
+        var p = pack ? PackPage : BankPage;
+        var (panel, list) = EditorUi.Table<SlotRow>(new GridLength[] { new(44), new(1, GridUnitType.Star), new(80), new(90), new(64), new(90) },
+            new[] { "Slot", "Item", "Alignment", "Identified", "Charges", "" },
             r => new Control[]
             {
                 ToolUi.Text((pack ? r.Slot : r.Slot + 1).ToString(CultureInfo.InvariantCulture), ToolPalette.Muted), ToolUi.Text(r.Item),
-                ToolUi.Text(r.Align, ToolPalette.Muted), ToolUi.Text(r.Charges, ToolPalette.Muted), ToolUi.Text(r.Note, r.Note.Contains("worn") ? ToolPalette.Warning : ToolPalette.Muted),
+                ToolUi.Text(r.Align, ToolPalette.Muted), ToolUi.Text(r.Known, ToolPalette.Muted), ToolUi.Text(r.Charges, ToolPalette.Muted),
+                ToolUi.Text(r.Note, r.Note.Contains("worn") ? ToolPalette.Warning : ToolPalette.Muted),
             });
         var items = _data.Items.Where(i => i.Id != Character.HandsItemId).OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var picker = new Picker<Item>(items, i => $"{i.Name}  ({i.Id})", "search by name", 270, vertical: true);
         var align = EditorUi.Combo(ItemAlignments.All, a => a.ToString(), 120);
-        var charges = EditorUi.Box("0", 70);
-        picker.Changed += () =>
-        {
-            if (picker.Chosen is not Item it) return;
-            var allowed = ItemAlignments.All.Where(a => ToolGameData.AllowsAlignment(it, a)).ToList();
-            align.ItemsSource = allowed;
-            align.SelectedIndex = 0;
-            charges.Text = Math.Clamp(it.Charges, 0, short.MaxValue).ToString(CultureInfo.InvariantCulture);
-        };
+        var known = EditorUi.Combo(KnownLevels, KnownName, 120);
+        var charges = EditorUi.Box("", 70);
+        p.List = list; p.Item = picker; p.Align = align; p.Known = known; p.Charges = charges;
         if (pack) { PackList = list; PackItem = picker; } else { BankList = list; BankItem = picker; }
 
+        void Allow(Item it) => align.ItemsSource = ItemAlignments.All.Where(a => ToolGameData.AllowsAlignment(it, a)).ToList();
+        bool showing = false;
+        // another item chosen for the slot: its alignments, its charges, completely identified, as a chest gives it
+        picker.Changed += () =>
+        {
+            if (showing || picker.Chosen is not Item it) return;
+            Allow(it);
+            align.SelectedIndex = 0;
+            known.SelectedItem = IdLevel.All;
+            charges.Text = Math.Clamp(it.Charges, 0, short.MaxValue).ToString(CultureInfo.InvariantCulture);
+        };
+        // a slot chosen: its item, alignment, identification and charges in the boxes; the hands and a worn item stay as they are
+        void Show()
+        {
+            var r = list.SelectedItem as SlotRow;
+            bool held = r?.S is { ItemId: > 0 };
+            bool fixedSlot = r == null || pack && r.Slot == 0 || r.S is { Equipped: true, ItemId: > 0 };
+            showing = true;
+            if (held && _data.Item(r!.S!.ItemId) is Item it)
+            {
+                picker.Chosen = it;
+                Allow(it);
+                align.SelectedItem = r.S.Alignment;
+                known.SelectedItem = r.S.Known;
+                charges.Text = r.S.Charges.ToString(CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                picker.Chosen = null;
+                align.ItemsSource = Array.Empty<ItemAlignment>();
+                known.SelectedItem = null;
+                charges.Text = "";
+            }
+            showing = false;
+            picker.IsEnabled = align.IsEnabled = known.IsEnabled = charges.IsEnabled = p.Set.IsEnabled = !fixedSlot;
+            p.Empty.IsEnabled = !fixedSlot && held;
+        }
         void Refill()
         {
             int keep = list.SelectedIndex;
@@ -271,15 +326,22 @@ public sealed class CharacterEditWindow : Window
                 : Enumerable.Range(0, Character.BankSlots).Select(i => RowOf(i, i < Draft.Bank.Count ? Draft.Bank[i] : null, false)).ToList();
             list.ItemsSource = rows;
             list.SelectedIndex = keep >= 0 ? keep : pack ? 1 : 0;
+            Show();
         }
-        var put = EditorUi.Small("Put here", () =>
+        list.SelectionChanged += (_, _) => Show();
+        p.Set = EditorUi.Small("Set", () =>
         {
             if (list.SelectedItem is not SlotRow r) return;
-            if (picker.Chosen is not Item it || align.SelectedItem is not ItemAlignment a) { EditorUi.Say(Verdict, "Pick an item and its alignment first.", ToolPalette.Maroon); return; }
-            if (pack && r.Slot == 0) { EditorUi.Say(Verdict, "Slot 0 is the character's hands.", ToolPalette.Maroon); return; }
-            if (r.S is { Equipped: true, ItemId: > 0 }) { EditorUi.Say(Verdict, "That slot's item is worn: take it off in the game first.", ToolPalette.Maroon); return; }
-            var slot = CharacterDraft.NewSlot(it, a);
-            if (EditorUi.Int(charges) is int c) slot.Charges = (short)Math.Clamp(c, short.MinValue, short.MaxValue);
+            if (picker.Chosen is not Item it || align.SelectedItem is not ItemAlignment a || known.SelectedItem is not IdLevel k)
+            { EditorUi.Say(Verdict, "Pick an item, its alignment and how well it is identified first.", ToolPalette.Maroon); return; }
+            if (EditorUi.Int(charges) is not int c) { EditorUi.Say(Verdict, "Charges is a whole number.", ToolPalette.Maroon); return; }
+            // the same item keeps its slot's curse; another is put in as a chest leaves it (sub0F01)
+            var slot = r.S is { ItemId: var id } old && id == it.Id
+                ? new InventorySlot { ItemId = old.ItemId, SlotCursed = old.SlotCursed }
+                : CharacterDraft.NewSlot(it, a);
+            slot.Alignment = a;
+            slot.Known = k;
+            slot.Charges = (short)Math.Clamp(c, short.MinValue, short.MaxValue);
             if (pack) Draft.Pack[r.Slot] = slot;
             else
             {
@@ -288,11 +350,9 @@ public sealed class CharacterEditWindow : Window
             }
             Refill();
         });
-        var empty = EditorUi.Small("Empty", () =>
+        p.Empty = EditorUi.Small("Empty", () =>
         {
-            if (list.SelectedItem is not SlotRow r || r.S == null) return;
-            if (pack && r.Slot == 0) { EditorUi.Say(Verdict, "Slot 0 is the character's hands.", ToolPalette.Maroon); return; }
-            if (r.S is { Equipped: true, ItemId: > 0 }) { EditorUi.Say(Verdict, "That slot's item is worn: take it off in the game first.", ToolPalette.Maroon); return; }
+            if (list.SelectedItem is not SlotRow { S: { ItemId: > 0, Equipped: false } } r || pack && r.Slot == 0) return;
             if (pack) Draft.Pack[r.Slot] = null;
             else if (r.Slot < Draft.Bank.Count) Draft.Bank[r.Slot] = new InventorySlot();   // as a withdrawal leaves it (Party.cs, M5860.Ref = False)
             Refill();
@@ -306,11 +366,9 @@ public sealed class CharacterEditWindow : Window
                 ToolUi.Text("Item for the chosen slot", ToolPalette.Navy, bold: true),
                 picker,
                 EditorUi.Labelled("Alignment", align, 80),
+                EditorUi.Labelled("Identified", known, 80),
                 EditorUi.Labelled("Charges", charges, 80),
-                EditorUi.Row(put, empty),
-                ToolUi.Text(pack
-                    ? "An item is put in unworn and fully known, with its charges and its curse as a chest leaves it. A worn item is taken off in the game, not here."
-                    : "The Bank holds forty items. An emptied slot stays, as a withdrawal leaves it, and the next deposit fills it.", ToolPalette.Muted, wrap: true),
+                EditorUi.Row(p.Set, p.Empty),
             },
         };
         return SideBySide(panel, side, 300);

@@ -158,15 +158,39 @@ internal static class EditorWindowChecks
         e.StatBoxes[0].Text = "12";
         e.GoldBox.Text = "2,750";
         e.Tabs.SelectedIndex = 2;
-        e.PackList.SelectedIndex = 5;
-        e.PackItem.Search.Text = "Test Sword";
+        var pp = e.PackPage;
+        Check("...the pack's columns: an Identified one", string.Join(",", pp.List.Parent is Border { Parent: DockPanel dp } ? dp.GetLogicalDescendants().OfType<TextBlock>().Take(6).Select(t => t.Text) : Array.Empty<string>()), "Slot,Item,Alignment,Identified,Charges,");
+        pp.List.SelectedIndex = 1;
         Pump();
-        e.PackItem.Matches.SelectedIndex = 0;
+        Check("...the worn dagger chosen: shown in the boxes, nothing to change there", $"{pp.Item.Chosen?.Name} {pp.Set.IsEnabled} {pp.Empty.IsEnabled} {pp.Align.IsEnabled} {pp.Known.IsEnabled} {pp.Charges.IsEnabled}", "Test Dagger False False False False False");
+        pp.List.SelectedIndex = 5;
         Pump();
-        var put = FindButton(e, "Put here");
-        if (put != null) put.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Check("...an empty slot chosen: the boxes clear, Set on, Empty off", $"{pp.Item.Chosen == null} [{pp.Charges.Text}] {pp.Known.SelectedItem == null} {pp.Set.IsEnabled} {pp.Empty.IsEnabled}", "True [] True True False");
+        pp.Item.Search.Text = "Test Sword";
         Pump();
-        True("...the sword put in slot 5 from the item picker", e.Draft.Pack[5]?.ItemId == 3, $"{e.Draft.Pack[5]?.ItemId}");
+        pp.Item.Matches.SelectedIndex = 0;
+        Pump();
+        Check("...the sword picked: its first alignment, Completely identified", $"{pp.Align.SelectedIndex} {pp.Known.SelectedItem}", $"0 {IdLevel.All}");
+        pp.Set.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        True("...Set: the sword put in slot 5, unworn, completely identified", e.Draft.Pack[5] is { ItemId: 3, Known: IdLevel.All, Equipped: false }, $"{e.Draft.Pack[5]?.ItemId} {e.Draft.Pack[5]?.Known}");
+        pp.List.SelectedIndex = 4;
+        Pump();
+        pp.List.SelectedIndex = 5;
+        Pump();
+        var sword = e.Draft.Pack[5]!;
+        Check("...slot 5 chosen again: the sword, its alignment, Completely and its charges in the boxes, Empty on",
+              $"{pp.Item.Chosen?.Id} {pp.Align.SelectedItem} {pp.Known.SelectedItem} {pp.Charges.Text} {pp.Empty.IsEnabled}",
+              $"3 {sword.Alignment} {IdLevel.All} {sword.Charges} True");
+        var otherAlign = pp.Align.ItemsSource!.Cast<ItemAlignment>().Last();
+        pp.Align.SelectedItem = otherAlign;
+        pp.Known.SelectedItem = IdLevel.Mostly;
+        pp.Set.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        True("...its alignment and identification changed and Set: the same sword, the row saying Mostly",
+             e.Draft.Pack[5] is { ItemId: 3, Known: IdLevel.Mostly } s5 && s5.Alignment == otherAlign && s5.SlotCursed == sword.SlotCursed
+             && pp.List.ItemsSource!.Cast<CharacterEditWindow.SlotRow>().ElementAt(5).Known == "Mostly",
+             $"{e.Draft.Pack[5]?.Alignment} {e.Draft.Pack[5]?.Known}");
         var saved = e.Commit();
         True("...Save: written, the window closed", saved is { Ok: true } && !e.IsVisible, saved?.Text);
         using (var doc = JsonDocument.Parse(File.ReadAllLines(ew.LogPath("Mira"))[^1]))
