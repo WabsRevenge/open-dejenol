@@ -359,7 +359,7 @@ public static partial class WorldBackups
         if (packed == null) return null;
         string path = FreeName(savesDir, kind, now);
         WriteChecked(path, packed, now);
-        Prune(savesDir);
+        Prune(savesDir, path);
         return Info(path);
     }
 
@@ -410,14 +410,19 @@ public static partial class WorldBackups
     /// <summary>
     /// The keeping rule: the <see cref="KeepDaily"/> newest daily backups, and the
     /// <see cref="KeepEachEvent"/> newest of each event kind; the rest deleted. The paths deleted.
+    /// <paramref name="justMade"/>, the backup just written, is always kept and counted among them:
+    /// its stamp is not always the newest (a clock put back, or several in one second, which go a
+    /// second on to a name that may be free again once the oldest of the kind is gone).
     /// </summary>
-    public static List<string> Prune(string savesDir)
+    public static List<string> Prune(string savesDir, string? justMade = null)
     {
         var gone = new List<string>();
+        bool Made(BackupInfo b) => justMade != null && string.Equals(Path.GetFullPath(b.Path), Path.GetFullPath(justMade), StringComparison.OrdinalIgnoreCase);
         foreach (var group in List(savesDir).GroupBy(b => b.Kind))
         {
             int keep = group.Key == DailyKind ? KeepDaily : KeepEachEvent;
-            foreach (var b in group.Skip(keep))
+            if (group.Any(Made)) keep--;
+            foreach (var b in group.Where(b => !Made(b)).Skip(keep))
             {
                 try { File.Delete(b.Path); gone.Add(b.Path); } catch { }
             }

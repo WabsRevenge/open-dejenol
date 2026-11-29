@@ -5,14 +5,16 @@ OpenDejenol 0.2 keeps its saves in a new form (each character an append-only log
 Two programs come with the game to look after them, in the game's own folder:
 
 - **OpenDejenol Save Tool** (`OpenDejenol.SaveTool`), a window: open a world, see its characters,
-  rename one, clear a review, read a character's history, check the world, convert saves; make,
-  choose and edit copies of the game data.
+  rename one, clear a review, read a character's history, check the world, convert saves; edit it:
+  a character's fields, the parties, the world's files, with the mods' files and the backups shown;
+  make, choose and edit copies of the game data.
 - **odj-save**, its command line: `convert`, `check`, `inspect`, `history`.
 
-**Status: step 10a of the 0.2 saves work.** What is here: opening a world (with its lock), the
-character list, Rename, Clear Review, History, Check, `inspect`, and the conversion's checks and
-rename prompts; and (step 12) the Game data page and its editors (below, "Game data"). The
-conversions themselves plug in with the later steps (below, "Plug points"); until
+**Status: steps 10a, 12 and 13 of the 0.2 saves work.** What is here: opening a world (with its
+lock), the character list, Rename, Clear Review, History, Check, `inspect`, the conversion's checks
+and rename prompts; the editor (below, "The editor"): a character's fields and raw JSON, Delete,
+Bring in, and the Parties, World, Mods and Backups pages; and the Game data page and its editors
+(below, "Game data"). The conversions themselves plug in with the later steps (below, "Plug points"); until
 they land the tool says plainly that this build cannot make that conversion yet, and writes nothing.
 
 ## Starting it
@@ -80,6 +82,92 @@ converted copy, checked as it is typed.
 when unset), in the game's colour roles. The tool does not reference the game, so `ToolPalette` holds
 a copy of the roles it draws with; its checks read `src/Mordor.App/Palette.cs` and fail when a value
 differs, so a role's colour is changed in both together.
+
+## The editor
+
+Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 10.2):
+
+- **The world open read-write**, its `world.lock` held by the tool. A zip, 0.1 saves, a newer
+  version's world, one opened read-only and one a game has open refuse every change.
+- **An event backup first**, step 8's own (`Storage.WorldBackups.TakeEvent` through `ToolBackups`; `backups/before-edit-<stamp>.zip`;
+  `before-delete-`, `before-import-`), checked whole against its manifest before anything is written; the last 10 of each kind kept. No backup,
+  no change.
+- **A character's edit is one record** appended to its log by `CharacterLog` (never a rewrite), cause
+  `edited in Save Tool`, detail the parts edited in this order: `stats, gold, guilds, pack, bank,
+  location, ailments, companions`; the raw view's detail is `raw JSON: ` and the fields changed. A log
+  changed since the world was opened is not written (open it again).
+- **A world file's edit** goes through its codec and `WorldFiles.Write` (temp, flush, the old file kept
+  as `.prev`), as the game writes it. A file changed on disk since the world was opened, or one that
+  does not read, is not changed (and, unlike the game, the tool never sets a file aside).
+- **Only what changed is written and checked.** The character is read by the game's own loader
+  (`Character.FromSaveText`), changed, and serialized by the game's serializer; only the members of the
+  parts that changed go into the record, so nothing else moves. Each changed value is held to the
+  game's rule for it (below); a value the game itself left outside a rule does not block an edit of
+  something else. The result must load through the game's loader again before it is written.
+- **Held-back characters** (corrupted log, needs rename, review) are not edited: Rename, Clear Review
+  or the log's remedies come first. An unreadable file or a corrupted log is not deleted either.
+- **The game data**: items, monsters, guilds and levels are picked by name from the game's own tables,
+  read (only read) from the game folder chosen with **Game folder...** (remembered in `savetool.ini`
+  beside the per-user saves folder, never in a world; else the folder the game would find), and from
+  the world's copy of the game data (`gamedata/<name>/`, saves-format.json's `GameData`) where it has
+  the file. With none, nothing but a rename is edited.
+
+### Characters
+
+**Edit...** opens the character's pages; **Save** writes them all as one record, and stays open with the
+refusal when one is refused.
+
+| Part | What can change | The game's rule held to |
+|---|---|---|
+| Stats and gold | the six stats; gold on hand and in the bank | a stat from the race's least to its most and five (`ItemUse.ApplyStatMods`: drains stop at the least, an item that raises a stat at the most + 5); gold within Currency, four places |
+| Guilds | level and experience; join, leave, make active (the first is the guild the character is in) | at least one guild; each in MDATA1, once; level 1 to the guild's highest; experience 0 or more; a guild joined here takes the race and alignment (MDATA1's masks; not the stats, which a member may lose) |
+| Pack | put an item in a slot, empty a slot | slot 0 is the hands and never changes; a worn item is not taken out (wearing moves stats, curses and hands: take it off in the game); an item is put in unworn, fully known, with its MDATA3 charges and its curse, as a chest leaves it (sub0F01); the item in MDATA3; its alignment one MDATA3's AlignmentFlags allow; charges 0 or more |
+| Bank | the same, forty slots | at most forty; an emptied slot stays as an empty slot (item 0), as a withdrawal leaves it, and an item goes into the first such hole (`DepositToVault`) |
+| Location | town or a level, X and Y (from 0), facing | the level in MDATA11; the square inside it and not solid rock; facing 1 to 4. The character's area (`Area`, M59BB) becomes the square's, or -1 in town, as the game keeps it |
+| Ailments | poison and disease (on or off, and their level); paralysis lifted | not poisoned means poison level 0 (Cure Poison clears both), the same for disease; paralysis is only lifted (to 0, as the city gate does, leaving `ADShift` as the gate leaves it), never put on. Dead and stone are shown, not changed (the Morgue raises) |
+| Companions | hits and binding; let one go; add one | a new one as the Confinement sells it (its creature's place in MDATA5 and Id, its hits, bound at 5 and its floor up to 10); hits 0 to its most; binding 0 to 12, or 100 for life; its most hits not changed |
+| Raw JSON | any field of the replayed state | one JSON object; `Name` only by Rename; `Id` and `Format` not at all; the game's loader takes it (every field of its kind, race and guilds in MDATA1); each part above that changed held to the same rules |
+
+**Delete...**: as the game's Delete Character (sub2D18, `TitleWindow.OnDelete`), after a `before-delete`
+backup: every guild the character holds by id loses its master and the seeded master is put back
+(`Guildmasters.Seed`, which writes the guild log's line); the log removed; its roster slot blanked, not
+removed; the party it leads forgotten. A party it is only a member of keeps naming it, as in the game
+(the autoload says it cannot find it). Mods are not told (the game's `CharacterDeleted`).
+
+**Bring in...**: a character from another world: a 0.2 world (folder or zip, a converted one) or 0.1
+saves (folder, `0.1-files/`, stray files or a zip; their races and guilds from the game data). The
+source is only read. The name is checked against this world's as it is typed; the id is kept unless
+this world has it, else a new one is drawn; the game's loader must take it with this world's game data;
+a character carrying a body is refused (the body stays in its own world). It is written after a
+`before-import` backup as a new log whose first line has cause `edited in Save Tool` (none of the approved causes is closer: `imported from the original` is the original game's import only), detail
+`brought in from another world: ` and where from, and given the first blank roster slot, or one at the end, as a new character is (fn04ED).
+
+### Parties, World, Mods, Backups
+
+- **Parties**: each leader's remembered party. **Save party** sets a leader's members (characters of
+  this world, at most three, none twice, not the leader); **Forget party** removes it, as unticking
+  "remember" does.
+- **World**:
+  - *Automap*: each level as a grid, north up, explored squares filled and recorded walls and doors
+    drawn. **Clear square** forgets one square (explored, the flags recorded, what was worked out);
+    **Clear level** empties the level, keeping its file and size, as the game writes a level it has
+    nothing for.
+  - *Rooms*: each level's room records (who stands there, gold, chest). **Clear room** removes the
+    record, so the room reads as never visited and the game fills it afresh when it is next entered;
+    the level's tally is left as it is.
+  - *Store*: the shelves by item and alignment. **Set** a count: an item of MDATA3, an alignment it can
+    have, 0 to 9 (a sale stops adding at 9, FRMCTYS.BAS:263).
+  - *Library*: its records. **Forget** removes one.
+  - *Hall of Records*: the twelve records. **Put back** returns one to the record a new game starts
+    with (`HallRecords.Fresh`).
+  - *Guildmasters*: who holds each guild, by id, by name only, or the seeded master. **Put back** gives
+    the guild its seeded master again, with the guild log's line, as a deleted master's seat gets.
+  - *Pens*: the Confinement's pens. **Set** a count: a creature of MDATA5, Good, Neutral or Evil, 0 to 9.
+  - *Guild log*: its lines. **Remove line** removes one.
+- **Mods**: each `mods/<id>/` folder's files and the chosen one's text. Read only.
+- **Backups**: the zips in `backups/`, newest first, and what the chosen one holds (its files, and its
+  characters with each log replayed from the zip). Read only: restoring comes with step 8's backups
+  (`TODO(integrator)` in `BackupsPage`); until then a backup opens read-only with **Open zip...**.
 
 ## Game data
 
@@ -179,7 +267,7 @@ later steps plug in there, each where a `TODO(step N)` says:
 | 10c | the two remedies for a corrupted log | the History window |
 | 11 | 0.2 to 0.1 and to the original | `IWorldConverter`s `"0.2"` to `"0.1"` and to `"original"`, each reading the 0.2 world with step 7's `V02Reader` |
 | 12 | game data copies (in: the Game data page, `GameDataPage` and `GameDataEditor`, added by `GameDataPages.Register` from `ToolApp`) | a page added to `ToolPages.Extra` in the tool |
-| 13 | the rest of the editor (fields, parties, world, mods, backups) | pages added to `ToolPages.Extra` in the tool |
+| 13 | the editor (fields, parties, world, mods, backups) | here: `ToolWorld.Characters.cs` and `ToolWorld.WorldEdits.cs`, `CharacterDraft`, `ToolGameData`; the pages in `EditorPages` (registered in `ToolPages.Extra`) |
 
 ```csharp
 public interface IWorldConverter
@@ -217,10 +305,15 @@ a second one); the game's menu starts it.
 folder. It makes a 0.2 world with the game's own writers and checks the library (the statuses, the
 rename's refusals, uniqueness across case and NFC, the record it appends, the references, the backup,
 the torn tail kept, Clear Review, the lock both ways, the check's findings, the history and its bug
-report), the Game data page and its editors on the FixtureGame (copies made, chosen and deleted;
-a field of each table edited, saved and read back by the game's own `MdrLoader` with every other
-byte the same; the refusals; races and guilds saved together; a save over a file saved meanwhile
-refused; the game folder's files the same from start to end; `--only gamedata` alone), runs
-odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code, drives the
-windows headless in Light and Dark (`--shots <folder>` saves their pictures), and runs the packaging
+report), checks the editor on a world of characters made by `Character.Create` and every world file
+(each edit read back through the game's own loaders: the value changed and nothing else, one record
+with its cause and detail, the backup taken first and holding the world as it was; each of the game's
+rules refusing with nothing written; held-back characters, read-only, the lock, no game data; delete
+and bring in), the Game data page and its editors on the FixtureGame (copies made, chosen and
+deleted; a field of each table edited, saved and read back by the game's own `MdrLoader` with every
+other byte the same; the refusals; races and guilds saved together; a save over a file saved
+meanwhile refused; the game folder's files the same from start to end; `--only gamedata` alone),
+runs odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code, drives the windows
+headless in Light and Dark (the editor's every page among them) (`--shots <folder>` saves their
+pictures), and runs the packaging
 merge on made-up publish folders.

@@ -140,7 +140,7 @@ public static partial class WorldBackups
         WriteChecked(path, packed, now);                                       // 1 and 2
         var backup = Info(path)!;
         var (compacted, not) = CompactLogs(savesDir, backup.Name, packed.Manifest, now);   // 3
-        var pruned = Prune(savesDir);                                          // 4
+        var pruned = Prune(savesDir, path);                                    // 4
         Step("pruned");
         return new DailyResult(DailyOutcome.Taken, backup, compacted, not, pruned);
     }

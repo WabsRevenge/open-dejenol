@@ -60,6 +60,8 @@ public sealed class EditResult
     public long? Seq { get; init; }
     /// <summary>References rewritten with a rename.</summary>
     public ReferenceCount? Rewritten { get; init; }
+    /// <summary>The id a character brought in from another world was given (<see cref="ToolWorld.Import"/>).</summary>
+    public string? NewId { get; init; }
 
     public static EditResult Refused(string title, string text) => new() { Ok = false, Title = title, Text = text };
 }
@@ -73,7 +75,7 @@ public sealed class EditResult
 /// <see cref="WorldFiles.Write"/> (temp, flush, the old one kept as <c>.prev</c>). While it is open
 /// read-write the tool holds <c>world.lock</c> itself, so a game started meanwhile is refused.
 /// </summary>
-public sealed class ToolWorld : IDisposable
+public sealed partial class ToolWorld : IDisposable
 {
     /// <summary>The cause of every record the tool writes (4.5, approved 2026-11-28).</summary>
     public const string Cause = "edited in Save Tool";

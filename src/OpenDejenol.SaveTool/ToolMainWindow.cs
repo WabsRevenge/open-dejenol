@@ -11,7 +11,7 @@ namespace OpenDejenol.SaveTool;
 
 /// <summary>
 /// A page of the main window beside Characters, for the editor's later parts (docs/design/SAVES-0.2.md
-/// 10.2): Game data (GameDataPages); TODO(step 13) Parties, World, Mods, Backups. A page is made for
+/// 10.2): Game data (step 12, GameDataPages); Parties, World, Mods and Backups (step 13, EditorPages). A page is made for
 /// the world open, or not shown (null) for one it has nothing for.
 /// </summary>
 public static class ToolPages
@@ -49,6 +49,22 @@ public sealed class ToolMainWindow : Window
     internal Button HistoryButton { get; }
     internal Button CheckButton { get; }
     internal Button ConvertButton { get; }
+    internal Button GameDataButton { get; }
+    internal TextBlock GameDataText { get; }
+    internal Button EditButton { get; }
+    internal Button DeleteButton { get; }
+    internal Button ImportButton { get; }
+
+    /// <summary>The game's tables the editor reads (the game folder chosen in the tool), or null when none could be read.</summary>
+    internal ToolGameData? GameData { get; private set; }
+    private string? _gameDataError;
+
+    /// <summary>Where the game folder is looked for when none is chosen: the one chosen before, else the one the game would find. A test puts its own.</summary>
+    internal static Func<string?> DefaultGameDir { get; set; } = () =>
+    {
+        try { return ToolGameData.Remembered() ?? Mordor.Core.GameFolder.Resolve().Found?.Dir; }
+        catch { return null; }
+    };
 
     /// <summary>A row of the list: a 0.2 character, or a 0.1 one as the conversion would meet it.</summary>
     internal sealed record Row(string Id, string Name, string Status, string Records, string Saved, IBrush Ink, ToolCharacter? Character, string Details);
@@ -61,6 +77,7 @@ public sealed class ToolMainWindow : Window
         MinWidth = 640;
         MinHeight = 400;
         ToolApp.Dress(this);
+        EditorPages.Register();
 
         WorldText = ToolUi.Text("", ToolPalette.Navy, bold: true, size: 14);
         KindText = ToolUi.Text("", ToolPalette.Muted);
@@ -68,11 +85,13 @@ public sealed class ToolMainWindow : Window
         var openZip = ToolUi.Button("Open zip...", async () => await PickZip());
         CheckButton = ToolUi.Button("Check", async () => await RunCheck());
         ConvertButton = ToolUi.Button("Convert...", async () => await RunConvert());
+        GameDataButton = ToolUi.Button("Game folder...", async () => await PickGameData());
+        GameDataText = ToolUi.Text("", ToolPalette.Muted);
         var head = new DockPanel { LastChildFill = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, openZip, CheckButton, ConvertButton } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, openZip, CheckButton, ConvertButton, GameDataButton } };
         DockPanel.SetDock(buttons, Dock.Right);
         head.Children.Add(buttons);
-        head.Children.Add(new StackPanel { Spacing = 2, Children = { WorldText, KindText } });
+        head.Children.Add(new StackPanel { Spacing = 2, Children = { WorldText, KindText, GameDataText } });
         var header = new Border { Background = ToolPalette.Banner, Padding = new Thickness(12, 8), Child = head };
 
         BannerText = ToolUi.Text("", ToolPalette.Warning, bold: true, wrap: true);
@@ -98,6 +117,9 @@ public sealed class ToolMainWindow : Window
         RenameButton = ToolUi.Button("Rename...", async () => await RenameSelected());
         ReviewButton = ToolUi.Button("Clear Review", async () => await ClearReviewSelected());
         HistoryButton = ToolUi.Button("History...", () => HistorySelected());
+        EditButton = ToolUi.Button("Edit...", async () => await EditSelected());
+        DeleteButton = ToolUi.Button("Delete...", async () => await DeleteSelected());
+        ImportButton = ToolUi.Button("Bring in...", async () => await ImportCharacter());
         DetailText = ToolUi.Text("", ToolPalette.Text, wrap: true);
         var side = new StackPanel
         {
@@ -109,6 +131,8 @@ public sealed class ToolMainWindow : Window
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { RenameButton } },
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { ReviewButton } },
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { HistoryButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { EditButton, DeleteButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { ImportButton } },
                 new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0), Child = DetailText },
             },
         };
@@ -169,6 +193,35 @@ public sealed class ToolMainWindow : Window
             return;
         }
         ToolPalette.Apply(World.Theme);
+        UseGameData((options?.GameDir) ?? GameData?.Folder ?? DefaultGameDir());
+        Fill();
+    }
+
+    /// <summary>
+    /// The game's tables read for the editor from <paramref name="gameDir"/> (and the world's copy of the
+    /// game data where it has the file), and given to the world open. Says why on the header when they
+    /// cannot be read; the editor then refuses what needs them.
+    /// </summary>
+    internal void UseGameData(string? gameDir)
+    {
+        _gameDataError = null;
+        string? copy = World != null ? ToolGameData.CopyOf(World.Source, World.GameDataCopy) : null;
+        if (gameDir == null) { GameData = null; _gameDataError = "no game folder chosen"; }
+        else if (GameData == null || GameData.Folder != gameDir || GameData.CopyFolder != copy)
+        {
+            try { GameData = ToolGameData.Load(gameDir, copy); }
+            catch (Exception e) { GameData = null; _gameDataError = e.Message; }
+        }
+        if (World != null) World.GameData = GameData;
+    }
+
+    private async Task PickGameData()
+    {
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The Mordor folder (its MDATA files are only read)", AllowMultiple = false });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not string path) return;
+        GameData = null;
+        UseGameData(path);
+        if (GameData != null) ToolGameData.Remember(path);
         Fill();
     }
 
@@ -227,14 +280,20 @@ public sealed class ToolMainWindow : Window
             StatusText.Text = $"{w.Characters.Count} character{(w.Characters.Count == 1 ? "" : "s")}"
                               + (bad > 0 ? $", {bad} to put right before the game plays {(bad == 1 ? "it" : "them")}" : ", all OK");
         }
+        GameDataText.Text = GameData != null
+            ? $"Game folder: {GameData.Folder}" + (GameData.CopyFolder != null ? $", with the world's copy \"{Path.GetFileName(GameData.CopyFolder)}\"" : "")
+            : $"Game folder: none ({_gameDataError ?? "no game folder chosen"}). Choose the Mordor folder to edit characters and the world.";
+        GameDataText.Foreground = GameData != null ? ToolPalette.Muted : ToolPalette.Warning;
         CheckButton.IsEnabled = w != null && w.Kind != WorldKind.Empty;
         ConvertButton.IsEnabled = w != null && w.Kind is WorldKind.V01 or WorldKind.V02;
 
-        // the later pages, made afresh for this world
+        // the later pages, made afresh for this world; the one shown stays shown
+        string? shown = (Pages.SelectedItem as TabItem)?.Header as string;
         while (Pages.Items.Count > 1) Pages.Items.RemoveAt(1);
         if (w != null)
             foreach (var make in ToolPages.Extra)
                 if (make(w) is TabItem page) Pages.Items.Add(page);
+        Pages.SelectedItem = Pages.Items.OfType<TabItem>().FirstOrDefault(t => t.Header as string == shown) ?? Pages.Items[0];
         ShowSelected();
     }
 
@@ -262,6 +321,9 @@ public sealed class ToolMainWindow : Window
         RenameButton.IsEnabled = canWrite && c != null && c.Status is not (ToolCharacterStatus.CorruptLog or ToolCharacterStatus.Unreadable);
         ReviewButton.IsEnabled = canWrite && c?.Review != null && c.Status != ToolCharacterStatus.CorruptLog;
         HistoryButton.IsEnabled = c?.Log != null;
+        EditButton.IsEnabled = canWrite && c is { Status: ToolCharacterStatus.Ok } && GameData != null;
+        DeleteButton.IsEnabled = canWrite && c != null && c.Status is not (ToolCharacterStatus.CorruptLog or ToolCharacterStatus.Unreadable) && GameData != null;
+        ImportButton.IsEnabled = canWrite && World?.Kind == WorldKind.V02 && GameData != null;
     }
 
     // ------------------------------------------------------------------ actions
@@ -313,6 +375,52 @@ public sealed class ToolMainWindow : Window
         var win = new HistoryWindow(w, c, h, By);
         win.Show(this);
         return win;
+    }
+
+    /// <summary>The editor on the character chosen; the list read again after a save.</summary>
+    internal async Task EditSelected()
+    {
+        if (OpenEditor() is CharacterEditWindow e) await ShowEditor(e);
+    }
+
+    internal CharacterEditWindow? OpenEditor()
+    {
+        if (World is not ToolWorld w || Selected is not ToolCharacter c || GameData is not ToolGameData data) return null;
+        var draft = w.Draft(c.Id, out string? why);
+        if (draft == null) { StatusText.Text = why ?? ""; return null; }
+        return new CharacterEditWindow(w, draft, data);
+    }
+
+    private async Task ShowEditor(CharacterEditWindow e)
+    {
+        var r = await e.ShowDialog<EditResult?>(this);
+        if (r is { Ok: true })
+        {
+            Fill();
+            StatusText.Text = $"Saved: record {r.Seq} written" + (r.Backup != null ? $". A backup from before it: {Path.GetFileName(r.Backup)}" : "");
+        }
+    }
+
+    internal async Task DeleteSelected()
+    {
+        if (World is not ToolWorld w || Selected is not ToolCharacter c) return;
+        if (!await ToolUi.Ask(this, "Delete Character", $"Delete {c.Name} ({c.Id})?\n\nThe guilds {c.Name} is master of get their seeded masters back, the roster keeps a blank, and a party {c.Name} leads is forgotten, as the game's Delete does. A backup of the world is taken first.", "Delete", "Cancel")) return;
+        var r = w.Delete(c.Id);
+        Fill();
+        if (!r.Ok) await ToolUi.Tell(this, r.Title, r.Text);
+        else StatusText.Text = $"{c.Name} deleted. A backup from before it: {Path.GetFileName(r.Backup)}";
+    }
+
+    internal async Task ImportCharacter()
+    {
+        if (World is not ToolWorld w) return;
+        var r = await new ImportDialog(w).ShowDialog<EditResult?>(this);
+        if (r is { Ok: true })
+        {
+            Fill();
+            CharacterList.SelectedItem = CharacterList.ItemsSource?.Cast<Row>().FirstOrDefault(x => x.Id == r.NewId);
+            StatusText.Text = $"Brought in as {r.NewId}. A backup from before it: {Path.GetFileName(r.Backup)}";
+        }
     }
 
     internal async Task RunCheck()
