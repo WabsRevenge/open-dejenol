@@ -79,6 +79,8 @@ static class SavesTitleCheck
             ConvertThroughTitle(opened, conv);
             SaveJournal.Detach();
             WorldLock.ReleaseForGame();
+            // the rest of the path end to end, on the fixture game's tables still: the tool renames, the game plays on
+            EndToEnd(conv);
             SafeFile.ClearRefused();
             Mdata1.LoadFrom(game); RaceData.LoadFrom(game); GuildData.LoadFrom(game);
             TitleWindow.GameDir = game;
@@ -163,6 +165,71 @@ static class SavesTitleCheck
         return (text, buttons);
     }
 
+
+    /// <summary>
+    /// The whole 0.2 saves path, end to end, on the folder the title just converted (the 0.1.8 fixture;
+    /// on this file system its bob.json and Bob.json are one file, so Bob is not held back): the game
+    /// closed and the world free, the Save Tool's library renames a held-back character (Sa"ra, whose
+    /// name has a character names may not have) after its before-edit backup; the game then lists and
+    /// loads her; her save appends a record with its cause; a daily backup is taken at a save point and
+    /// compacts her log to one line naming it; the game's next save goes on from there; and the tool's
+    /// history shows every record, the rename among them, reading the ones before the compaction from
+    /// that backup. Run with the fixture game's tables still read.
+    /// </summary>
+    static void EndToEnd(string dir)
+    {
+        CharacterFiles.ForgetAll();
+        string id;
+        using (var tool = Mordor.Core.Storage.Tool.ToolWorld.Open(dir, new Mordor.Core.Storage.Tool.ToolOptions { By = "Save Tool check" }))
+        {
+            Check("end to end: the Save Tool opens the world the title converted, read-write (the game has let it go)", $"{tool.Kind} {tool.ReadOnly}", "V02 False");
+            var sara = tool.Characters.FirstOrDefault(c => c.Name == "Sa\"ra");
+            if (sara == null) { Fail("end to end: no Sa\"ra among the tool's characters"); return; }
+            id = sara.Id;
+            Check("... Sa\"ra waits there for a new name", sara.Status, Mordor.Core.Storage.Tool.ToolCharacterStatus.NeedsRename);
+            var renamed = tool.Rename(id, "Sara", rewriteReferences: true);
+            Check("... renamed Sara through the tool's API: one record, after a before-edit backup",
+                  $"{renamed.Ok} {renamed.Seq} {Path.GetFileName(renamed.Backup ?? "").StartsWith("before-edit-", StringComparison.Ordinal)}", "True 1 True");
+        }
+        string log = new SaveFolder(dir).CharacterFile(id);
+
+        // the game: listed, loaded, saved with a cause
+        CharacterFiles.ForgetAll();
+        var ch = Roster.Saved(dir).Select(p => p.Ch).FirstOrDefault(c => c.Id == id);
+        SaveRecovery.TakeNotices();
+        Check("... the game lists her and loads her by her new name, no longer held back", $"{ch?.Name} {CharacterFiles.IsHeldBack(id)}", "Sara False");
+        if (ch == null) return;
+        ch.Kills++;
+        ch.Save(dir, SaveCause.FightWon);
+        var read = Mordor.Core.Storage.Log.LogReader.Read(File.ReadAllBytes(log), id);
+        Check("... her save appends a record with its cause", $"{read.Ok} {read.Entries.Count} {read.Entries[^1].Cause}", $"True 3 {SaveCause.FightWon}");
+
+        // a save point a day and more after the start's backup: the daily backup, then the compaction
+        var daily = WorldBackups.AtSavePoint(dir, DateTime.Now.AddDays(2));
+        var compacted = Mordor.Core.Storage.Log.LogReader.Read(File.ReadAllBytes(log), id);
+        Check("... a daily backup taken at a save point, her log compacted against it",
+              $"{daily.Outcome} {daily.Compacted.Contains(id)} {WorldBackups.Verify(daily.Backup?.Path ?? "") ?? "sound"}", "Taken True sound");
+        Check("... to one line, cause \"compacted\", its history naming that backup, at the seq it had",
+              $"{compacted.Entries.Count} {compacted.Entries[0].Cause} {compacted.Entries[0].History == daily.Backup?.Name} {compacted.Seq}",
+              $"1 {SaveCause.Compacted} True 2");
+        ch.Kills++;
+        ch.Save(dir, SaveCause.ArrivalInTown);
+        var after = Mordor.Core.Storage.Log.LogReader.Read(File.ReadAllBytes(log), id);
+        Check("... and the game's next save goes on from it", $"{after.Ok} {after.Entries.Count} {after.Seq} {after.Entries[^1].Cause}", $"True 2 3 {SaveCause.ArrivalInTown}");
+
+        // the tool's history: every record, the ones before the compaction read from the daily backup
+        CharacterFiles.ForgetAll();
+        using (var tool = Mordor.Core.Storage.Tool.ToolWorld.Open(dir, new Mordor.Core.Storage.Tool.ToolOptions { ReadOnly = true }))
+        {
+            var h = tool.History(id);
+            Check("... the tool's history: every record from her conversion on, the rename among them, read through the backup",
+                  h == null ? "none" : string.Join(" | ", h.Records.Select(r => $"{r.Seq} {r.Entry.Cause}{(r.Entry.Detail is string d && r.Entry.Cause == SaveCause.EditedInSaveTool ? " " + d : "")}")) + $" | from {string.Join(",", h?.FromBackups ?? Array.Empty<string>())}",
+                  $"0 {SaveCause.ConvertedFrom01} | 1 {SaveCause.EditedInSaveTool} renamed | 2 {SaveCause.FightWon} | 3 {SaveCause.ArrivalInTown} | from {daily.Backup?.Name}");
+            Check("... the rename's change: the name, from Sa\"ra to Sara",
+                  h?.Records.FirstOrDefault(r => r.Seq == 1)?.Changes.FirstOrDefault(c => c.Field == "Name")?.ToString(), "Name: \"Sa\\\"ra\" -> \"Sara\"");
+        }
+        CharacterFiles.ForgetAll();
+    }
     static (string Text, string Buttons) Read(Window box) =>
         (string.Join("\n", box.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t))),
          string.Join(",", box.GetVisualDescendants().OfType<Button>().Select(ButtonText).Where(t => t != "")));
