@@ -57,6 +57,9 @@ internal static class PackagingChecks
         string title = File.ReadAllText(At("src", "Mordor.App", "TitleWindow.axaml"));
         string titleCode = File.ReadAllText(At("src", "Mordor.App", "TitleWindow.axaml.cs"));
         True("the game's main menu has no Save Tool button (the tool is a program of its own, beside the game)", !title.Contains("SaveTool") && !titleCode.Contains("OnSaveTool"));
+        string appCode = File.ReadAllText(At("src", "Mordor.App", "App.axaml.cs"));
+        True("the game's first start offers no import of the original's saves: that is the Save Tool's Import (owner, 2026-11-29)",
+             !titleCode.Contains("OfferLegacyImport") && !titleCode.Contains("ImportWindow") && !appCode.Contains("OfferLegacyImport"));
         True("the game's entry point hands --save-tool and --odj-save over (the AppImage's one entry point)",
              File.ReadAllText(At("src", "Mordor.App", "Program.cs")).Contains("SaveToolLaunch.Dispatch(args"));
         string sln = File.ReadAllText(At("Mordor.sln"));

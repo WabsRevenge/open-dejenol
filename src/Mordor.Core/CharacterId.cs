@@ -6,8 +6,8 @@ namespace Mordor.Core;
 /// A character's id in the 0.2 saves (docs/design/SAVES-0.2.md 3.1): twelve characters of lower-case
 /// Crockford base32 - <c>0-9a-z</c> without <c>i l o u</c> - holding 60 bits, the first character the
 /// top five. Lower case only, so no file system can take two ids for one; no punctuation, so no
-/// system reserves one. Given at creation, at conversion and when a character is brought in from
-/// another world, and never changed afterwards: a rename keeps it.
+/// system reserves one. Given at creation, at conversion and when a 0.1 character is upgraded or the
+/// original's saves imported, and never changed afterwards: a rename keeps it.
 ///
 /// The alphabet is in ascending ASCII order, so two ids compare ordinally as their bits compare
 /// numerically, and the binary world files store an id as its 60 bits in 8 bytes.

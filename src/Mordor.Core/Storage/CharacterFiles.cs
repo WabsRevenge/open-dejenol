@@ -4,7 +4,7 @@ using Mordor.Core.Storage.Log;
 
 namespace Mordor.Core.Storage;
 
-/// <summary>A character's file that cannot be played: its log is corrupted, or it waits for the Save Tool (a rename, a review).</summary>
+/// <summary>A character's file that cannot be played: its log is corrupted, or its name clashes (it waits for the Save Tool's Rename).</summary>
 public class CharacterHeldBackException : IOException
 {
     public CharacterHeldBackException(string message) : base(message) { }
@@ -18,9 +18,7 @@ public enum CharacterFileStatus
     /// <summary>The log is corrupted (4.6): not loaded, not written.</summary>
     Corrupt,
     /// <summary>The name breaks the name rules, or is another character's ignoring case: not loaded or written until renamed in the Save Tool.</summary>
-    NeedsRename,
-    /// <summary><see cref="Character.Review"/> is set: not loaded or written until looked at in the Save Tool.</summary>
-    Review,
+    NameClash,
 }
 
 /// <summary>One file in <c>characters/</c>, as the scan found it.</summary>
@@ -47,8 +45,11 @@ public sealed record CharacterFileEntry(string File, string Id, string? Name, Ch
 /// player is told at the main menu (<see cref="SaveRecovery.Tell"/>), crash.log has why, and the
 /// menus' lists leave it out.</item>
 /// <item><b>Held back</b> (<see cref="Scan"/>): a name the name rules refuse, two names the same
-/// ignoring case (both), a <see cref="Character.Review"/> set, and a file whose name is no id.
-/// Listed, never loaded or written; the menu says which (7.4). Their names stay taken.</item>
+/// ignoring case (both), and a file whose name is no id. Listed, never loaded or written; said in
+/// crash.log and the journal. Their names stay taken.</item>
+/// <item><b>The start</b> (<see cref="StartProblems"/>): the game does not start while
+/// <c>characters/</c> holds a 0.1 file, a name clash or a corrupted file (the owner's call,
+/// 2026-11-29); the title says which, and to open the Save Tool.</item>
 /// </list>
 /// The log of a character is the only place its name is kept.
 /// </summary>
@@ -209,12 +210,16 @@ public static class CharacterFiles
         var c = Character.FromSaveText(state.ToText(keepNullMembers: false), path);
         c.Id = id;
         c.Format = Character.RecordFormat;
-        if (c.CarryingCharacterId != null) c.CarryingCharacter = CarriedName(path, c.CarryingCharacterId);
+        // a body whose id names no character of this world (one carried in from another world) is not carried
+        if (c.CarryingCharacterId != null) c.CarryingCharacter = CarriedName(path, c.CarryingCharacterId) ?? "";
         return c;
     }
 
-    /// <summary>The name of the body a character carries, from its log; its id when there is none to read (the body is still carried).</summary>
-    private static string CarriedName(string carrierPath, string id)
+    /// <summary>
+    /// The name of the body a character carries, from its log; its id when its file is there but no name
+    /// can be read from it (the body is still carried); null when this world has no character of that id.
+    /// </summary>
+    private static string? CarriedName(string carrierPath, string id)
     {
         try
         {
@@ -226,7 +231,7 @@ public static class CharacterFiles
                 if (Logs.TryGetValue(full, out var open) && NameIn(open.State) is string n) return n;
                 if (Corrupted.TryGetValue(full, out var bad) && bad.Name != null) return bad.Name;
             }
-            if (!File.Exists(full)) return id;
+            if (!File.Exists(full)) return null;
             return NameIn(LogReader.Read(SafeFile.ReadAllBytes(full), id).State) ?? id;
         }
         catch { return id; }
@@ -244,7 +249,7 @@ public static class CharacterFiles
             if (Held.TryGetValue(log.Id, out var held))
                 throw new CharacterHeldBackException($"{path}: {held.Why}; it is not loaded or written until it is seen to in the Save Tool");
         var c = FromState(log.State, log.Id, log.Path);
-        if ((c.Review != null ? "marked for review" : RenameReason(c.Name)) is string bad)
+        if (RenameReason(c.Name) is string bad)
             throw new CharacterHeldBackException($"{path}: {bad}; it is not loaded or written until it is seen to in the Save Tool");
         c.SavedLog = log;
         return c;
@@ -388,7 +393,7 @@ public static class CharacterFiles
     /// <summary>
     /// Every character file in <c>characters/</c> (<c>*.jsonl</c>; nothing else is ever a character's),
     /// each with its status (7.4, 7.6), in file-name order. A corrupted log is reported here the first
-    /// time it is found; held-back characters are told to the player in one box; a file held by
+    /// time it is found; a name clash is said in crash.log and the journal; a file held by
     /// something else for the moment is said in crash.log and left out of this listing. Reading only,
     /// but for the torn tails set aside.
     /// </summary>
@@ -398,7 +403,6 @@ public static class CharacterFiles
         string[] files;
         try { files = new SaveFolder(savesDir).CharacterCandidates(); }
         catch { return found; }
-        var states = new Dictionary<string, JObject>(StringComparer.Ordinal);
         foreach (string f in files.OrderBy(f => f, StringComparer.Ordinal))
         {
             string id = CharacterLog.IdOfPath(f);
@@ -410,7 +414,6 @@ public static class CharacterFiles
             try
             {
                 var log = OpenLog(f);
-                states[id] = log.State;
                 found.Add(new CharacterFileEntry(f, id, NameIn(log.State), CharacterFileStatus.Ok, null));
             }
             catch (CharacterHeldBackException)
@@ -437,22 +440,20 @@ public static class CharacterFiles
             }
         }
 
-        // the name rules and the Save Tool's marks, and two names the same ignoring case: all of them held back
+        // the name rules, and two names the same ignoring case: all of them held back
         for (int i = 0; i < found.Count; i++)
         {
             var e = found[i];
             if (e.Status != CharacterFileStatus.Ok) continue;
             if ((e.Name == null ? "has no name" : RenameReason(e.Name)) is string bad)
-                found[i] = e with { Status = CharacterFileStatus.NeedsRename, Why = bad };
-            else if (states[e.Id]["Review"] is JString review)
-                found[i] = e with { Status = CharacterFileStatus.Review, Why = "marked for review: " + review.Value };
+                found[i] = e with { Status = CharacterFileStatus.NameClash, Why = bad };
         }
         foreach (var same in found.Where(e => e.Name != null).GroupBy(e => NameRules.Key(e.Name)).Where(g => g.Count() > 1))
             foreach (var e in same.ToList())
             {
                 int i = found.IndexOf(e);
-                if (e.Status is CharacterFileStatus.Ok or CharacterFileStatus.NeedsRename)
-                    found[i] = e with { Status = CharacterFileStatus.NeedsRename, Why = "has the same name as another character, ignoring case" };
+                if (e.Status is CharacterFileStatus.Ok or CharacterFileStatus.NameClash)
+                    found[i] = e with { Status = CharacterFileStatus.NameClash, Why = "has the same name as another character, ignoring case" };
             }
 
         lock (Gate)
@@ -460,7 +461,7 @@ public static class CharacterFiles
             Held.Clear();
             foreach (var e in found.Where(e => e.Status != CharacterFileStatus.Ok)) Held[e.Id] = (e.Status, $"{e.Status}: {e.Why}");
         }
-        TellHeldBack(found);
+        SayHeldBack(found);
         return found;
     }
 
@@ -477,28 +478,66 @@ public static class CharacterFiles
     }
 
     /// <summary>
-    /// The main menu's one box for the characters that wait for the Save Tool (7.4), once a run for
-    /// each set of them, in the words of <see cref="Converter.HeldBackText"/>: those needing a new
-    /// name, then those to be looked at, each name shown with anything invisible in it spelt out.
-    /// This is the only place the box is told, after a conversion as at every start. Corrupted logs
-    /// have their own box (<see cref="TellCorrupt"/>).
+    /// The characters whose names clash, said once a run each in crash.log and the journal. No box: the
+    /// game's start refuses a world that has any (<see cref="StartProblems"/>), so one found here came
+    /// in while the game ran. Corrupted logs have their own box (<see cref="TellCorrupt"/>).
     /// </summary>
-    private static void TellHeldBack(List<CharacterFileEntry> found)
+    private static void SayHeldBack(List<CharacterFileEntry> found)
     {
-        // the same names side by side (Bob, bob), then by name
-        var waiting = found.Where(e => e.Status is CharacterFileStatus.NeedsRename or CharacterFileStatus.Review)
-            .OrderBy(e => NameRules.Key(e.Name ?? e.Id), StringComparer.Ordinal).ThenBy(e => e.Name ?? e.Id, StringComparer.Ordinal).ToList();
-        if (waiting.Count == 0) return;
-        string key = "held|" + string.Join("|", waiting.Select(e => e.Id + ":" + e.Status));
-        lock (Gate) if (!Told.Add(key)) return;
-        foreach (var e in waiting)
+        foreach (var e in found.Where(e => e.Status == CharacterFileStatus.NameClash))
         {
-            SaveRecovery.Log?.Invoke($"character {e.Name ?? e.Id} ({e.File}) {e.Why}: not loaded or written until it is seen to in the Save Tool");
+            lock (Gate) if (!Told.Add("held|" + e.Id + "|" + e.Why)) continue;
+            SaveRecovery.Log?.Invoke($"character {e.Name ?? e.Id} ({e.File}) {e.Why}: not loaded or written until it is renamed in the Save Tool");
             SaveJournal.HeldBack(e.File, e.Why ?? e.Status.ToString());
         }
-        var held = waiting.Select(e => new HeldBackCharacter(e.Id, e.Name,
-            e.Status == CharacterFileStatus.Review ? HeldBackKind.Review : HeldBackKind.NeedsRename, e.Why ?? "")).ToList();
-        if (Converter.HeldBackText(held) is string text) SaveRecovery.Tell(text);
+    }
+
+    // ------------------------------------------------------------------ the start
+
+    /// <summary>
+    /// What stops the game at its start (the owner's call, 2026-11-29): every file of <c>characters/</c>
+    /// that is not a character the game may play - a 0.1 file, a 0.2 character whose name clashes (the
+    /// name rules, or another's ignoring case), a corrupted log or a file that is no character - listed
+    /// as the Save Tool lists them (<see cref="Tool.ToolCharacter.ListAll(IEnumerable{KeyValuePair{string, byte[]}})"/>).
+    /// A log with only a torn last line is not among them: the game sets that line aside. A file held
+    /// by something else for the moment is said in crash.log and left out. Reads only.
+    /// </summary>
+    public static List<Tool.ToolCharacter> StartProblems(string savesDir)
+    {
+        var files = new List<KeyValuePair<string, byte[]>>();
+        string dir = new SaveFolder(savesDir).CharactersDir;
+        try
+        {
+            if (!Directory.Exists(dir)) return new();
+            foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                string rel = SaveFolder.CharactersName + "/" + Path.GetRelativePath(dir, f).Replace('\\', '/');
+                try { files.Add(new(rel, SafeFile.ReadAllBytes(f))); }
+                catch (Exception ex) when (SafeFile.IsBusy(ex)) { SaveRecovery.Busy(f, ex); }
+                catch (Exception ex) { files.Add(new(rel, Array.Empty<byte>())); SaveRecovery.Log?.Invoke($"character file {f} could not be read: {ex.GetType().Name}: {ex.Message}"); }
+            }
+        }
+        catch (Exception ex)
+        {
+            SaveRecovery.Log?.Invoke($"the characters folder {dir} could not be listed: {ex.GetType().Name}: {ex.Message}");
+            return new();
+        }
+        return Tool.ToolCharacter.ListAll(files).Where(c => c.Status != Tool.ToolCharacterStatus.Ok).ToList();
+    }
+
+    /// <summary>
+    /// The title's one box for <see cref="StartProblems"/>: each character by name (its file's name
+    /// when it has none, anything invisible in a name spelt out) with its status in the Save Tool's
+    /// words, and to open the Save Tool. Null when there are none.
+    /// </summary>
+    public static string? StartProblemsText(IReadOnlyList<Tool.ToolCharacter> problems)
+    {
+        if (problems.Count == 0) return null;
+        string Who(Tool.ToolCharacter c) =>
+            (c.Name.Length > 0 ? ConversionReport.Quote(c.Name.TrimEnd())[1..^1] : Path.GetFileName(c.File)) + " (" + c.StatusText + ")";
+        return (problems.Count == 1 ? "This character needs to be fixed before OpenDejenol can start: " : "These characters need to be fixed before OpenDejenol can start: ")
+               + string.Join(", ", problems.Select(Who)) + ".\n\n"
+               + "Open the OpenDejenol Save Tool to fix " + (problems.Count == 1 ? "it" : "them") + ", then start OpenDejenol again. OpenDejenol will close now.";
     }
 
     /// <summary>Whether the last scan held this character back (<see cref="Scan"/>).</summary>

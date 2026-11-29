@@ -176,12 +176,14 @@ public static partial class Converter
     /// <item>Each name cleaned by the name rules (<see cref="NameRules.Clean"/>): one they keep is stored
     /// cleaned; one they refuse is kept as it was and the character <b>needs a rename</b>, with the
     /// reason. Two names the same ignoring case (<see cref="NameRules.Key"/>) both need one.</item>
-    /// <item>A character whose 0.1 file had a world or mod file's name is given
-    /// <see cref="Character.Review"/>: it is held back until looked at in the Save Tool.</item>
+    /// <item>A character that needs a rename, or whose 0.1 file had a world or mod file's name
+    /// (<see cref="SharedWarning"/>), is <b>not converted but kept</b> (the owner's call, 2026-11-29): its
+    /// 0.1 file goes into <c>characters/</c> as it is (<see cref="SavedCharacter.KeptAs"/>), for the Save
+    /// Tool's Upgrade; it has no id, and the world's references to it are dropped (its roster slot left
+    /// blank, its parties, a body carried; a guildmaster it was stays a name only), each said in a note.</item>
     /// <item>A file that did not read as a character is <b>not converted</b>, with the reason.</item>
     /// </list>
-    /// Renamed or reviewed characters are converted all the same, so nothing is left in a format the
-    /// game will not read again. Nothing is read or written here.
+    /// Nothing is read or written here.
     /// </summary>
     public static void Prepare(SaveWorld w, ConverterOptions? options, ConversionReport report)
     {
@@ -222,7 +224,6 @@ public static partial class Converter
                 }
             }
             else why.Add(RenameReason(problem));
-            ch.Review = ReviewReason(c.FileName);
         }
         // two names the same ignoring case: every one of them needs a new name
         foreach (var same in reasons.Keys.GroupBy(c => NameRules.Key(c.Character!.Name), StringComparer.Ordinal).Where(g => g.Count() > 1))
@@ -230,35 +231,95 @@ public static partial class Converter
             string all = string.Join(", ", same.Select(c => ConversionReport.Quote(c.Character!.Name)));
             foreach (var c in same) reasons[c].Add($"has the same name as another character, ignoring case ({all})");
         }
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        var keptNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var c in w.Characters.Where(reasons.ContainsKey))
         {
             var why = reasons[c];
-            var status = why.Count > 0 ? ConvertedStatus.NeedsRename : c.Character!.Review != null ? ConvertedStatus.Review : ConvertedStatus.Ok;
-            if (c.Character!.Review != null) why.Add(c.Character.Review);
-            report.Characters.Add(new ConvertedCharacter(c.Id!, c.Character.Name, c.FileName, status, why));
+            string? shared = SharedReason(c.FileName);
+            var status = why.Count > 0 ? ConvertedStatus.NeedsRename : shared != null ? ConvertedStatus.SharedFile : ConvertedStatus.Ok;
+            if (shared != null) why.Add(shared);
+            string id = c.Id!;
+            if (status != ConvertedStatus.Ok)
+            {
+                c.KeptAs = KeptName(c.FileName, keptNames);
+                kept.Add(id);
+                c.Id = null;
+                c.Character!.Id = null;
+                w.Notes.Add(new SaveNote(SaveNoteKind.KeptAsV01, c.FileName, $"kept as the 0.1 file {SaveFolder.CharactersName}/{c.KeptAs}, for the Save Tool's Upgrade"));
+            }
+            report.Characters.Add(new ConvertedCharacter(c.KeptAs == null ? id : "", c.Character!.Name, c.FileName, status, why) { KeptAs = c.KeptAs });
         }
+        DropReferences(w, kept);
         foreach (var n in w.Notes) report.Notes.Add(n.ToString());
+    }
+
+    /// <summary>The name a kept 0.1 file has in <c>characters/</c>: its own, or with "-2" and on before ".json" when another kept file has it ignoring case (a zip can hold Bob.json and bob.json).</summary>
+    private static string KeptName(string fileName, HashSet<string> taken)
+    {
+        string name = fileName[(fileName.LastIndexOf('/') + 1)..];
+        string stem = Path.GetFileNameWithoutExtension(name), ext = Path.GetExtension(name);
+        for (int n = 2; !taken.Add(name); n++) name = $"{stem}-{n}{ext}";
+        return name;
+    }
+
+    /// <summary>
+    /// The world's references to the characters kept as 0.1 files, which have no id: a roster slot
+    /// left blank, a party they lead dropped and they out of the others, a body carried put down, a
+    /// guildmaster kept as a name only. Each said in a note.
+    /// </summary>
+    private static void DropReferences(SaveWorld w, HashSet<string> kept)
+    {
+        if (kept.Count == 0) return;
+        void Note(string subject, string text) => w.Notes.Add(new SaveNote(SaveNoteKind.UnresolvedName, subject, text));
+        if (w.RosterIds != null)
+            for (int i = 0; i < w.RosterIds.Count; i++)
+                if (w.RosterIds[i] is string id && kept.Contains(id)) { w.RosterIds[i] = null; Note($"roster slot {i + 1}", "its character is kept as a 0.1 file: a blank slot"); }
+        if (w.PartiesById != null)
+            foreach (string leader in w.PartiesById.Keys.ToList())
+            {
+                if (kept.Contains(leader)) { w.PartiesById.Remove(leader); Note("parties", "a party whose leader is kept as a 0.1 file: dropped"); continue; }
+                int before = w.PartiesById[leader].Count;
+                w.PartiesById[leader].RemoveAll(kept.Contains);
+                if (w.PartiesById[leader].Count < before) Note("parties", "a member kept as a 0.1 file: dropped from the party");
+            }
+        foreach (var c in Converted(w))
+            if (c.Character!.CarryingCharacterId is string carried && kept.Contains(carried))
+            {
+                c.Character.CarryingCharacter = "";
+                Note(c.FileName, "the body carried is kept as a 0.1 file: put down");
+            }
+        if (w.Guildmasters != null)
+            foreach (var (g, h) in w.Guildmasters.Held.OrderBy(kv => kv.Key))
+                if (h?.Id is string id && kept.Contains(id)) { h.Id = null; Note($"{SaveFolder.V01.GuildmastersName} guild {g}", "its master is kept as a 0.1 file: kept as a name only"); }
     }
 
     /// <summary>The 0.1 file's name was a world file's or a bundled mod's, so another file of the game wrote over it too.</summary>
     private static bool SharesWorldOrModName(string fileName) =>
         ModNames.ContainsKey(fileName) || SaveFolder.V01.IsWorldFileName(fileName) || SaveFolder.V01.IsDungeonLevelFile(fileName);
 
-    /// <summary>The <see cref="Character.Review"/> a character from this 0.1 file is given, or null (7.4).</summary>
-    private static string? ReviewReason(string path)
+    /// <summary>Why a character from this 0.1 file (a top-level one, or a <c>last-good/</c> copy) is not converted cleanly because its file was a world or mod file's too, or null (7.4).</summary>
+    private static string? SharedReason(string path)
     {
         string name = path[(path.LastIndexOf('/') + 1)..];
         bool fromLastGood = path.Contains('/');
         if (ModNames.TryGetValue(name, out string? mod))
             return fromLastGood
-                ? $"this character's file was shared with the {mod} mod's file, which the mod wrote over; this is its last good copy, which may be older than its last play"
-                : $"this character's file was shared with the {mod} mod's file; its progress may have been overwritten";
+                ? $"its file was shared with the {mod} mod's file, which the mod wrote over; this is its last good copy, which may be older than its last play"
+                : $"its file was shared with the {mod} mod's file; its progress may have been overwritten";
         if (SaveFolder.V01.IsWorldFileName(name) || SaveFolder.V01.IsDungeonLevelFile(name))
             return fromLastGood
-                ? $"this character's file was shared with the world's {name}, which the game wrote over; this is its last good copy, which may be older than its last play"
-                : $"this character's file was shared with the world's {name}; its progress may have been overwritten";
+                ? $"its file was shared with the world's {name}, which the game wrote over; this is its last good copy, which may be older than its last play"
+                : $"its file was shared with the world's {name}; its progress may have been overwritten";
         return null;
     }
+
+    /// <summary>
+    /// What the Save Tool's Upgrade says of a 0.1 file in <c>characters/</c> named <paramref name="fileName"/>
+    /// (<c>kaizen.json</c>): "its file was shared with the Kaizen mod's file; its progress may have been
+    /// overwritten", and the like for a world file's name; null for any other name.
+    /// </summary>
+    public static string? SharedWarning(string fileName) => SharedReason(Path.GetFileName(fileName));
 
     /// <summary>What the report and the Save Tool say of a name the rules refuse (7.4).</summary>
     public static string RenameReason(NameProblem problem) => problem switch
@@ -328,6 +389,9 @@ public static partial class Converter
         Directory.CreateDirectory(f.CharactersDir);
         foreach (var c in Converted(w))
             CharacterLog.Create(Path.Combine(f.CharactersDir, c.Id + CharacterLog.Extension), c.Id!, LogNode(c.Character!), cause, c.FileName, logOptions);
+        // the characters not converted cleanly: their 0.1 files as they are, for the Save Tool's Upgrade
+        foreach (var c in w.Characters.Where(c => c.KeptAs != null))
+            SafeFile.WriteAllBytes(Path.Combine(f.CharactersDir, c.KeptAs!), w.Entries[c.FileName]);
 
         Directory.CreateDirectory(f.WorldDir);
         void Put(string path, byte[] bytes) => SafeFile.WriteAllBytes(path, bytes);

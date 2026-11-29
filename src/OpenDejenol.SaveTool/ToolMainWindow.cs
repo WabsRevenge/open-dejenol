@@ -21,14 +21,14 @@ public static class ToolPages
 
 /// <summary>
 /// The Save Tool's window (docs/SAVE_TOOL.md): the world open and what it is, a banner when it is
-/// read-only and why, and its characters - id, name, status, records, last saved - with Rename,
-/// Clear Review and History; Check and Convert for the whole world.
+/// read-only and why, and its characters - id, name, version, status, records, last saved - with
+/// Rename, Upgrade, Edit, Delete and History; Check, Convert and Import for the whole world.
 /// </summary>
 public sealed class ToolMainWindow : Window
 {
     private static readonly GridLength[] Columns =
     {
-        new(120), new(1, GridUnitType.Star), new(120), new(70), new(160),
+        new(120), new(1, GridUnitType.Star), new(60), new(100), new(70), new(160),
     };
 
     internal string By => "Save Tool " + ToolInfo.Version;
@@ -45,15 +45,15 @@ public sealed class ToolMainWindow : Window
     internal TextBlock StatusText { get; }
     internal TabControl Pages { get; }
     internal Button RenameButton { get; }
-    internal Button ReviewButton { get; }
+    internal Button UpgradeButton { get; }
     internal Button HistoryButton { get; }
     internal Button CheckButton { get; }
     internal Button ConvertButton { get; }
+    internal Button ImportButton { get; }
     internal Button GameDataButton { get; }
     internal TextBlock GameDataText { get; }
     internal Button EditButton { get; }
     internal Button DeleteButton { get; }
-    internal Button ImportButton { get; }
 
     /// <summary>The game's tables the editor reads (the game folder chosen in the tool), or null when none could be read.</summary>
     internal ToolGameData? GameData { get; private set; }
@@ -66,8 +66,8 @@ public sealed class ToolMainWindow : Window
         catch { return null; }
     };
 
-    /// <summary>A row of the list: a 0.2 character, or a 0.1 one as the conversion would meet it.</summary>
-    internal sealed record Row(string Id, string Name, string Status, string Records, string Saved, IBrush Ink, ToolCharacter? Character, string Details);
+    /// <summary>A row of the list: a file of characters/, or a 0.1 character as the conversion would meet it.</summary>
+    internal sealed record Row(string Id, string Name, string Version, string Status, string Records, string Saved, IBrush Ink, ToolCharacter? Character, string Details);
 
     public ToolMainWindow()
     {
@@ -85,10 +85,11 @@ public sealed class ToolMainWindow : Window
 
         CheckButton = ToolUi.Button("Check", async () => await RunCheck());
         ConvertButton = ToolUi.Button("Convert...", async () => await RunConvert());
+        ImportButton = ToolUi.Button("Import...", async () => await RunImport());
         GameDataButton = ToolUi.Button("Game folder...", async () => await PickGameData());
         GameDataText = ToolUi.Text("", ToolPalette.Muted);
         var head = new DockPanel { LastChildFill = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, CheckButton, ConvertButton, GameDataButton } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, CheckButton, ConvertButton, ImportButton, GameDataButton } };
         DockPanel.SetDock(buttons, Dock.Right);
         head.Children.Add(buttons);
         head.Children.Add(new StackPanel { Spacing = 2, Children = { WorldText, KindText, GameDataText } });
@@ -102,24 +103,25 @@ public sealed class ToolMainWindow : Window
             Background = ToolPalette.List,
             Foreground = ToolPalette.Text,
             ItemTemplate = new FuncDataTemplate<Row>((r, _) => r == null ? new TextBlock() : ToolUi.Row(Columns,
-                Mono(ToolUi.Text(r.Id, ToolPalette.Muted)), ToolUi.Text(r.Name), ToolUi.Text(r.Status, r.Ink, bold: r.Ink != ToolPalette.Text),
+                Mono(ToolUi.Text(r.Id, ToolPalette.Muted)), ToolUi.Text(r.Name),
+                ToolUi.Text(r.Version, r.Version == ToolCharacter.V01Version ? ToolPalette.Maroon : ToolPalette.Muted, bold: r.Version == ToolCharacter.V01Version),
+                ToolUi.Text(r.Status, r.Ink, bold: r.Ink != ToolPalette.Text),
                 ToolUi.Text(r.Records, ToolPalette.Muted), ToolUi.Text(r.Saved, ToolPalette.Muted))),
         };
         CharacterList.SelectionChanged += (_, _) => ShowSelected();
         FirstHeading = ToolUi.Text("Id", ToolPalette.Caption, bold: true);
         var heading = ToolUi.Row(Columns,
-            FirstHeading, ToolUi.Text("Name", ToolPalette.Caption, bold: true),
+            FirstHeading, ToolUi.Text("Name", ToolPalette.Caption, bold: true), ToolUi.Text("Version", ToolPalette.Caption, bold: true),
             ToolUi.Text("Status", ToolPalette.Caption, bold: true), ToolUi.Text("Records", ToolPalette.Caption, bold: true),
             ToolUi.Text("Last saved (UTC)", ToolPalette.Caption, bold: true));
         // over the rows: the list's border and its items' padding
         heading.Margin = new Thickness(13, 0, 13, 4);
 
         RenameButton = ToolUi.Button("Rename...", async () => await RenameSelected());
-        ReviewButton = ToolUi.Button("Clear Review", async () => await ClearReviewSelected());
+        UpgradeButton = ToolUi.Button("Upgrade...", async () => await UpgradeSelected());
         HistoryButton = ToolUi.Button("History...", () => HistorySelected());
         EditButton = ToolUi.Button("Edit...", async () => await EditSelected());
         DeleteButton = ToolUi.Button("Delete...", async () => await DeleteSelected());
-        ImportButton = ToolUi.Button("Bring in...", async () => await ImportCharacter());
         DetailText = ToolUi.Text("", ToolPalette.Text, wrap: true);
         var side = new StackPanel
         {
@@ -128,11 +130,9 @@ public sealed class ToolMainWindow : Window
             Spacing = 8,
             Children =
             {
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { RenameButton } },
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { ReviewButton } },
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { HistoryButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { RenameButton, UpgradeButton } },
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { EditButton, DeleteButton } },
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { ImportButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { HistoryButton } },
                 new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0), Child = DetailText },
             },
         };
@@ -266,8 +266,8 @@ public sealed class ToolMainWindow : Window
             {
                 var plan = V01Preflight.Build(w.V01, null);
                 foreach (var c in plan.Characters)
-                    rows.Add(new Row(c.FileName, c.Name, ToolCharacter.Words(c.Status), "", "", InkOf(c.Status), null,
-                        c.Reasons.Count == 0 ? "Converts as it is." : string.Join("\n", c.Reasons)));
+                    rows.Add(new Row(c.FileName, c.Name, ToolCharacter.V01Version, ToolCharacter.Words(c.Status), "", "", InkOf(c.Status), null,
+                        c.Status == ToolCharacterStatus.Ok ? "" : string.Join("\n", c.Reasons)));
                 int renames = plan.NeedingRename.Count();
                 StatusText.Text = $"{plan.Characters.Count} character files in these 0.1 saves"
                                   + (renames > 0 ? $"; {renames} need a new name for the converted copy" : "");
@@ -276,9 +276,9 @@ public sealed class ToolMainWindow : Window
         }
         else if (w != null)
             foreach (var c in w.Characters)
-                rows.Add(new Row(c.Id, c.Name, c.StatusText, c.Records.ToString(CultureInfo.InvariantCulture),
+                rows.Add(new Row(c.Id, c.Name, c.Version, c.StatusText, c.Log != null ? c.Records.ToString(CultureInfo.InvariantCulture) : "",
                     c.LastSaved?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "", InkOf(c.Status), c,
-                    c.Reasons.Count == 0 ? "Nothing to put right." : string.Join("\n", c.Reasons)));
+                    c.Status == ToolCharacterStatus.Ok ? "" : string.Join("\n", c.Reasons)));
         string? keep = (CharacterList.SelectedItem as Row)?.Id;
         CharacterList.ItemsSource = rows;
         CharacterList.SelectedItem = rows.FirstOrDefault(r => r.Id == keep) ?? rows.FirstOrDefault();
@@ -286,7 +286,7 @@ public sealed class ToolMainWindow : Window
         {
             int bad = w.Characters.Count(c => c.Status != ToolCharacterStatus.Ok);
             StatusText.Text = $"{w.Characters.Count} character{(w.Characters.Count == 1 ? "" : "s")}"
-                              + (bad > 0 ? $", {bad} to put right before the game plays {(bad == 1 ? "it" : "them")}" : ", all OK");
+                              + (bad > 0 ? $", {bad} to put right before the game will start" : ", all OK");
         }
         GameDataText.Text = GameData != null
             ? $"Game folder: {GameData.Folder}" + (GameData.CopyFolder != null ? $", with the world's copy \"{Path.GetFileName(GameData.CopyFolder)}\"" : "")
@@ -294,6 +294,7 @@ public sealed class ToolMainWindow : Window
         GameDataText.Foreground = GameData != null ? ToolPalette.Muted : ToolPalette.Warning;
         CheckButton.IsEnabled = w != null && w.Kind != WorldKind.Empty;
         ConvertButton.IsEnabled = w != null && w.Kind is WorldKind.V01 or WorldKind.V02;
+        ImportButton.IsEnabled = w != null && w.ImportRefusal() == null && GameData != null;
 
         // the later pages, made afresh for this world; the one shown stays shown
         string? shown = (Pages.SelectedItem as TabItem)?.Header as string;
@@ -311,12 +312,7 @@ public sealed class ToolMainWindow : Window
         return t;
     }
 
-    private static IBrush InkOf(ToolCharacterStatus s) => s switch
-    {
-        ToolCharacterStatus.Ok => ToolPalette.Text,
-        ToolCharacterStatus.Review or ToolCharacterStatus.NeedsRename => ToolPalette.Warning,
-        _ => ToolPalette.Maroon,
-    };
+    private static IBrush InkOf(ToolCharacterStatus s) => s == ToolCharacterStatus.Ok ? ToolPalette.Text : ToolPalette.Maroon;
 
     internal ToolCharacter? Selected => (CharacterList.SelectedItem as Row)?.Character;
 
@@ -325,13 +321,12 @@ public sealed class ToolMainWindow : Window
         var row = CharacterList.SelectedItem as Row;
         var c = row?.Character;
         bool canWrite = World is { ReadOnly: false };
-        DetailText.Text = row == null ? "" : $"{row.Name}{(row.Name.Length > 0 ? "\n" : "")}{row.Details}";
-        RenameButton.IsEnabled = canWrite && c != null && c.Status is not (ToolCharacterStatus.CorruptLog or ToolCharacterStatus.Unreadable);
-        ReviewButton.IsEnabled = canWrite && c?.Review != null && c.Status != ToolCharacterStatus.CorruptLog;
+        DetailText.Text = row == null || row.Details == "" ? "" : $"{row.Name}{(row.Name.Length > 0 ? "\n" : "")}{row.Details}";
+        RenameButton.IsEnabled = canWrite && c != null && c.Status is ToolCharacterStatus.Ok or ToolCharacterStatus.NameClash;
+        UpgradeButton.IsEnabled = canWrite && c?.Status == ToolCharacterStatus.V01;
         HistoryButton.IsEnabled = c?.Log != null;
         EditButton.IsEnabled = canWrite && c is { Status: ToolCharacterStatus.Ok } && GameData != null;
-        DeleteButton.IsEnabled = canWrite && c != null && c.Status is not (ToolCharacterStatus.CorruptLog or ToolCharacterStatus.Unreadable) && GameData != null;
-        ImportButton.IsEnabled = canWrite && World?.Kind == WorldKind.V02 && GameData != null;
+        DeleteButton.IsEnabled = canWrite && c != null && GameData != null;
     }
 
     // ------------------------------------------------------------------ actions
@@ -357,14 +352,17 @@ public sealed class ToolMainWindow : Window
         }
     }
 
-    internal async Task ClearReviewSelected()
+    /// <summary>The upgrade box for the 0.1 character chosen; the list read again, the new log chosen, after an upgrade.</summary>
+    internal async Task UpgradeSelected()
     {
         if (World is not ToolWorld w || Selected is not ToolCharacter c) return;
-        if (!await ToolUi.Ask(this, "Clear Review", $"{c.Name} was set aside to be looked at:\n\n{c.Review}\n\nClear it, so the game plays {c.Name} again?", "Clear", "Cancel")) return;
-        var r = w.ClearReview(c.Id);
-        Fill();
-        if (!r.Ok) await ToolUi.Tell(this, r.Title, r.Text);
-        else StatusText.Text = $"Review cleared: record {r.Seq} written";
+        var result = await new RenameDialog(w, c, upgrade: true).ShowDialog<EditResult?>(this);
+        if (result is { Ok: true })
+        {
+            Fill();
+            CharacterList.SelectedItem = CharacterList.ItemsSource?.Cast<Row>().FirstOrDefault(x => x.Id == result.NewId);
+            StatusText.Text = $"Upgraded as {result.NewId}" + (result.Backup != null ? $". A backup from before it: {Path.GetFileName(result.Backup)}" : "");
+        }
     }
 
     internal HistoryWindow? HistorySelected()
@@ -402,23 +400,31 @@ public sealed class ToolMainWindow : Window
     internal async Task DeleteSelected()
     {
         if (World is not ToolWorld w || Selected is not ToolCharacter c) return;
-        if (!await ToolUi.Ask(this, "Delete Character", $"Delete {c.Name} ({c.Id})?\n\nThe guilds {c.Name} is master of get their seeded masters back, the roster keeps a blank, and a party {c.Name} leads is forgotten, as the game's Delete does. A backup of the world is taken first.", "Delete", "Cancel")) return;
+        string who = c.Name.Length > 0 ? c.Name : c.Id;
+        string what = c.Status is ToolCharacterStatus.Ok or ToolCharacterStatus.NameClash
+            ? $"Delete {who} ({c.Id})?\n\nThe guilds {who} is master of get their seeded masters back, the roster keeps a blank, and a party {who} leads is forgotten, as the game's Delete does. A backup of the world is taken first."
+            : $"Delete {who} ({Path.GetFileName(c.File)})?\n\nA backup of the world is taken first.";
+        if (!await ToolUi.Ask(this, "Delete Character", what, "Delete", "Cancel")) return;
         var r = w.Delete(c.Id);
         Fill();
         if (!r.Ok) await ToolUi.Tell(this, r.Title, r.Text);
-        else StatusText.Text = $"{c.Name} deleted. A backup from before it: {Path.GetFileName(r.Backup)}";
+        else StatusText.Text = $"{who} deleted. A backup from before it: {Path.GetFileName(r.Backup)}";
     }
 
-    internal async Task ImportCharacter()
+    /// <summary>
+    /// Import: the original game's DATA folder chosen, then brought whole into the folder open, when it
+    /// has no world yet (<see cref="ToolWorld.ImportRefusal"/>), in the convert box (names the world
+    /// cannot hold asked for there); the folder opened again after.
+    /// </summary>
+    internal async Task RunImport()
     {
         if (World is not ToolWorld w) return;
-        var r = await new ImportDialog(w).ShowDialog<EditResult?>(this);
-        if (r is { Ok: true })
-        {
-            Fill();
-            CharacterList.SelectedItem = CharacterList.ItemsSource?.Cast<Row>().FirstOrDefault(x => x.Id == r.NewId);
-            StatusText.Text = $"Brought in as {r.NewId}. A backup from before it: {Path.GetFileName(r.Backup)}";
-        }
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The original Mordor's DATA folder (only read)", AllowMultiple = false });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not string data) return;
+        if (Mordor.Core.Import.OriginalSaves.FindDataDir(data) == null) { await ToolUi.Tell(this, "Import", $"There are no original saves (MDATA4.MDR) in {data}."); return; }
+        var dialog = new ConvertDialog(w, By, importFrom: data);
+        await dialog.ShowDialog(this);
+        if (dialog.Imported) OpenWorld(w.Source, w.Options);
     }
 
     internal async Task RunCheck()

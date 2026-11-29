@@ -234,14 +234,6 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Id { get; set; }
 
-    /// <summary>
-    /// Why this character must be looked at in the Save Tool before it is played: set by the
-    /// converter when its 0.1 file was shared with a world or mod file (docs/design/SAVES-0.2.md
-    /// 7.4), cleared only by the tool. Null when there is nothing to look at.
-    /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public string? Review { get; set; }
-
     public string Name { get; set; } = "";
     public string Race { get; set; } = "Human";
     public Alignment Alignment { get; set; } = Alignment.Neutral;

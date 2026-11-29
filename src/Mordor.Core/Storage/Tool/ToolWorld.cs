@@ -60,7 +60,7 @@ public sealed class EditResult
     public long? Seq { get; init; }
     /// <summary>References rewritten with a rename.</summary>
     public ReferenceCount? Rewritten { get; init; }
-    /// <summary>The id a character brought in from another world was given (<see cref="ToolWorld.Import"/>).</summary>
+    /// <summary>The id an upgraded 0.1 character was given (<see cref="ToolWorld.Upgrade"/>).</summary>
     public string? NewId { get; init; }
 
     public static EditResult Refused(string title, string text) => new() { Ok = false, Title = title, Text = text };
@@ -195,8 +195,9 @@ public sealed partial class ToolWorld : IDisposable
     // ------------------------------------------------------------------ names
 
     /// <summary>
-    /// The live check of the rename box: the name cleaned and held to the rules (6.1), then to every
-    /// name in the world (6.2) - the held-back characters' too - but the character's own.
+    /// The live check of the rename box (and the upgrade's): the name cleaned and held to the rules
+    /// (6.1), then to every name in the world (6.2) - the held-back characters' too - but the
+    /// character's own. A 0.1 character is not in the world yet, so its own name is a new one to it.
     /// </summary>
     public NameCheck CheckName(string id, string raw)
     {
@@ -204,7 +205,7 @@ public sealed partial class ToolWorld : IDisposable
         var self = Find(id);
         if (problem != NameProblem.None) return new NameCheck { Clean = clean, Problem = problem };
         var taken = Characters.FirstOrDefault(c => c.Id != id && c.HoldsName && NameRules.Same(c.Name, clean));
-        bool unchanged = self != null && string.Equals(self.Name, clean, StringComparison.Ordinal);
+        bool unchanged = self is { Status: not ToolCharacterStatus.V01 } && string.Equals(self.Name, clean, StringComparison.Ordinal);
         return new NameCheck { Clean = clean, Problem = problem, TakenBy = taken, Unchanged = unchanged };
     }
 
@@ -256,25 +257,16 @@ public sealed partial class ToolWorld : IDisposable
         return new EditResult { Ok = true, Backup = r.Backup, Seq = r.Seq, Rewritten = rewritten };
     }
 
-    /// <summary>The character's <c>Review</c> cleared (7.4): one record, detail "review cleared".</summary>
-    public EditResult ClearReview(string id)
-    {
-        if (Refusal(id, out var c) is EditResult no) return no;
-        if (c!.Review == null) return EditResult.Refused("Sorry!", "This character has nothing to review.");
-        var r = Edit(c, "review cleared", state => Without(state, "Review"));
-        Reload();
-        return r;
-    }
-
+    /// <summary>The refusals before a character's log is written: the world read-only, no such character, a corrupted file, a 0.1 one (Upgrade it first).</summary>
     private EditResult? Refusal(string id, out ToolCharacter? c)
     {
         c = Find(id);
         if (ReadOnly) return EditResult.Refused("Read-only", "This world is open read-only: " + ReadOnlyReason);
         if (c == null) return EditResult.Refused("Sorry!", $"There is no character {id} in this world.");
-        if (c.Status == ToolCharacterStatus.CorruptLog)
-            return EditResult.Refused("Sorry!", "This character's log is corrupted, so nothing is written to it. " + string.Join(" ", c.Reasons));
-        if (c.Status == ToolCharacterStatus.Unreadable)
-            return EditResult.Refused("Sorry!", "This file is not a character the tool can change. " + string.Join(" ", c.Reasons));
+        if (c.Status == ToolCharacterStatus.Corrupt)
+            return EditResult.Refused("Sorry!", "This file is corrupt, so nothing is written to it. " + string.Join(" ", c.Reasons));
+        if (c.Status == ToolCharacterStatus.V01)
+            return EditResult.Refused("Sorry!", "This character is in the 0.1 format: Upgrade it first.");
         return null;
     }
 

@@ -19,14 +19,14 @@ namespace Mordor.Core.Storage;
 /// characters' current names. The world files are byte for byte what 0.1.8 wrote for the same world;
 /// a character is 0.1.8's file without the read-only members 0.1.8 also wrote and never read back
 /// (<see cref="ComputedMembers"/>) and without the 0.2 members (<c>Id</c>, <c>Format</c>,
-/// <c>Review</c>, <c>CarryingCharacterId</c>).
+/// <c>CarryingCharacterId</c>).
 ///
 /// A name 0.1 cannot store (6.3) - its file name empty, the same file name as another's ignoring case,
 /// or the name of one of 0.1's own files - needs a new name for the converted copy
 /// (<see cref="ConversionOptions"/>); nothing is written until every one has one. The renames rewrite
 /// the copy's exact references too: Hall of Records holders and Library finders.
 ///
-/// Lossy (said in the result's notes): the mods' data (0.1 mods start empty), <c>Review</c> flags, the
+/// Lossy (said in the result's notes): the mods' data (0.1 mods start empty), the
 /// ids, settings, logs, last-good copies and backups, characters that did not read. The source is
 /// only read; the output goes into an empty folder; and it is read back with <see cref="V01Reader"/>
 /// and compared with what was meant before the result says done.
@@ -48,7 +48,7 @@ public static class V01Writer
     };
 
     /// <summary>The members a 0.2 character has and 0.1 does not.</summary>
-    private static readonly string[] NewMembers = { "Id", "Format", "Review", "CarryingCharacterId" };
+    private static readonly string[] NewMembers = { "Id", "Format", "CarryingCharacterId" };
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
@@ -149,7 +149,6 @@ public static class V01Writer
             if (c.Character.CarryingCharacter != "" && carried == "")
                 notes.Add($"\"{names[c.Id!]}\" was carrying \"{c.Character.CarryingCharacter}\", who is no character of this world: put down");
             node = V01Shape(node, carried, c.Character.Bank);
-            if (c.Character.Review != null) notes.Add($"\"{names[c.Id!]}\": the Review flag (\"{c.Character.Review}\") is not carried; 0.1 has none");
             Text(SaveFolder.V01.CharacterFileName(names[c.Id!]), node.ToJsonString(Indented));
         }
         foreach (var c in world.Characters.Where(c => !chars.Contains(c)))

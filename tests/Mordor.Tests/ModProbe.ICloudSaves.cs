@@ -779,9 +779,9 @@ public static partial class ModProbe
             r = g.Sync.Restore(Path.GetFileName(old18));
             var gWorld = new SaveFolder(g.Saves);
             var marker = File.Exists(gWorld.FormatFile) ? File.ReadAllText(gWorld.FormatFile) : "";
-            Check("the 0.1.8 fixture's snapshot, converted by the game's converter and restored: a 0.2 world, every character a one-line log \"converted from 0.1\", the marker saying so",
+            Check("the 0.1.8 fixture's snapshot, converted by the game's converter and restored: a 0.2 world, every converted character a one-line log \"converted from 0.1\" (those not converted cleanly kept as their 0.1 files), the marker saying so",
                   $"{((bool)r.Done ? "True" : (string)r.Message)} {Directory.Exists(gWorld.CharactersDir) && Directory.GetFiles(gWorld.CharactersDir, "*.jsonl").Length > 5} "
-                  + $"{Directory.Exists(gWorld.CharactersDir) && Directory.GetFiles(gWorld.CharactersDir).All(p => File.ReadAllLines(p).Length == 1 && File.ReadAllText(p).Contains("\"cause\":\"converted from 0.1\""))} "
+                  + $"{Directory.Exists(gWorld.CharactersDir) && Directory.GetFiles(gWorld.CharactersDir, "*.jsonl").All(p => File.ReadAllLines(p).Length == 1 && File.ReadAllText(p).Contains("\"cause\":\"converted from 0.1\""))} "
                   + $"{marker.Contains("\"Format\":2") && marker.Contains("\"Kind\":\"0.1\"")} {File.Exists(gWorld.RosterFile)}",
                   "True True True True True");
             Check("... read back by the game's 0.2 reader, nothing damaged", Mordor.Core.Storage.V02Reader.Read(g.Saves).Notes.Count(n => n.Kind == Mordor.Core.Storage.SaveNoteKind.Damaged), 0);

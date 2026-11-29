@@ -3,14 +3,8 @@ using Mordor.Core.Storage.Log;
 
 namespace Mordor.Core.Storage.Tool;
 
-/// <summary>A character another world holds, as the tool offers to bring it in (<see cref="ToolWorld.ImportCandidates"/>).</summary>
-public sealed record ImportCandidate(string Key, string Name, string From, string? Problem)
-{
-    public bool Ok => Problem == null;
-}
-
 // The editor's character edits (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The editor"): the
-// fields, the raw JSON, delete, and a character brought in from another world.
+// fields, the raw JSON, delete, a 0.1 character upgraded, and the original's saves imported.
 public sealed partial class ToolWorld
 {
     /// <summary>
@@ -19,30 +13,20 @@ public sealed partial class ToolWorld
     /// </summary>
     public ToolGameData? GameData { get; set; }
 
-    /// <summary>
-    /// The cause of a character brought in from another world: its log starts afresh with it (10.2).
-    /// The owner's approved causes (4.5) have none for it - "imported from the original" is the original
-    /// game's import only - so it is the tool's own, with <see cref="ImportDetail"/> saying where from.
-    /// </summary>
-    public const string ImportCause = SaveCause.EditedInSaveTool;
-
-    /// <summary>The detail of a brought-in character's first line: "brought in from another world: " and where from.</summary>
-    public static string ImportDetail(string from) => "brought in from another world: " + from;
-
     private EditResult? NeedsGameData() => GameData == null
         ? EditResult.Refused("Game folder needed", "The editor checks items, monsters, guilds and places against the game's own data: choose the game folder first (Game folder...).")
         : null;
 
     /// <summary>
     /// The refusals before any edit of a character's fields: the world read-only, no such character,
-    /// or one the game holds back (a corrupted log, a name to change, a review) - those are put right
-    /// by Rename, Clear Review or the log's remedies first.
+    /// or one the game does not start with (a corrupted file, a 0.1 one, a name clash) - those are put
+    /// right by Upgrade or Rename first.
     /// </summary>
     private EditResult? FieldRefusal(string id, out ToolCharacter? c)
     {
         if (Refusal(id, out c) is EditResult no) return no;
         if (c!.Status != ToolCharacterStatus.Ok)
-            return EditResult.Refused("Sorry!", $"{c.Name} is held back ({c.StatusText}): put that right first ({(c.Status == ToolCharacterStatus.Review ? "Clear Review" : "Rename")}), then edit.");
+            return EditResult.Refused("Sorry!", $"{c.Name} is held back ({c.StatusText}): put that right first (Rename), then edit.");
         return NeedsGameData();
     }
 
@@ -146,12 +130,15 @@ public sealed partial class ToolWorld
     /// TitleWindow.OnDelete), after an event backup (<c>before-delete</c>): every guild it holds by id
     /// loses its master and the seeded master takes the empty seats again (sub0565 True, which writes
     /// the guild log's line); its log removed; its roster slot blanked, not removed; its remembered
-    /// party, which is the leader's, forgotten. A corrupted log or an unreadable file is not deleted
-    /// here: a backup restore or the log's remedies come first.
+    /// party, which is the leader's, forgotten. A corrupt file or a 0.1 one is deleted the same way: its
+    /// file removed, and what the world holds by its id (a corrupted log's) let go of as above; nothing
+    /// is read from it.
     /// </summary>
     public EditResult Delete(string id)
     {
-        if (Refusal(id, out var c) is EditResult no) return no;
+        var c = Find(id);
+        if (ReadOnly) return EditResult.Refused("Read-only", "This world is open read-only: " + ReadOnlyReason);
+        if (c == null) return EditResult.Refused("Sorry!", $"There is no character {id} in this world.");
         if (NeedsGameData() is EditResult nd) return nd;
         var f = Folder;
         Guildmasters? masters = null;
@@ -194,97 +181,168 @@ public sealed partial class ToolWorld
     private static T? ReadDisk<T>(string path, Func<byte[], T> decode) where T : class =>
         File.Exists(path) ? decode(SafeFile.ReadAllBytes(path)) : null;
 
-
-    // ------------------------------------------------------------------ bring a character in
-
-    /// <summary>
-    /// The characters another world holds (10.2): a 0.2 world (folder or zip, by id), or 0.1 saves (a
-    /// folder, its <c>0.1-files/</c>, stray 0.1 files, or a zip, by file name; their races and guilds are
-    /// the game data's). Each with why it cannot come, when it cannot.
-    /// </summary>
-    public List<ImportCandidate> ImportCandidates(string source)
-    {
-        var list = new List<ImportCandidate>();
-        using var other = Open(source, new ToolOptions { ReadOnly = true, GameDir = GameData?.Folder });
-        if (other.Kind == WorldKind.V02)
-            foreach (var oc in other.Characters)
-                list.Add(new ImportCandidate(oc.Id, oc.Name, source,
-                    oc.State == null || oc.Status is ToolCharacterStatus.CorruptLog or ToolCharacterStatus.Unreadable ? $"{oc.StatusText}: it cannot be read whole" : CarryProblem(oc.State)));
-        else if (other.Kind == WorldKind.V01 && other.V01 != null)
-            foreach (var sc in other.V01.Characters)
-                list.Add(new ImportCandidate(sc.FileName, sc.Name, source,
-                    sc.Character == null ? "it does not read: " + sc.Reason : CarryProblem(StateOf(sc.Character))));
-        return list;
-    }
-
-    private static JObject StateOf(Character ch) => CharacterDraft.Serialized(ch);
-
-    /// <summary>A body carried belongs to its own world: it is put down there first.</summary>
-    private static string? CarryProblem(JObject state) =>
-        state["CarryingCharacterId"] is JString { Value.Length: > 0 } || state["CarryingCharacter"] is JString { Value.Length: > 0 }
-            ? "it carries another character's body, which stays in its own world: put it down there first"
-            : null;
+    // ------------------------------------------------------------------ a 0.1 character upgraded
 
     /// <summary>
-    /// A character brought in from another world (10.2): read whole from the source (only ever read),
-    /// its name checked against this world's (<paramref name="name"/> in place of its own when given),
-    /// its id kept unless this world has it (then a new one), loaded by the game's loader against this
-    /// game data, and written after an event backup (<c>before-import</c>) as a new log whose first
-    /// line has cause <see cref="ImportCause"/> and detail <see cref="ImportDetail"/>; then given the first blank roster slot, or one at the
-    /// end, as a new character is (fn04ED, MAINMOD.BAS:384-402).
+    /// A 0.1 character's file in <c>characters/</c> made a 0.2 log in place (the owner's call,
+    /// 2026-11-29): read as 0.1 reads a character and loaded by the game's loader (its race and guilds
+    /// in the game data), its name - <paramref name="name"/> when given, else its own - held to the
+    /// rename box's check (<see cref="CheckName"/>). Then, after an event backup (<c>before-edit</c>), a
+    /// new log under a new id, whose first line has cause "converted from 0.1" and the 0.1 file's name as
+    /// detail; a body it carries is carried by the id of the character of that name here, or put down.
+    /// Once the new log reads back through the game's loader as the character: the first blank roster
+    /// slot, or one at the end, as a new character's (fn04ED); a guildmaster kept as a name only that is
+    /// its name is its by id again; a new name goes to the old one's exact matches in the Hall of Records
+    /// and the Library's finders; and only then is the 0.1 file removed. A party it was in is not made again.
     /// </summary>
-    public EditResult Import(string source, string key, string? name = null)
+    public EditResult Upgrade(string id, string? name = null)
     {
         if (ReadOnly) return EditResult.Refused("Read-only", "This world is open read-only: " + ReadOnlyReason);
+        var c = Find(id);
+        if (c == null) return EditResult.Refused("Sorry!", $"There is no character {id} in this world.");
+        if (c.Status != ToolCharacterStatus.V01) return EditResult.Refused("Sorry!", $"{c.Name} is not a 0.1 character.");
         if (NeedsGameData() is EditResult nd) return nd;
-        JObject state;
-        string? keepId = null;
-        string from;
-        try
-        {
-            using var other = Open(source, new ToolOptions { ReadOnly = true, GameDir = GameData!.Folder });
-            if (other.Kind == WorldKind.V02)
-            {
-                var oc = other.Find(key);
-                if (oc?.State == null || oc.Status is ToolCharacterStatus.CorruptLog or ToolCharacterStatus.Unreadable)
-                    return EditResult.Refused("Sorry!", $"There is no character {key} in {source} that reads whole.");
-                state = oc.State;
-                keepId = oc.Id;
-                from = $"{oc.Id} of {Path.GetFileName(source)}";
-            }
-            else if (other.Kind == WorldKind.V01 && other.V01?.CharacterIn(key) is SavedCharacter { Character: Character ch })
-            {
-                state = StateOf(ch);
-                from = $"{key} of {Path.GetFileName(source)}";
-            }
-            else return EditResult.Refused("Sorry!", $"There is no character {key} in {source}" + (other.V01Error != null ? ": " + other.V01Error : "."));
-        }
-        catch (Exception e) { return EditResult.Refused("Sorry!", $"{source} could not be read: {e.Message}"); }
-        if (CarryProblem(state) is string carry) return EditResult.Refused("Sorry!", char.ToUpperInvariant(carry[0]) + carry[1..] + ".");
-
-        string raw = name ?? (state["Name"] is JString n ? n.Value : "");
-        var check = CheckName("", raw);
+        string path = Path.Combine(Source, c.File.Replace('/', Path.DirectorySeparatorChar));
+        byte[] bytes;
+        try { bytes = SafeFile.ReadAllBytes(path); }
+        catch (Exception e) { return EditResult.Refused("Sorry!", "The character's file could not be read: " + e.Message); }
+        if (!_snapshot.Files.TryGetValue(c.File, out var listed) || !listed.AsSpan().SequenceEqual(bytes))
+            return EditResult.Refused("Sorry!", "The character's file changed since the world was opened. Open it again, then upgrade it.");
+        Character ch;
+        try { ch = Character.FromSaveText(V01Reader.Text(bytes), path); }
+        catch (Exception e) { return EditResult.Refused("Sorry!", "The game would not load the character: " + e.Message); }
+        string old = ch.Name;
+        var check = CheckName(id, name ?? old);
         if (!check.Ok) { var (t, x) = check.Box; return EditResult.Refused(t, x); }
-        string id = keepId != null && Find(keepId) == null && !File.Exists(LogFile(keepId)) ? keepId
-                  : CharacterIdSource.Default.Next(x => Find(x) != null || File.Exists(LogFile(x)));
-        state = With(state, "Name", new JString(check.Clean));
-        if (state["Id"] != null) state = With(state, "Id", new JString(id));
-        try { Character.FromSaveText(state.ToText(false), id); }
-        catch (Exception e) { return EditResult.Refused("Sorry!", "This world's game data does not take the character: " + e.Message); }
+
+        string newId = CharacterIdSource.Default.Next(x => File.Exists(LogFile(x)) || Characters.Any(o => o.Id == x));
+        ch.Name = check.Clean;
+        ch.Id = newId;
+        ch.Format = Character.RecordFormat;
+        string carried = ch.CarryingCharacter.TrimEnd();
+        ch.CarryingCharacter = "";
+        if (carried != "" && Characters.Where(o => o.HoldsName && o.Status == ToolCharacterStatus.Ok && o.Name == carried).ToList() is [var body])
+        {
+            ch.CarryingCharacter = body.Name;
+            ch.CarryingCharacterId = body.Id;
+        }
 
         var f = Folder;
+        Guildmasters? masters;
         List<string?> roster;
-        try { roster = ReadDisk(f.RosterFile, RosterCodec.Decode) ?? new List<string?>(); }
-        catch (Exception e) { return EditResult.Refused("Sorry!", "The roster does not read, so nothing was brought in: " + e.Message); }
-        var backup = ToolBackups.Take(Source, "import", _options.Clock().ToLocalTime());
-        if (!backup.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was brought in: " + backup.Error);
-        Directory.CreateDirectory(f.CharactersDir);
-        var log = CharacterLog.Create(LogFile(id), id, state, ImportCause, ImportDetail(from), new CharacterLogOptions { By = _options.By, Clock = _options.Clock });
+        try
+        {
+            masters = ReadDisk(f.GuildmastersFile, GuildmastersCodec.Decode);
+            roster = ReadDisk(f.RosterFile, RosterCodec.Decode) ?? new List<string?>();
+        }
+        catch (Exception e) { return EditResult.Refused("Sorry!", "A world file it would change does not read, so nothing was upgraded: " + e.Message); }
+        var backup = ToolBackups.Take(Source, WorldBackups.Events.Edit, _options.Clock().ToLocalTime());
+        if (!backup.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was upgraded: " + backup.Error);
+
+        string log = LogFile(newId);
+        CharacterLog.Create(log, newId, CharacterFiles.ToLogNode(ch), SaveCause.ConvertedFrom01, Path.GetFileName(path), new CharacterLogOptions { By = _options.By, Clock = _options.Clock });
+        // read back through the game's loader before the 0.1 file goes
+        string? wrong;
+        try { wrong = Converter.CharacterText(CharacterFiles.ReadChecked(log)) == Converter.CharacterText(ch) ? null : "it did not read back as the character"; }
+        catch (Exception e) { wrong = e.Message; }
+        if (wrong != null)
+        {
+            try { File.Delete(log); } catch { }
+            Reload();
+            return EditResult.Refused("Sorry!", "The new log did not read back, so it was removed and the 0.1 file kept: " + wrong);
+        }
         int hole = roster.IndexOf(null);
-        if (hole >= 0) roster[hole] = id; else roster.Add(id);
+        if (hole >= 0) roster[hole] = newId; else roster.Add(newId);
         WorldFiles.Write(f.RosterFile, RosterCodec.Encode(roster));
+        if (masters != null)
+        {
+            bool linked = false;
+            foreach (var (g, h) in masters.Held)
+                if (h != null && h.Id == null && h.Name == old && !Guildmasters.IsSeeded(g, h)) { h.Id = newId; linked = true; }
+            if (linked) WorldFiles.Write(f.GuildmastersFile, GuildmastersCodec.Encode(masters));
+        }
+        var rewritten = check.Clean != old ? RewriteReferences(newId, old, check.Clean) : null;
+        File.Delete(path);
         Reload();
-        return new EditResult { Ok = true, Backup = backup.Path, Seq = log.Seq, NewId = id };
+        return new EditResult { Ok = true, Backup = backup.Path, Seq = 0, NewId = newId, Rewritten = rewritten };
+    }
+
+    // ------------------------------------------------------------------ the original's saves imported
+
+    /// <summary>The folder inside the saves folder the original's saves are converted in before they are moved into it.</summary>
+    public const string ImportStagingName = ".importing";
+
+    /// <summary>
+    /// Why the original's saves cannot be imported into this folder now, or null: they come in whole,
+    /// and only into a saves folder with no world yet - no character, nothing in <c>world/</c> or
+    /// <c>mods/</c> (its marker, settings, logs and backups may be there) - never into a zip or a
+    /// world another program has open.
+    /// </summary>
+    public string? ImportRefusal()
+    {
+        if (!IsFolder) return "It is a zip.";
+        if (Kind is not (WorldKind.Empty or WorldKind.V02)) return "The original's saves are imported into an empty saves folder only.";
+        if (Kind == WorldKind.V02 && ReadOnly) return ReadOnlyReason;
+        if (Characters.Count > 0 || _snapshot.Under(SaveFolder.WorldName).Any() || _snapshot.Under(SaveFolder.ModsName).Any())
+            return "This saves folder has a world already: the original's saves are imported into an empty one only.";
+        if (_lock == null && WorldLock.Read(Source) is WorldLock.Holder h && WorldLock.HeldByOther(h, DateTime.UtcNow)) return LockedText(h);
+        return null;
+    }
+
+    /// <summary>
+    /// The original game's saves (its DATA folder, <paramref name="dataDir"/>, or the Mordor folder that
+    /// holds it) brought into this folder whole, when <see cref="ImportRefusal"/> allows: converted by
+    /// the original-to-0.2 converter (<see cref="WorldConverters"/>; each first line "imported from the
+    /// original") into <see cref="ImportStagingName"/> here and read back there, then moved in -
+    /// <c>world/</c>, <c>mods/</c>, <c>characters/</c>, the report into <c>logs/</c>, and
+    /// <c>saves-format.json</c> last. A character the world cannot hold under its name needs one in
+    /// <paramref name="renames"/> (by its record, <c>MDATA4.MDR record 5</c>): until each has one,
+    /// nothing is written and the outcome says which. The DATA folder is only read.
+    /// </summary>
+    public ConvertOutcome ImportOriginal(string dataDir, IReadOnlyDictionary<string, string> renames, string by)
+    {
+        ConvertOutcome No(string why) => new() { Status = ConvertStatus.SourceUnreadable, Error = why };
+        if (ImportRefusal() is string refused) return No(refused);
+        if (Mordor.Core.Import.OriginalSaves.FindDataDir(dataDir) == null) return No($"There are no original saves (MDATA4.MDR) in {dataDir}.");
+        string staging = Path.Combine(Source, ImportStagingName);
+        if (Directory.Exists(staging) || File.Exists(staging)) return No($"{staging} is there already, from an import cut short: move it away first.");
+        if (WorldConverters.Find(SaveForms.Original, SaveForms.V02) is not IWorldConverter converter) return No("There is no conversion from the original to 0.2.");
+        WorldLock? held = null;
+        if (_lock == null)
+        {
+            held = WorldLock.Take(Source, out var other, out string? error);
+            if (held == null) return No(other != null ? LockedText(other) : $"Its world.lock could not be written ({error}).");
+        }
+        try
+        {
+            var outcome = converter.Convert(new ConvertRequest
+            {
+                From = SaveForms.Original, To = SaveForms.V02, Source = dataDir, Destination = staging,
+                GameDir = GameData?.Folder ?? _options.GameDir, Renames = renames, By = by,
+            });
+            if (outcome.Status != ConvertStatus.Done) return outcome;
+            foreach (string part in new[] { SaveFolder.WorldName, SaveFolder.ModsName, SaveFolder.CharactersName, SaveFolder.LogsName })
+                if (Directory.Exists(Path.Combine(staging, part))) MoveInto(Path.Combine(staging, part), Path.Combine(Source, part));
+            File.Move(Path.Combine(staging, SaveFolder.FormatName), Path.Combine(Source, SaveFolder.FormatName), overwrite: true);
+            try { Directory.Delete(staging); } catch { }   // only when empty: anything left in it stays
+            Reload();
+            return outcome;
+        }
+        finally { held?.Dispose(); }
+    }
+
+    /// <summary>Every file under <paramref name="from"/> moved to the same place under <paramref name="to"/> (a name there already given "-2" and on), and the emptied folders removed.</summary>
+    private static void MoveInto(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string d in Directory.GetDirectories(from)) MoveInto(d, Path.Combine(to, Path.GetFileName(d)));
+        foreach (string file in Directory.GetFiles(from))
+        {
+            string dest = Path.Combine(to, Path.GetFileName(file));
+            for (int n = 2; File.Exists(dest); n++) dest = Path.Combine(to, $"{Path.GetFileNameWithoutExtension(file)}-{n}{Path.GetExtension(file)}");
+            File.Move(file, dest);
+        }
+        Directory.Delete(from);
     }
 
     private string LogFile(string id) => Path.Combine(Folder.CharactersDir, id + CharacterLog.Extension);

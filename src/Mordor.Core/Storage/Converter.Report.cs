@@ -34,7 +34,7 @@ public sealed class ConverterOptions
     /// <summary>
     /// Write nothing while a character still needs a new name (<see cref="ConversionOutcome.RenamesNeeded"/>):
     /// the tool's and odj-save's conversions into a new folder, which ask for the names instead
-    /// (10.3). The title's conversion in place holds such characters back instead (7.4).
+    /// (10.3). Without it such characters are kept as their 0.1 files (7.4).
     /// </summary>
     public bool StopForRenames { get; init; }
 
@@ -69,18 +69,22 @@ public enum ConvertedStatus
 {
     /// <summary>Converted, and playable.</summary>
     Ok,
-    /// <summary>Converted, but its name breaks the name rules or is another's ignoring case: never loaded or written until renamed in the Save Tool.</summary>
+    /// <summary>Its name breaks the name rules or is another's ignoring case: not converted, its 0.1 file kept in <c>characters/</c> for the Save Tool's Upgrade (or, for the tool's conversions into a new folder, a new name asked for).</summary>
     NeedsRename,
-    /// <summary>Converted with <see cref="Character.Review"/> set: its 0.1 file was a world or mod file's too. Held back until looked at in the Save Tool.</summary>
-    Review,
+    /// <summary>Its 0.1 file was a world or mod file's too: not converted, its 0.1 file kept in <c>characters/</c> for the Save Tool's Upgrade.</summary>
+    SharedFile,
 }
 
-/// <summary>One converted character, as the report lists it.</summary>
-public sealed record ConvertedCharacter(string Id, string Name, string FileName, ConvertedStatus Status, IReadOnlyList<string> Reasons);
+/// <summary>One character the conversion met, as the report lists it: its id ("" when it is kept as its 0.1 file), and the file it is kept as then.</summary>
+public sealed record ConvertedCharacter(string Id, string Name, string FileName, ConvertedStatus Status, IReadOnlyList<string> Reasons)
+{
+    /// <summary>The file name in <c>characters/</c> its 0.1 file is kept under (<see cref="SavedCharacter.KeptAs"/>); null when it is converted.</summary>
+    public string? KeptAs { get; init; }
+}
 
 /// <summary>
 /// What a conversion did (docs/design/SAVES-0.2.md 7.3, 10.3): the counts, every character and what
-/// became of it, the renames and reviews needed with their reasons, what was not converted and why,
+/// became of it, those kept as their 0.1 files with their reasons, what was not converted and why,
 /// the 0.1 entries moved and the player's left where they are, and the notes of the read. Written as
 /// text to <c>logs/conversion-&lt;stamp&gt;.txt</c> of the converted world.
 /// </summary>
@@ -120,7 +124,8 @@ public sealed class ConversionReport
     public string? File { get; set; }
 
     public IEnumerable<ConvertedCharacter> NeedRename => Characters.Where(c => c.Status == ConvertedStatus.NeedsRename);
-    public IEnumerable<ConvertedCharacter> NeedReview => Characters.Where(c => c.Status == ConvertedStatus.Review);
+    /// <summary>The characters kept as their 0.1 files in <c>characters/</c>.</summary>
+    public IEnumerable<ConvertedCharacter> Kept => Characters.Where(c => c.KeptAs != null);
     public IEnumerable<ConvertedCharacter> Playable => Characters.Where(c => c.Status == ConvertedStatus.Ok);
 
     /// <summary>The report as the text file holds it.</summary>
@@ -138,22 +143,22 @@ public sealed class ConversionReport
         Line($"Outcome:   {Outcome}{(Problem != null ? ": " + Problem : "")}");
         if (Backup != null) Line($"Backup:    {Backup} (every 0.1 file, taken before anything moved)");
         Line();
-        Line($"Characters converted: {Characters.Count} ({Playable.Count()} ready to play, {NeedRename.Count()} needing a new name, {NeedReview.Count()} to be looked at)");
+        Line($"Characters converted: {Playable.Count()}; kept as 0.1 files: {Kept.Count()}");
         Line($"Not converted: {NotConverted.Count}");
         Line($"World files written: {WorldFiles.Count}");
         if (InPlace) Line($"0.1 entries moved into 0.1-files: {Moved.Count}; left where they were: {LeftInPlace.Count}");
 
-        if (NeedRename.Any())
+        if (Kept.Any())
         {
             Line();
-            Line("Need a new name before they can be played (rename them in the OpenDejenol Save Tool):");
-            foreach (var c in NeedRename) Line($"  {Quote(c.Name)} ({c.Id}, from {c.FileName}): {string.Join("; ", c.Reasons)}");
+            Line("Kept as their 0.1 files in characters/ (upgrade them in the OpenDejenol Save Tool):");
+            foreach (var c in Kept) Line($"  {Quote(c.Name)} (from {c.FileName}, kept as {SaveFolder.CharactersName}/{c.KeptAs}): {string.Join("; ", c.Reasons)}");
         }
-        if (NeedReview.Any())
+        else if (NeedRename.Any())
         {
             Line();
-            Line("To be looked at in the OpenDejenol Save Tool before they can be played:");
-            foreach (var c in NeedReview) Line($"  {Quote(c.Name)} ({c.Id}, from {c.FileName}): {string.Join("; ", c.Reasons)}");
+            Line("Need a new name for the converted copy:");
+            foreach (var c in NeedRename) Line($"  {Quote(c.Name)} (from {c.FileName}): {string.Join("; ", c.Reasons)}");
         }
         if (NotConverted.Count > 0)
         {
@@ -163,7 +168,7 @@ public sealed class ConversionReport
         }
         Line();
         Line("Characters:");
-        foreach (var c in Characters) Line($"  {c.Id}  {Quote(c.Name)}  from {c.FileName}  {c.Status}");
+        foreach (var c in Characters) Line(c.KeptAs == null ? $"  {c.Id}  {Quote(c.Name)}  from {c.FileName}  {c.Status}" : $"  (kept)        {Quote(c.Name)}  from {c.FileName}  {c.Status}");
         if (WorldFiles.Count > 0)
         {
             Line();
@@ -206,5 +211,5 @@ public sealed class ConversionReport
         return sb.Append('"').ToString();
     }
 
-    public override string ToString() => $"{Outcome}: {Characters.Count} characters ({NeedRename.Count()} rename, {NeedReview.Count()} review), {NotConverted.Count} not converted";
+    public override string ToString() => $"{Outcome}: {Characters.Count} characters ({Playable.Count()} converted, {Kept.Count()} kept as 0.1, {NeedRename.Count()} needing a name), {NotConverted.Count} not converted";
 }

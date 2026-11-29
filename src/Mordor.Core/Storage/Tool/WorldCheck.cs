@@ -58,13 +58,14 @@ public static class WorldCheck
             string subject = c.Name.Length > 0 ? $"{c.File} ({c.Name})" : c.File;
             switch (c.Status)
             {
-                case ToolCharacterStatus.CorruptLog: report.Problem("logs", subject, "the log is corrupted at " + c.Log!.Corruption); break;
-                case ToolCharacterStatus.Unreadable: report.Problem("ids", subject, string.Join("; ", c.Reasons)); break;
+                case ToolCharacterStatus.Corrupt when c.Log is { Ok: false }: report.Problem("logs", subject, "the log is corrupted at " + c.Log.Corruption); break;
+                case ToolCharacterStatus.Corrupt: report.Problem("files", subject, string.Join("; ", c.Reasons)); break;
+                case ToolCharacterStatus.V01: report.Problem("files", subject, "a 0.1 character's file: Upgrade it, or the game will not start"); break;
             }
             if (c.Log?.Torn is TornTail t) report.Problem("logs", subject, $"the last line was cut short ({t.Reason}, {t.Bytes.Length} bytes): the game sets it aside at the next load");
-            if (c.Status is ToolCharacterStatus.NeedsRename or ToolCharacterStatus.Review || (c.Status == ToolCharacterStatus.CorruptLog && c.HoldsName))
+            if (c.Status == ToolCharacterStatus.NameClash || (c.Status == ToolCharacterStatus.Corrupt && c.HoldsName))
                 foreach (string why in c.Reasons.Where(r => !r.StartsWith("its log is corrupted", StringComparison.Ordinal) && !r.StartsWith("its last line", StringComparison.Ordinal)))
-                    report.Problem(why.StartsWith("Review:", StringComparison.Ordinal) ? "review" : "names", subject, why);
+                    report.Problem("names", subject, why);
         }
         foreach (var (path, _) in s.Under(SaveFolder.CharactersName).Where(kv => kv.Key.EndsWith(SafeFile.TempSuffix, StringComparison.Ordinal)))
             report.Note("files", path, "a write's temp file, left by a write cut short: the log beside it is the one read");
@@ -129,7 +130,7 @@ public static class WorldCheck
 
         // ---- the rest at the top
         foreach (string top in s.Top.Where(WorldSnapshot.IsV01Entry))
-            report.Note("files", top, "a 0.1 file at the top of a 0.2 world: left as it is (the tool can convert stray 0.1 files into a new folder)");
+            report.Note("files", top, "a 0.1 file at the top of a 0.2 world: the game will not start while 0.1 progress files are there (a single character's file goes in characters/)");
         return report;
     }
 
@@ -153,8 +154,7 @@ public static class WorldCheck
             foreach (string why in c.Reasons)
                 report.Problem(c.Status switch
                 {
-                    ToolCharacterStatus.NeedsRename => "names",
-                    ToolCharacterStatus.Review => "review",
+                    ToolCharacterStatus.NameClash => "names",
                     _ => "files",
                 }, subject, why);
         }

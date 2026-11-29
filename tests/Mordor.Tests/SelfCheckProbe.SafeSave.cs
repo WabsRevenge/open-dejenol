@@ -245,11 +245,15 @@ public static partial class SelfCheckProbe
             var namesListed = Roster.Saved(names).Select(p => p.Ch.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
             Check("Bob and bob are both held back, and Ze​d: only Éowyn listed", string.Join(",", namesListed), "Éowyn");
             notices = SaveRecovery.TakeNotices();
-            Check("...the main menu's box names the three, once",
-                  $"{notices.Count} {notices.FirstOrDefault()}",
-                  "1 3 characters need a new name before they can be played: Bob, bob, Ze<U+200B>d. Open the OpenDejenol Save Tool to rename them.");
+            Check("...said in crash.log, no box at the menu (the start refuses them, owner 2026-11-29)",
+                  $"{notices.Count} {log.Count(l => l.Contains("until it is renamed in the Save Tool"))}", "0 3");
+            var refused = Mordor.Core.Storage.CharacterFiles.StartProblems(names);
+            Check("...the start's box names the three as name clashes, and says to open the Save Tool",
+                  Mordor.Core.Storage.CharacterFiles.StartProblemsText(refused),
+                  "These characters need to be fixed before OpenDejenol can start: Bob (Name clash), bob (Name clash), Ze<U+200B>d (Name clash).\n\n"
+                  + "Open the OpenDejenol Save Tool to fix them, then start OpenDejenol again. OpenDejenol will close now.");
             Roster.Saved(names);
-            Check("...and not again at the next list", SaveRecovery.TakeNotices().Count, 0);
+            Check("...and crash.log not told again at the next list", log.Count(l => l.Contains("until it is renamed in the Save Tool")), 3);
             string bobLog = LogOf(names, bob);
             string bobText = File.ReadAllText(bobLog);
             bool bobRefused = false;
@@ -284,7 +288,7 @@ public static partial class SelfCheckProbe
             // computed properties (Title, RaceDef, ActiveGuildDef and the rest, and a window place's
             // HasSize) were written and never read, by any version; they are [JsonIgnore] now, and
             // the character ids check proves no save loses anything by it. The fields added with
-            // them - Character.Format, Id, Review, CarryingCharacterId and a guildmaster's Id - are
+            // them - Character.Format, Id, CarryingCharacterId and a guildmaster's Id - are
             // null in this layout and a null is not written, so a 0.1.8 game neither sees nor drops
             // one. A field that is written must still come with a new number.
             var layouts = new Dictionary<int, string>
@@ -295,8 +299,9 @@ public static partial class SelfCheckProbe
                 // Step 6b changed it, before any 0.2 release wrote layout 2: a character is its log, whose
                 // state never holds the carried body's name (CarryingCharacter is read from a 0.1 file
                 // only, as CarryingCharacterRead; CarryingCharacterId is who it is) and holds the Bank
-                // at its forty slots (BankSlotsJson)
-                [2] = "169 fields, C3D2C1DBEF699952",
+                // at its forty slots (BankSlotsJson). The owner's call of 2026-11-29 took the Review mark out
+                // (a character the converter cannot convert cleanly stays its 0.1 file), again before any release
+                [2] = "168 fields, 3734CB8140C0226B",
             };
             string layout = SaveLayoutFingerprint();
             Check($"the save layout is the one SaveFormat.Current ({SaveFormat.Current}) stands for - if a saved type changed, "

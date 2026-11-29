@@ -15,7 +15,9 @@ namespace SaveToolCheck;
 /// Tobin; a worn Test Dagger in slot 1, a Test Tonic in slot 2, a Test Cap in the bank; on level 1 at the
 /// entrance; poisoned (2) and paralysed (3); a Fixture Goblin companion;</item>
 /// <item>Tobin (Tallkin, Good): a Nomad in town;</item>
-/// <item>Pell (Stoutling): set aside for review by the converter.</item>
+/// <item>Pell (Stoutling): a character with nothing in particular;</item>
+/// <item>kaizen.json: a 0.1 character's file, Old Bran (Stoutling, Good), in a file named as the Kaizen mod's;</item>
+/// <item>TOBIN.json: a 0.1 character's file, TOBIN, whose name Tobin has ignoring case.</item>
 /// </list>
 /// The world: the roster (with a blank at the end), the party, the guildmasters (the Nomads held by
 /// Mira's id, the Warriors by "Old Bran", a name only), level 1's automap (three squares explored, walls
@@ -48,12 +50,11 @@ internal sealed class EditorWorld
         var ids = CharacterIdSource.Seeded(1311);
         var t = Start;
         var options = new CharacterLogOptions { By = "0.2.0", Clock = () => (t = t.AddSeconds(1)) };
-        void Save(Character c, string? review = null)
+        void Save(Character c)
         {
             string id = ids.Next(x => w.Ids.ContainsValue(x));
             w.Ids[c.Name] = id;
             var state = (JObject)JNode.Parse(JsonSerializer.Serialize(c)).WithoutNullMembers();
-            if (review != null) state = new JObject(state.Members.Append(new KeyValuePair<string, JNode>("Review", new JString(review))));
             CharacterLog.Create(Path.Combine(f.CharactersDir, id + CharacterLog.Extension), id, state, "created", null, options);
         }
 
@@ -78,7 +79,15 @@ internal sealed class EditorWorld
         Save(tobin);
         var pell = Character.Create("Pell", RaceData.ByName("Stoutling"), Alignment.Neutral, Sex.Male, new[] { 8, 12, 12, 8, 12, 12 });
         pell.CreatedOn = 46002;
-        Save(pell, review: "this character's file was shared with a mod's file");
+        Save(pell);
+        // two 0.1 characters' files copied in, as 0.1 wrote them: Old Bran in a file named as the Kaizen
+        // mod's (whose name is free here, and who is the Warriors' master by name), and a second Tobin
+        var bran = Character.Create("Old Bran", RaceData.ByName("Stoutling"), Alignment.Good, Sex.Male, new[] { 14, 10, 10, 14, 10, 10 });
+        bran.CreatedOn = 45000;
+        File.WriteAllText(Path.Combine(f.CharactersDir, "kaizen.json"), JsonSerializer.Serialize(bran));
+        var tobin2 = Character.Create("TOBIN", RaceData.ByName("Tallkin"), Alignment.Good, Sex.Male, new[] { 14, 8, 8, 14, 8, 10 });
+        tobin2.CreatedOn = 45001;
+        File.WriteAllText(Path.Combine(f.CharactersDir, "TOBIN.json"), JsonSerializer.Serialize(tobin2));
 
         File.WriteAllBytes(f.RosterFile, RosterCodec.Encode(new List<string?> { w.Id("Mira"), w.Id("Tobin"), w.Id("Pell"), null }));
         File.WriteAllBytes(f.PartiesFile, PartiesCodec.Encode(new SortedDictionary<string, List<string>>(StringComparer.Ordinal) { [w.Id("Mira")] = new() { w.Id("Tobin") } }));

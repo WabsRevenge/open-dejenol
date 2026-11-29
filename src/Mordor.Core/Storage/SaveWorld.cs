@@ -120,6 +120,13 @@ public sealed class SavedCharacter
     /// <summary>The character id in the 0.2 world, given by <see cref="SaveWorld.AssignIds"/> (and put on <see cref="Character"/> too); null until then, and for a file that did not read.</summary>
     public string? Id { get; set; }
 
+    /// <summary>
+    /// The file name in <c>characters/</c> a conversion keeps this character's 0.1 file under, its bytes
+    /// unchanged, when it could not convert it cleanly (<see cref="Converter.Prepare"/>); null when it is
+    /// converted. Such a character has no id in the converted world.
+    /// </summary>
+    public string? KeptAs { get; set; }
+
     /// <summary>The name the character holds, or "" when it did not read.</summary>
     public string Name => Character?.Name ?? "";
 
@@ -168,6 +175,8 @@ public enum SaveNoteKind
     NotInRoster,
     /// <summary><see cref="SaveWorld.AssignIds"/>: a character file already holding an id that is not one, or another file's, given a new one.</summary>
     IdReplaced,
+    /// <summary><see cref="Converter.Prepare"/>: a character not converted cleanly (a name to change, a file shared with a world or mod file), kept as its 0.1 file in <c>characters/</c> (<see cref="SavedCharacter.KeptAs"/>).</summary>
+    KeptAsV01,
 }
 
 /// <summary>Something odd in a saves folder: what kind, which file it is about, and what is so.</summary>

@@ -85,7 +85,7 @@ public static class BuiltInConverters
     {
         if (NeedRaces(r.GameDir) is string noRaces) return Unreadable(noRaces);
         var report = new ConversionReport();
-        // in place, as the title converts: a name the rules refuse is held back for the tool (7.4)
+        // in place, as the title converts: a character not converted cleanly stays its 0.1 file in characters/ (7.4)
         var outcome = r.Destination == null
             ? Converter.ConvertInPlace(r.Source, new ConverterOptions { By = r.By, Renames = r.Renames }, report)
             : Converter.Convert(r.Source, r.Destination, Options(r), report);

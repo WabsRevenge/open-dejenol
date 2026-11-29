@@ -18,8 +18,8 @@ using Mordor.Core.Storage;
 /// <item>a 0.2 folder with a 0.1 file beside it is refused too, and the title says so and closes,
 /// the folder exactly as it was: every file's bytes, size and time, and no file or folder added;</item>
 /// <item>the 0.1 folder at the title is converted in place without asking, one box says the saves were
-/// upgraded and what was left where it was, and the menu then shows the one box naming the characters
-/// held back for the Save Tool;</item>
+/// upgraded and what was left where it was, the characters it could not convert cleanly stay 0.1 files,
+/// and the start then stops on them in one box naming them, writing nothing more;</item>
 /// <item>a 0.2 world another game has open (its world.lock, a live process on this machine) is
 /// refused with the box naming that game, and left as it was too.</item>
 /// </list>
@@ -78,6 +78,21 @@ static class SavesTitleCheck
             Check("... the folder exactly as it was, no lock taken", $"{TreeState(mixed) == mixedBefore} {WorldLock.Held == null}", "True True");
             SafeFile.ClearRefused();
 
+            // ---- a 0.1 character's file copied into a 0.2 world's characters/ (owner, 2026-11-29): the start stops on it, nothing written
+            string copied = Directory.CreateDirectory(Path.Combine(root, "copied")).FullName;
+            File.WriteAllText(new SaveFolder(copied).FormatFile, "{\"Format\":2,\"WrittenBy\":\"other\"}");
+            Directory.CreateDirectory(new SaveFolder(copied).CharactersDir);
+            File.Copy(Path.Combine(v01, "Brenna.json"), Path.Combine(new SaveFolder(copied).CharactersDir, "Brenna.json"));
+            string copiedBefore = TreeState(copied);
+            Environment.SetEnvironmentVariable(Saves.EnvDir, copied);
+            Check("a 0.1 character's file in a 0.2 world's characters/: refused at the start (no journal, no mods)", App.RefusesSaves(fixtureGame), true);
+            (said, buttons) = TitleAsk(opened, "Saves", "OK");
+            Check("the title names her as a v0.1 character, says to open the Save Tool, and closes",
+                  said.Contains("This character needs to be fixed before OpenDejenol can start: Brenna (v0.1).")
+                  && said.Contains("Open the OpenDejenol Save Tool to fix it, then start OpenDejenol again. OpenDejenol will close now."), true);
+            Check("... the folder exactly as it was, no lock taken", $"{TreeState(copied) == copiedBefore} {WorldLock.Held == null}", "True True");
+            SafeFile.ClearRefused();
+
             // ---- the 0.1 folder at the start: converted without asking, then the menu's box about the held-back characters
             string conv = Directory.CreateDirectory(Path.Combine(root, "convert")).FullName;
             Unpack(zip, conv);
@@ -86,8 +101,8 @@ static class SavesTitleCheck
             ConvertThroughTitle(opened, conv);
             SaveJournal.Detach();
             WorldLock.ReleaseForGame();
-            // the rest of the path end to end, on the fixture game's tables still: the tool renames, the game plays on
-            EndToEnd(conv);
+            // the rest of the path end to end, on the fixture game's tables still: the tool upgrades, the game plays on
+            EndToEnd(conv, opened);
             SafeFile.ClearRefused();
             Mdata1.LoadFrom(game); RaceData.LoadFrom(game); GuildData.LoadFrom(game);
             TitleWindow.GameDir = game;
@@ -175,41 +190,62 @@ static class SavesTitleCheck
 
     /// <summary>
     /// The whole 0.2 saves path, end to end, on the folder the title just converted (the 0.1.8 fixture;
-    /// on this file system its bob.json and Bob.json are one file, so Bob is not held back): the game
-    /// closed and the world free, the Save Tool's library renames a held-back character (Sa"ra, whose
-    /// name has a character names may not have) after its before-edit backup; the game then lists and
+    /// on this file system its bob.json and Bob.json are one file, so Bob is no twin): the game
+    /// closed and the world free, the Save Tool's library upgrades the 0.1 character Sa"ra (whose
+    /// name has a character names may not have) as Sara after its before-edit backup, and the other three;
+    /// the game then starts on the folder, and lists and
     /// loads her; her save appends a record with its cause; a daily backup is taken at a save point and
     /// compacts her log to one line naming it; the game's next save goes on from there; and the tool's
-    /// history shows every record, the rename among them, reading the ones before the compaction from
+    /// history shows every record from her upgrade on, reading the ones before the compaction from
     /// that backup. Run with the fixture game's tables still read.
     /// </summary>
-    static void EndToEnd(string dir)
+    static void EndToEnd(string dir, List<Window> opened)
     {
         CharacterFiles.ForgetAll();
+        // the game has closed; the Save Tool is a program of its own, which writes there
+        SafeFile.ClearRefused();
         string id;
         using (var tool = Mordor.Core.Storage.Tool.ToolWorld.Open(dir, new Mordor.Core.Storage.Tool.ToolOptions { By = "Save Tool check" }))
         {
             Check("end to end: the Save Tool opens the world the title converted, read-write (the game has let it go)", $"{tool.Kind} {tool.ReadOnly}", "V02 False");
+            tool.GameData = Mordor.Core.Storage.Tool.ToolGameData.Load(TitleWindow.GameDir);
             var sara = tool.Characters.FirstOrDefault(c => c.Name == "Sa\"ra");
             if (sara == null) { Fail("end to end: no Sa\"ra among the tool's characters"); return; }
-            id = sara.Id;
-            Check("... Sa\"ra waits there for a new name", sara.Status, Mordor.Core.Storage.Tool.ToolCharacterStatus.NeedsRename);
-            var renamed = tool.Rename(id, "Sara", rewriteReferences: true);
-            Check("... renamed Sara through the tool's API: one record, after a before-edit backup",
-                  $"{renamed.Ok} {renamed.Seq} {Path.GetFileName(renamed.Backup ?? "").StartsWith("before-edit-", StringComparison.Ordinal)}", "True 1 True");
+            Check("... Sa\"ra is there as her 0.1 file, a v0.1 character", $"{sara.Id} {sara.Version} {sara.StatusText}", "Sara.json v0.1 v0.1");
+            Check("... her own name the rules refuse: the upgrade asks a new one", tool.CheckName(sara.Id, sara.Name).Ok, false);
+            var upgraded = tool.Upgrade(sara.Id, "Sara");
+            Check("... upgraded as Sara through the tool's API: a 0.2 log of one record, after a before-edit backup, her 0.1 file gone",
+                  $"{upgraded.Ok} {upgraded.Seq} {Path.GetFileName(upgraded.Backup ?? "").StartsWith("before-edit-", StringComparison.Ordinal)} {File.Exists(Path.Combine(new SaveFolder(dir).CharactersDir, "Sara.json"))}",
+                  "True 0 True False");
+            id = upgraded.NewId ?? "";
+            // the other three the start stops on, upgraded too: two with new names, kaizen with its own
+            foreach (var (file, name) in new[] { ("Ze​ro.json", (string?)"Zero"), ("Abcdefghijklmnopqrstuvwxyzabcde.json", "Abcdefghij"), ("kaizen.json", null) })
+            {
+                var r = tool.Upgrade(file, name);
+                if (!r.Ok) Fail($"end to end: {file} not upgraded: {r.Text}");
+            }
+            Check("... the tool lists every character OK now", string.Join(",", tool.Characters.Where(c => c.Status != Mordor.Core.Storage.Tool.ToolCharacterStatus.Ok).Select(c => c.Name)), "");
         }
         string log = new SaveFolder(dir).CharacterFile(id);
 
-        // the game: listed, loaded, saved with a cause
+        // the game: it starts now, and lists, loads and saves her with a cause
+        Check("... the game's start no longer refuses the folder", App.RefusesSaves(TitleWindow.GameDir), false);
+        var title = new TitleWindow();
+        title.Show();
+        WaitFor(() => WorldLock.Held != null || opened.Any(w => w.IsVisible && w.Title == "Saves"), 30);
+        Check("... the title starts on it: the world taken, no box stopping it", $"{WorldLock.Held != null} {opened.Any(w => w.IsVisible && w.Title == "Saves")}", "True False");
+        CloseAll(opened);
+        SaveJournal.Detach();
+        WorldLock.ReleaseForGame();
         CharacterFiles.ForgetAll();
         var ch = Roster.Saved(dir).Select(p => p.Ch).FirstOrDefault(c => c.Id == id);
         SaveRecovery.TakeNotices();
-        Check("... the game lists her and loads her by her new name, no longer held back", $"{ch?.Name} {CharacterFiles.IsHeldBack(id)}", "Sara False");
+        Check("... the game lists her and loads her by her new name, not held back", $"{ch?.Name} {CharacterFiles.IsHeldBack(id)}", "Sara False");
         if (ch == null) return;
         ch.Kills++;
         ch.Save(dir, SaveCause.FightWon);
         var read = Mordor.Core.Storage.Log.LogReader.Read(File.ReadAllBytes(log), id);
-        Check("... her save appends a record with its cause", $"{read.Ok} {read.Entries.Count} {read.Entries[^1].Cause}", $"True 3 {SaveCause.FightWon}");
+        Check("... her save appends a record with its cause", $"{read.Ok} {read.Entries.Count} {read.Entries[^1].Cause}", $"True 2 {SaveCause.FightWon}");
 
         // a save point a day and more after the start's backup: the daily backup, then the compaction
         var daily = WorldBackups.AtSavePoint(dir, DateTime.Now.AddDays(2));
@@ -218,22 +254,22 @@ static class SavesTitleCheck
               $"{daily.Outcome} {daily.Compacted.Contains(id)} {WorldBackups.Verify(daily.Backup?.Path ?? "") ?? "sound"}", "Taken True sound");
         Check("... to one line, cause \"compacted\", its history naming that backup, at the seq it had",
               $"{compacted.Entries.Count} {compacted.Entries[0].Cause} {compacted.Entries[0].History == daily.Backup?.Name} {compacted.Seq}",
-              $"1 {SaveCause.Compacted} True 2");
+              $"1 {SaveCause.Compacted} True 1");
         ch.Kills++;
         ch.Save(dir, SaveCause.ArrivalInTown);
         var after = Mordor.Core.Storage.Log.LogReader.Read(File.ReadAllBytes(log), id);
-        Check("... and the game's next save goes on from it", $"{after.Ok} {after.Entries.Count} {after.Seq} {after.Entries[^1].Cause}", $"True 2 3 {SaveCause.ArrivalInTown}");
+        Check("... and the game's next save goes on from it", $"{after.Ok} {after.Entries.Count} {after.Seq} {after.Entries[^1].Cause}", $"True 2 2 {SaveCause.ArrivalInTown}");
 
         // the tool's history: every record, the ones before the compaction read from the daily backup
         CharacterFiles.ForgetAll();
         using (var tool = Mordor.Core.Storage.Tool.ToolWorld.Open(dir, new Mordor.Core.Storage.Tool.ToolOptions { ReadOnly = true }))
         {
             var h = tool.History(id);
-            Check("... the tool's history: every record from her conversion on, the rename among them, read through the backup",
+            Check("... the tool's history: every record from her upgrade on, read through the backup",
                   h == null ? "none" : string.Join(" | ", h.Records.Select(r => $"{r.Seq} {r.Entry.Cause}{(r.Entry.Detail is string d && r.Entry.Cause == SaveCause.EditedInSaveTool ? " " + d : "")}")) + $" | from {string.Join(",", h?.FromBackups ?? Array.Empty<string>())}",
-                  $"0 {SaveCause.ConvertedFrom01} | 1 {SaveCause.EditedInSaveTool} renamed | 2 {SaveCause.FightWon} | 3 {SaveCause.ArrivalInTown} | from {daily.Backup?.Name}");
-            Check("... the rename's change: the name, from Sa\"ra to Sara",
-                  h?.Records.FirstOrDefault(r => r.Seq == 1)?.Changes.FirstOrDefault(c => c.Field == "Name")?.ToString(), "Name: \"Sa\\\"ra\" -> \"Sara\"");
+                  $"0 {SaveCause.ConvertedFrom01} | 1 {SaveCause.FightWon} | 2 {SaveCause.ArrivalInTown} | from {daily.Backup?.Name}");
+            Check("... her first record: converted from 0.1, the detail her 0.1 file, Sara.json, her name Sara",
+                  $"{h?.Records.FirstOrDefault()?.Entry.Detail} {h?.StateText(0)?.Contains("\"Name\": \"Sara\"")}", "Sara.json True");
         }
         CharacterFiles.ForgetAll();
     }
@@ -250,8 +286,8 @@ static class SavesTitleCheck
 
     /// <summary>
     /// The unpacked 0.1.8 fixture at the start: converted in place without asking, the one box after it
-    /// naming 0.1-files and the player's entries left where they were, and then at the menu
-    /// the one box about the characters held back for the Save Tool.
+    /// naming 0.1-files and the player's entries left where they were, then the box the start stops on,
+    /// naming the four characters left as 0.1 files, and the game closing, writing nothing more.
     /// </summary>
     static void ConvertThroughTitle(List<Window> opened, string dir)
     {
@@ -268,25 +304,24 @@ static class SavesTitleCheck
         Check("... and the folder is a 0.2 world, the 0.1 files in 0.1-files, the game holding its lock",
               $"{Converter.Survey(dir)} {Directory.Exists(Path.Combine(dir, Converter.LegacyFilesName))} {File.Exists(Path.Combine(dir, Converter.LegacyFilesName, "roster.json"))} {WorldLock.Read(dir)?.Pid == Environment.ProcessId}",
               "World True True True");
+        Check("... the characters it could not convert cleanly left as their 0.1 files in characters/ (Sa\"ra's among them)",
+              string.Join(",", Directory.GetFiles(new SaveFolder(dir).CharactersDir, "*.json").Select(Path.GetFileName).Order(StringComparer.Ordinal)),
+              "Abcdefghijklmnopqrstuvwxyzabcde.json,Sara.json,Ze​ro.json,kaizen.json");
+        string converted = TreeState(dir, without: SaveFolder.LockName);
         Press(done, "OK");
-        // on to the menu: its boxes answered until the save notices say who is held back
-        var notices = new List<string>();
-        var answered = new HashSet<Window> { done };
-        WaitFor(() =>
-        {
-            var box = opened.LastOrDefault(w => w.IsVisible && w is not TitleWindow && !answered.Contains(w));
-            if (box == null) return false;
-            answered.Add(box);
-            if (box.Title == "Save File") notices.Add(Read(box).Text);
-            Press(box, "OK");
-            return notices.Any(n => n.Contains("need a new name"));
-        }, 30);
-        string held = notices.FirstOrDefault(n => n.Contains("need a new name")) ?? "";
-        Check("at the menu, one box: 3 characters need a new name, named, and the Save Tool to rename them",
-              held.Contains("3 characters need a new name before they can be played: ") && held.Contains("Sa\"ra") && held.Contains("Ze<U+200B>ro")
-              && held.Contains("Abcdefghijklmnopqrstuvwxyzabcde") && held.Contains("Open the OpenDejenol Save Tool to rename them."), true);
-        Check("... and in the same box the character to be looked at",
-              held.Contains("1 character needs to be looked at before it can be played: kaizen. Open the OpenDejenol Save Tool to review it."), true);
+        // then the start stops on them: one box, naming them, and the game closes, writing nothing
+        Window? refused = null;
+        WaitFor(() => (refused = opened.LastOrDefault(w => w.IsVisible && w.Title == "Saves" && w != done)) != null, 30);
+        if (refused == null) { Fail("no box came up naming the characters the start stops on"); CloseAll(opened); return; }
+        var (stops, stopButtons) = Read(refused);
+        Check("the start stops: one box names the four 0.1 characters, Sa\"ra among them, and says to open the Save Tool",
+              stops.Contains("These characters need to be fixed before OpenDejenol can start: ") && stops.Contains("Sa\"ra (v0.1)") && stops.Contains("Ze<U+200B>ro (v0.1)")
+              && stops.Contains("Abcdefghijklmnopqrstuvwxyzabcde (v0.1)") && stops.Contains("kaizen (v0.1)")
+              && stops.Contains("Open the OpenDejenol Save Tool to fix them, then start OpenDejenol again. OpenDejenol will close now."), true);
+        Check("... one button, OK", stopButtons, "OK");
+        Press(refused, "OK");
+        Pump();
+        Check("... the lock let go, nothing else written after the conversion", $"{WorldLock.Held == null} {TreeState(dir, without: SaveFolder.LockName) == converted}", "True True");
         CloseAll(opened);
     }
 
@@ -311,8 +346,9 @@ static class SavesTitleCheck
     }
 
     /// <summary>Every file and folder under <paramref name="dir"/>: its path, and a file's size, time and SHA-256.</summary>
-    static string TreeState(string dir) =>
-        string.Join("\n", Directory.GetFileSystemEntries(dir, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal).Select(p =>
+    static string TreeState(string dir, string? without = null) =>
+        string.Join("\n", Directory.GetFileSystemEntries(dir, "*", SearchOption.AllDirectories).Where(p => without == null || Path.GetFileName(p) != without)
+            .OrderBy(p => p, StringComparer.Ordinal).Select(p =>
             File.Exists(p)
                 ? $"{Path.GetRelativePath(dir, p)} {new FileInfo(p).Length} {File.GetLastWriteTimeUtc(p).Ticks} {Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)))}"
                 : $"{Path.GetRelativePath(dir, p)}/"));

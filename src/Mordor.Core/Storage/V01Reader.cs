@@ -121,7 +121,7 @@ public static class V01Reader
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>Bytes as File.ReadAllText reads a file: UTF-8 unless a byte order mark says otherwise.</summary>
-    private static string Text(byte[] bytes)
+    internal static string Text(byte[] bytes)
     {
         using var r = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return r.ReadToEnd();

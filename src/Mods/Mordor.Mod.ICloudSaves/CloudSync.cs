@@ -219,7 +219,7 @@ public sealed class CloudSync
     /// 0.1 snapshot: its files put in a scratch folder of their own, converted into a second one exactly
     /// as the Save Tool converts into an empty folder - every character given an id and a one-line log,
     /// the world's files binary, the result read back and compared before it is done; a name the rules
-    /// refuse is converted and held back for the Save Tool, as at the title - and the 0.2 world's files
+    /// refuse stays its 0.1 file in characters/, for the Save Tool's Upgrade, as at the title - and the 0.2 world's files
     /// (those a backup holds) answered by path. The scratch folders are removed after. Throws when the
     /// conversion does not finish; the restore then changes nothing.
     /// </summary>

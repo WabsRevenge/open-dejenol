@@ -11,19 +11,20 @@ public static partial class SelfCheckProbe
     /// the two permanent fixtures:
     /// <list type="bullet">
     /// <item>into an empty folder, from the zips themselves (the 0.1.8 one holds Bob.json beside
-    /// bob.json): what each character became - the renames and reviews needed, exactly, with their
-    /// reasons; the one not converted - the world by id, the files written, the model read back equal
-    /// to the model read in, the zips untouched, and a second conversion refused;</item>
+    /// bob.json): what each character became - those not converted cleanly (a name to change, a file
+    /// shared with a mod's) kept as their 0.1 files in characters/, byte for byte, with their reasons;
+    /// the one not converted - the world by id, the files written, the model read back equal to the
+    /// model read in, the zips untouched, and a second conversion refused;</item>
     /// <item>in place, on the 0.1.8 fixture unpacked without bob.json: the 0.1 files moved into
     /// 0.1-files byte for byte, the player's left where they were, the backup zip holding every 0.1
     /// file, the 0.2 world at the top, the report;</item>
     /// <item>a crash injected after every step and every move: the next start discards the staging and
     /// offers again, or finishes the plan, and the folder ends exactly as an uninterrupted conversion
     /// leaves it, nothing lost or moved twice;</item>
-    /// <item>a player's folder in the way stops it with nothing changed; the held-back characters are
-    /// listed for the menu's box, and the game's own loading and saving leaves their logs alone; stray
-    /// 0.1 files are told once; a folder of only 0.1 settings is tidied; the marker keeps where the world
-    /// came from.</item>
+    /// <item>a player's folder in the way stops it with nothing changed; the kept 0.1 files stop the
+    /// game's start in one box, and the game's own loading and saving leaves them alone; characters
+    /// copied into characters/ are told for what they are; stray 0.1 files beside a world are refused;
+    /// a folder of only 0.1 settings is tidied; the marker keeps where the world came from.</item>
     /// </list>
     /// The fixture's tables for the section, the game folder's again after it. Only scratch folders.
     /// </summary>
@@ -96,7 +97,7 @@ public static partial class SelfCheckProbe
               string.Join(" | ", r.Characters.Select(c => $"{c.FileName} {c.Status}")),
               "Abcdefghijklmnopqrstuvwxyzabcde.json NeedsRename | Aldric.json Ok | Bob.json NeedsRename | Brenna.json Ok | Crashland.json Ok | Cyrus.json Ok"
               + " | Dara.json Ok | Elowen.json Ok | Fam\U0001F468‍\U0001F469‍\U0001F467.json Ok | Sara.json NeedsRename | Who.json Ok | Ze​ro.json NeedsRename"
-              + " | bob.json NeedsRename | kaizen.json Review");
+              + " | bob.json NeedsRename | kaizen.json SharedFile");
         string Reasons(string file) => string.Join("; ", r.Characters.First(c => c.FileName == file).Reasons);
         Check("Converter: Sa\"ra needs a rename: a character names may not have", Reasons("Sara.json"), "has a character names may not have");
         Check("Converter: Ze<zero-width space>ro needs a rename: a character names may not have", Reasons("Ze​ro.json"), "has a character names may not have");
@@ -104,18 +105,23 @@ public static partial class SelfCheckProbe
         Check("Converter: Bob and bob both need a rename, named together",
               $"{Reasons("Bob.json")} / {Reasons("bob.json")}",
               "has the same name as another character, ignoring case (\"Bob\", \"bob\") / has the same name as another character, ignoring case (\"Bob\", \"bob\")");
-        Check("Converter: the character in kaizen.json is marked for review",
-              Reasons("kaizen.json"), "this character's file was shared with the Kaizen mod's file; its progress may have been overwritten");
+        Check("Converter: the character in kaizen.json shared the mod's file",
+              Reasons("kaizen.json"), "its file was shared with the Kaizen mod's file; its progress may have been overwritten");
+        Check("Converter: the six not converted cleanly are kept as their 0.1 files, with no id; Bob.json's case twin as bob-2.json",
+              string.Join(" | ", r.Kept.Select(c => $"{c.FileName}>{c.KeptAs}:{c.Id}")),
+              "Abcdefghijklmnopqrstuvwxyzabcde.json>Abcdefghijklmnopqrstuvwxyzabcde.json: | Bob.json>Bob.json: | Sara.json>Sara.json: | Ze​ro.json>Ze​ro.json: | bob.json>bob-2.json: | kaizen.json>kaizen.json:");
         Check("Converter: Broken.json is not converted, as JSON cut short",
               string.Join(" | ", r.NotConverted.Select(n => $"{n.File} {n.Reason.Split(':')[0]}")), "Broken.json JsonException");
-        Check("Converter: the report's counts", r.ToString(), "Converted: 14 characters (5 rename, 1 review), 1 not converted");
+        Check("Converter: the report's counts", r.ToString(), "Converted: 14 characters (8 converted, 6 kept as 0.1, 5 needing a name), 1 not converted");
 
         // the folder written
         var f = new SaveFolder(dest);
         Check("Converter: the folder holds the 0.2 world, the settings and the report",
               TopNames(dest), "characters,config,logs,mods,saves-format.json,world");
-        Check("Converter: one log a character, named by id, nothing else in characters/",
-              $"{Directory.GetFiles(f.CharactersDir).Length} {Directory.GetFiles(f.CharactersDir).All(p => p.EndsWith(".jsonl") && CharacterId.IsValid(Path.GetFileNameWithoutExtension(p)))}", "14 True");
+        Check("Converter: one log a converted character, named by id, and the six 0.1 files beside them",
+              $"{Directory.GetFiles(f.CharactersDir, "*.jsonl").Length} {Directory.GetFiles(f.CharactersDir, "*.jsonl").All(p => CharacterId.IsValid(Path.GetFileNameWithoutExtension(p)))} {Directory.GetFiles(f.CharactersDir).Length}", "8 True 14");
+        Check("Converter: each kept 0.1 file byte for byte the source's (bob-2.json is bob.json)",
+              string.Join(",", r.Kept.Where(c => !File.ReadAllBytes(Path.Combine(f.CharactersDir, c.KeptAs!)).AsSpan().SequenceEqual(ZipEntry(z18, c.FileName))).Select(c => c.FileName)), "");
         Check("Converter: the world files",
               string.Join(",", r.WorldFiles),
               "world/automap/01.bin,world/automap/02.bin,world/confinement.bin,world/dungeon/01.bin,world/dungeon/02.bin,world/dungeon/03.bin,"
@@ -128,10 +134,10 @@ public static partial class SelfCheckProbe
               "2 0.2.0-check 0.1 0.1.8 20");
         Check("Converter: the report written to logs/", $"{r.File} {File.Exists(Path.Combine(dest, r.File ?? "x"))}", "logs/conversion-20261128-120355.txt True");
         string reportText = File.ReadAllText(Path.Combine(dest, r.File ?? "x"));
-        Check("Converter: the report names the renames, the review and the one not converted, a hidden character shown by its code",
-              $"{reportText.Contains("\"Sa\"ra\"")} {reportText.Contains("\"Ze<U+200B>ro\"")} {reportText.Contains("\"kaizen\"")} {reportText.Contains("Broken.json: JsonException")}",
+        Check("Converter: the report names those kept as 0.1 files and the one not converted, a hidden character shown by its code",
+              $"{reportText.Contains("\"Sa\"ra\" (from Sara.json, kept as characters/Sara.json)")} {reportText.Contains("\"Ze<U+200B>ro\"")} {reportText.Contains("\"kaizen\"")} {reportText.Contains("Broken.json: JsonException")}",
               "True True True True");
-        var first = File.ReadAllLines(Directory.GetFiles(f.CharactersDir).Order(StringComparer.Ordinal).First())[0];
+        var first = File.ReadAllLines(Directory.GetFiles(f.CharactersDir, "*.jsonl").Order(StringComparer.Ordinal).First())[0];
         Check("Converter: a log's one line: seq 0, cause converted from 0.1, by, the 0.1 file as detail",
               $"{first.Contains("\"seq\":0")} {first.Contains("\"cause\":\"converted from 0.1\"")} {first.Contains("\"by\":\"0.2.0-check\"")} {first.Contains("\"detail\":\"")} {first.Contains("\"time\":\"2026-11-28T")}",
               "True True True True True");
@@ -139,23 +145,24 @@ public static partial class SelfCheckProbe
         // the model read in against the model read back
         var back = V02Reader.Read(dest);
         var fresh = V01Reader.Read(z18);
-        Check("Converter: read back, every log replays and reads as a character", $"{back.Characters.Count} {back.Characters.All(c => c.Status == CharacterStatus.Ok)} {back.Notes.Count}", "14 True 0");
+        Check("Converter: read back, every log replays and reads as a character; the 0.1 files noted, not read as the world's",
+              $"{back.Characters.Count} {back.Characters.All(c => c.Status == CharacterStatus.Ok)} {back.Notes.Count(n => n.Kind != SaveNoteKind.UnknownFile)} {back.Notes.Count(n => n.Text.Contains("0.1 character's file"))}", "8 True 0 6");
         var byName = back.Characters.ToDictionary(c => c.Character!.Name, StringComparer.Ordinal);
         int same = 0;
         var differ = new List<string>();
-        foreach (var c in fresh.Characters.Where(c => c.Status == CharacterStatus.Ok))
+        foreach (var c in fresh.Characters.Where(c => c.Status == CharacterStatus.Ok && r.Kept.All(k => k.FileName != c.FileName)))
         {
             if (!byName.TryGetValue(c.Name, out var b)) { differ.Add(c.FileName + " missing"); continue; }
-            c.Character!.Review = b.Character!.Review;
-            c.Character.CarryingCharacterId = b.Character.CarryingCharacterId;
+            c.Character!.CarryingCharacterId = b.Character!.CarryingCharacterId;
             if (Converter.CharacterText(c.Character) == Converter.CharacterText(b.Character)) same++; else differ.Add(c.FileName);
         }
-        Check("Converter: every character read back is the one read in, field for field (its id, review and carried body's id aside)",
-              $"{same} {string.Join(",", differ)}", "14 ");
+        Check("Converter: every character read back is the one read in, field for field (its id and carried body's id aside)",
+              $"{same} {string.Join(",", differ)}", "8 ");
         string Name(string? id) => id == null ? "-" : back.Characters.FirstOrDefault(c => c.Id == id)?.Character?.Name ?? "?" + id;
-        Check("Converter: the roster by id: the deleted character's and the unreadable one's slots blank, bob given one at the end",
+        Check("Converter: the roster by id: the deleted character's and the unreadable one's slots blank, and those kept as 0.1 files (bob's at the end too)",
               string.Join(",", (back.RosterIds ?? new()).Select(Name)),
-              "Aldric,Brenna,Cyrus,Dara,Elowen,-,Who?,Sa\"ra,Ze​ro,Fam\U0001F468‍\U0001F469‍\U0001F467,Crashland,Abcdefghijklmnopqrstuvwxyzabcde,kaizen,Bob,-,bob");
+              "Aldric,Brenna,Cyrus,Dara,Elowen,-,Who?,-,-,Fam\U0001F468‍\U0001F469‍\U0001F467,Crashland,-,-,-,-,-");
+        Check("Converter: each reference dropped with a kept character said in the report", r.Notes.Count(n => n.Contains("kept as a 0.1 file")), 6);
         Check("Converter: the parties by id: Aldric's, the deleted Gone's dropped",
               string.Join(" | ", (back.PartiesById ?? new()).Select(p => Name(p.Key) + ": " + string.Join(",", p.Value.Select(Name)))), "Aldric: Brenna,Cyrus");
         Check("Converter: Aldric carries Dara's body, by id", Name(byName["Aldric"].Character!.CarryingCharacterId), "Dara");
@@ -175,10 +182,12 @@ public static partial class SelfCheckProbe
         byte[] store = File.ReadAllBytes(new SaveFolder(tampered).StoreFile);
         store[^1] ^= 1;
         File.WriteAllBytes(new SaveFolder(tampered).StoreFile, store);
-        string firstLog = Directory.GetFiles(new SaveFolder(tampered).CharactersDir).Order(StringComparer.Ordinal).First();
+        string firstLog = Directory.GetFiles(new SaveFolder(tampered).CharactersDir, "*.jsonl").Order(StringComparer.Ordinal).First();
         File.AppendAllText(firstLog, "{\"seq\":5}\n");   // a whole line with no hash, out of sequence: corrupted
+        File.AppendAllText(Path.Combine(new SaveFolder(tampered).CharactersDir, "Sara.json"), " ");
         string? said = Converter.Verify(again, tampered);
-        Check("Converter: ...a store.bin with a byte changed and a log edited by hand are told", $"{said?.Contains("world/store.bin")} {said?.Contains("characters/")}", "True True");
+        Check("Converter: ...a store.bin with a byte changed, a log edited by hand and a kept 0.1 file changed are told",
+              $"{said?.Contains("world/store.bin")} {said?.Contains("characters/")} {said?.Contains("Sara.json is not kept as it was")}", "True True True");
 
         // never over anything
         var destBefore = FileHashes(dest);
@@ -192,16 +201,16 @@ public static partial class SelfCheckProbe
         Check("Converter: a 0.2 world is not converted again",
               Converter.Convert(dest, Path.Combine(scratch, "from-0.2"), ConvertOptions(), new ConversionReport()), "SourceUnreadable");
 
-        // the held-back characters of the converted world, for the main menu's box (7.4)
-        var held = Converter.HeldBack(dest);
-        Check("Converter: held back: the five needing a new name and the one to be looked at",
-              string.Join(",", held.Select(h => $"{h.Name}:{h.Kind}").Order(StringComparer.Ordinal)),
-              "Abcdefghijklmnopqrstuvwxyzabcde:NeedsRename,Bob:NeedsRename,Sa\"ra:NeedsRename,Ze​ro:NeedsRename,bob:NeedsRename,kaizen:Review");
-        string box = Converter.HeldBackText(held) ?? "";
-        Check("Converter: the box: five need a new name, one to be looked at, the Save Tool named",
-              $"{box.StartsWith("5 characters need a new name before they can be played: ")} {box.Contains("Ze<U+200B>ro")} {box.Contains("Open the OpenDejenol Save Tool to rename them.")}"
-              + $" {box.Contains("1 character needs to be looked at before it can be played: kaizen. Open the OpenDejenol Save Tool to review it.")}",
-              "True True True True");
+        // the start of the converted world: the six 0.1 files stop it, named in one box (the owner's call, 2026-11-29)
+        var problems = CharacterFiles.StartProblems(dest);
+        Check("Converter: the game's start finds the six kept 0.1 files, each a v0.1 character",
+              string.Join(",", problems.Select(p => $"{p.Name}:{p.StatusText}")),
+              "Abcdefghijklmnopqrstuvwxyzabcde:v0.1,Bob:v0.1,bob:v0.1,kaizen:v0.1,Sa\"ra:v0.1,Ze​ro:v0.1");
+        string box = CharacterFiles.StartProblemsText(problems) ?? "";
+        Check("Converter: ...one box names them, a hidden character by its code, and says to open the Save Tool",
+              $"{box.StartsWith("These characters need to be fixed before OpenDejenol can start: Abcdefghijklmnopqrstuvwxyzabcde (v0.1), ")} {box.Contains("Ze<U+200B>ro (v0.1)")} "
+              + $"{box.Contains("Open the OpenDejenol Save Tool to fix them, then start OpenDejenol again. OpenDejenol will close now.")}",
+              "True True True");
 
         // the older 0.1.7 world
         string dest17 = Path.Combine(scratch, "into-empty-0.1.7");
@@ -209,9 +218,9 @@ public static partial class SelfCheckProbe
         var r17 = new ConversionReport();
         Check("Converter 0.1.7 zip -> an empty folder: converted, all five ready to play, the zip untouched",
               $"{Converter.Convert(z17, dest17, ConvertOptions(), r17)} {r17} {r17.Playable.Count()} {ZipState(z17) == zip17Before}",
-              "Converted Converted: 5 characters (0 rename, 0 review), 0 not converted 5 True");
-        Check("Converter 0.1.7: kaizen.json is the mod's own file, not a character; nothing held back",
-              $"{r17.Characters.Any(c => c.FileName == "kaizen.json")} {Converter.HeldBack(dest17).Count}", "False 0");
+              "Converted Converted: 5 characters (5 converted, 0 kept as 0.1, 0 needing a name), 0 not converted 5 True");
+        Check("Converter 0.1.7: kaizen.json is the mod's own file, not a character; nothing stops the start",
+              $"{r17.Characters.Any(c => c.FileName == "kaizen.json")} {CharacterFiles.StartProblems(dest17).Count}", "False 0");
         Check("Converter 0.1.7: Aldric carries Dara's body by id; the single dungeon.json's two levels",
               $"{Name17(dest17, "Aldric")} {string.Join(",", r17.WorldFiles.Where(w => w.StartsWith("world/dungeon/")))}",
               "Dara world/dungeon/01.bin,world/dungeon/02.bin");
@@ -268,9 +277,13 @@ public static partial class SelfCheckProbe
               $"{Converter.Survey(s)} {new SaveFolder(s).Detect()} {Directory.Exists(Path.Combine(s, Converter.StagingName))}", "World World False");
         Check("Converter in place: the top level: the 0.2 world, 0.1-files, the backups, and the player's own",
               TopNames(s), "0.1-files,BACKUP-OLD,backups,characters,config,logs,mods,notes.txt,saves-format.json,thirdparty.json,world");
-        ConverterEndChecks("Converter in place", s, before, sorted.Own, r.Characters.Count);
+        ConverterEndChecks("Converter in place", s, before, sorted.Own, r.Playable.Count());
         Check("Converter in place: what became of the characters (Bob alone is no twin here)",
-              r.ToString(), "Converted: 13 characters (3 rename, 1 review), 1 not converted");
+              r.ToString(), "Converted: 13 characters (9 converted, 4 kept as 0.1, 3 needing a name), 1 not converted");
+        Check("Converter in place: the four kept as their 0.1 files in characters/, byte for byte the files now in 0.1-files",
+              string.Join(",", r.Kept.Select(c => c.KeptAs + (File.ReadAllBytes(Path.Combine(new SaveFolder(s).CharactersDir, c.KeptAs!)).AsSpan()
+                  .SequenceEqual(File.ReadAllBytes(Path.Combine(s, Converter.LegacyFilesName, c.FileName))) ? "" : " differs"))),
+              "Abcdefghijklmnopqrstuvwxyzabcde.json,Sara.json,Ze​ro.json,kaizen.json");
         Check("Converter in place: the report lists the player's entries left in place", string.Join(",", r.LeftInPlace), PlayersEntries);
         string report = File.ReadAllText(Path.Combine(s, r.File ?? "x"));
         Check("Converter in place: ...and its file says what moved and what was left",
@@ -302,14 +315,15 @@ public static partial class SelfCheckProbe
         Check("Converter: a later version's stamp keeps where the world came from",
               $"{stamped["WrittenBy"]} {stamped["ConvertedFrom"]?.ToJsonString() == marker["ConvertedFrom"]?.ToJsonString()}", "0.2.1-check True");
 
-        // the held-back characters: never loaded, never written by the game's own loading and saving
-        var held = Converter.HeldBack(s);
-        var logsBefore = FileHashes(new SaveFolder(s).CharactersDir);
+        // the kept 0.1 files: the start stops on them; never loaded, never written by the game's own loading and saving
+        var problems = CharacterFiles.StartProblems(s);
+        var keptBefore = FileHashes(new SaveFolder(s).CharactersDir).Where(kv => kv.Key.EndsWith(".json")).ToList();
         var loaded = Character.LoadAllFrom(s);
         foreach (var c in loaded) c.Save(s, SaveCause.Command);
-        Check("Converter in place: the held-back characters (3 to rename, 1 to look at): not among the game's characters, their logs untouched",
-              $"{held.Count} {loaded.Count(c => held.Any(h => NameRules.Same(h.Name, c.Name)))} {held.All(h => logsBefore[h.Id + ".jsonl"] == FileHashes(new SaveFolder(s).CharactersDir)[h.Id + ".jsonl"])}",
-              "4 0 True");
+        Check("Converter in place: the four kept 0.1 files stop the start, are not among the game's characters, and stay as they are",
+              $"{string.Join(",", problems.Select(p => p.StatusText).Distinct())} {problems.Count} {loaded.Count} {loaded.Count(c => problems.Any(p => NameRules.Same(p.Name, c.Name)))} "
+              + $"{keptBefore.SequenceEqual(FileHashes(new SaveFolder(s).CharactersDir).Where(kv => kv.Key.EndsWith(".json")))}",
+              "v0.1 4 9 0 True");
     }
 
     /// <summary>
@@ -335,8 +349,8 @@ public static partial class SelfCheckProbe
         Check($"{what}: 0.1-files holds nothing else",
               after.Keys.Count(k => k.StartsWith(Converter.LegacyFilesName + "/", StringComparison.Ordinal)), before.Count - 3);
         var back = V02Reader.Read(s);
-        Check($"{what}: the world reads back: every character, nothing damaged",
-              $"{back.Characters.Count(c => c.Status == CharacterStatus.Ok)} {back.Notes.Count} {back.Format}", $"{characters} 0 2");
+        Check($"{what}: the world reads back: every character converted, nothing damaged",
+              $"{back.Characters.Count(c => c.Status == CharacterStatus.Ok)} {back.Notes.Count(n => n.Kind != SaveNoteKind.UnknownFile)} {back.Format}", $"{characters} 0 2");
         Check($"{what}: no staging, no plan, no temp file left",
               $"{Directory.Exists(Path.Combine(s, Converter.StagingName))} {after.Keys.Count(k => k.EndsWith(".tmp") && !k.StartsWith(Converter.LegacyFilesName + "/"))}", "False 0");
     }
@@ -402,7 +416,8 @@ public static partial class SelfCheckProbe
             if (!allPlaced) bad.Add(step + ": a file not where it belongs");
             else if (Converter.Survey(s) != SavesState.World || Directory.Exists(Path.Combine(s, Converter.StagingName))) bad.Add(step + ": not finished");
             else if (TopNames(s) != "0.1-files,BACKUP-OLD,backups,characters,config,logs,mods,notes.txt,saves-format.json,thirdparty.json,world") bad.Add(step + ": the top level is " + TopNames(s));
-            else if (back.Characters.Count(c => c.Status == CharacterStatus.Ok) != 13 || back.Notes.Count != 0) bad.Add(step + ": the world does not read back");
+            else if (back.Characters.Count(c => c.Status == CharacterStatus.Ok) != 9 || back.Notes.Count(n => n.Kind != SaveNoteKind.UnknownFile) != 0
+                     || Directory.GetFiles(new SaveFolder(s).CharactersDir).Length != 13) bad.Add(step + ": the world does not read back");
             else if (Directory.GetFiles(Path.Combine(s, SaveFolder.LogsName)).Length != 1) bad.Add(step + ": the report is not there once");
             try { Directory.Delete(s, true); } catch { }
         }
@@ -486,15 +501,54 @@ public static partial class SelfCheckProbe
         File.WriteAllBytes(Path.Combine(world, "roster.json"), ZipEntry(z18, "roster.json"));
         File.WriteAllBytes(Path.Combine(world, "Aldric.json"), ZipEntry(z18, "Aldric.json"));
         var strayBefore = FileHashes(world).ToList();
-        Check("Converter: 0.1 progress files beside a 0.2 world: Mixed, the files named in the box",
-              $"{Converter.Survey(world)} {Converter.MixedText(world, Converter.ProgressFiles(world)).Contains("0.1 files: Aldric.json, roster.json")}", "Mixed True");
+        Check("Converter: 0.1 progress files beside a 0.2 world: Mixed, the files named in the box, which says single characters go in the characters folder",
+              $"{Converter.Survey(world)} {Converter.MixedText(world, Converter.ProgressFiles(world)).Contains("0.1 files: Aldric.json, roster.json")} "
+              + $"{Converter.MixedText(world, Converter.ProgressFiles(world)).Contains("A single character's file goes in the saves folder's characters folder.")}", "Mixed True True");
         Check("Converter: ...and the survey leaves them as they are", FileHashes(world).SequenceEqual(strayBefore), true);
-        // the box is the game's scan's (CharacterFiles.Scan), one for every kind held back, once a run
         CharacterFiles.ForgetAll();
         SaveRecovery.TakeNotices();
-        int HeldIn(string d) => CharacterFiles.Scan(d).Count(e => e.Status != CharacterFileStatus.Ok);
-        Check("Converter: the held-back box queued for the menu once a run, one box",
-              $"{HeldIn(world)} {SaveRecovery.TakeNotices().Count} {HeldIn(world)} {SaveRecovery.TakeNotices().Count}", "6 1 6 0");
+        Check("Converter: the game's scan of characters/ puts up no box for the kept 0.1 files (the start's one box does)",
+              $"{CharacterFiles.Scan(world).Count(e => e.Status != CharacterFileStatus.Ok)} {SaveRecovery.TakeNotices().Count}", "0 0");
+        CharacterFiles.ForgetAll();
+        CopiedInChecks(scratch, z18);
+    }
+
+    /// <summary>
+    /// Characters a player copies into <c>characters/</c> (the owner's call, 2026-11-29): a 0.2 log from
+    /// another world whose name is free plays; one whose name another has, ignoring case, is a name
+    /// clash; a 0.1 <c>&lt;name&gt;.json</c> is a v0.1 character; a file that is no character and a log that
+    /// does not replay are corrupt - each stops the start; a log with only a torn last line does not,
+    /// and neither does a hidden file the Finder leaves (<c>.DS_Store</c>).
+    /// </summary>
+    private static void CopiedInChecks(string scratch, string z18)
+    {
+        string a = Path.Combine(scratch, "copy-a"), b = Path.Combine(scratch, "copy-b");
+        Converter.Convert(PortTree.At("tests", "fixtures", "saves-0.1.7.zip"), a, ConvertOptions(seed: 11), new ConversionReport());
+        Converter.Convert(PortTree.At("tests", "fixtures", "saves-0.1.7.zip"), b, ConvertOptions(seed: 12), new ConversionReport());
+        string Who(string d) => string.Join(",", CharacterFiles.StartProblems(d).Select(p => $"{(p.Name.Length > 0 ? p.Name : Path.GetFileName(p.File))}:{p.StatusText}"));
+        var fa = new SaveFolder(a);
+        Check("Converter copied in: a world converted from the 0.1.7 fixture starts", Who(a), "");
+        string aldricB = V02Reader.Read(b).Characters.First(c => c.Character!.Name == "Aldric").FileName;
+        File.Copy(Path.Combine(b, aldricB), Path.Combine(fa.CharactersDir, Path.GetFileName(aldricB)));
+        Check("Converter copied in: another world's Aldric, his name taken here: both a name clash", Who(a), "Aldric:Name clash,Aldric:Name clash");
+        File.Delete(Path.Combine(fa.CharactersDir, Path.GetFileName(aldricB)));
+        var mira = Character.Create("Mira", RaceData.All[0], Alignment.Neutral, Sex.Female, new[] { 12, 12, 12, 12, 12, 12 });
+        string other = Directory.CreateDirectory(Path.Combine(scratch, "copy-other")).FullName;
+        mira.Save(other, SaveCause.Created);
+        string miraLog = new SaveFolder(other).CharacterFile(mira.Id!);
+        File.Copy(miraLog, Path.Combine(fa.CharactersDir, Path.GetFileName(miraLog)));
+        CharacterFiles.ForgetAll();
+        Check("Converter copied in: a 0.2 log from another world whose name is free plays: nothing stops the start, the game lists her",
+              $"{Who(a)}|{Roster.Saved(a).Any(p => p.Ch.Name == "Mira")}", "|True");
+        File.AppendAllText(Path.Combine(fa.CharactersDir, Path.GetFileName(miraLog)), "{\"seq\":1,\"ti");
+        Check("Converter copied in: her log with a torn last line still starts (the game sets the line aside)", Who(a), "");
+        File.WriteAllBytes(Path.Combine(fa.CharactersDir, "Brenna.json"), ZipEntry(z18, "Brenna.json"));
+        File.WriteAllText(Path.Combine(fa.CharactersDir, ".DS_Store"), "Finder's");
+        Check("Converter copied in: a 0.1 Brenna.json is a v0.1 character; the Finder's .DS_Store is nothing", Who(a), "Brenna:v0.1");
+        File.WriteAllText(Path.Combine(fa.CharactersDir, "notes.txt"), "not a character");
+        File.WriteAllText(Path.Combine(fa.CharactersDir, "abcdefghijkm.jsonl"), "{\"seq\":0}\n");
+        Check("Converter copied in: a file that is no character and a log that does not replay are corrupt",
+              Who(a), "Brenna:v0.1,abcdefghijkm.jsonl:Corrupt,notes.txt:Corrupt");
         CharacterFiles.ForgetAll();
     }
 }

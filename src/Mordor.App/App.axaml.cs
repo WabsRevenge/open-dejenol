@@ -340,11 +340,6 @@ public partial class App : Application
             else
             {
                 // no menu until there are Mordor's files to play: the first-run window asks for them if need be
-                void AfterLocate(Avalonia.Controls.Window window)
-                {
-                    if (window is TitleWindow title) title.OfferLegacyImport = true;
-                }
-
                 Avalonia.Controls.Window Start(string dir)
                 {
                     // The game's pictures and help are read out of the player's copy (Art,
@@ -371,7 +366,7 @@ public partial class App : Application
                         new Mordor.Core.GameFolderResolution(
                             new Mordor.Core.GameFilesCheck(dir, Mordor.Core.GameFilesVerdict.Damaged, artError),
                             "art", false, Array.Empty<Mordor.Core.GameFilesCheck>()),
-                        Start, GameFolderWindow.MakeMain, prepare: Art.PrepareAsync, afterLocate: AfterLocate);
+                        Start, GameFolderWindow.MakeMain, prepare: Art.PrepareAsync);
                 // Reading the pictures and help out of a copy for the first time takes a while (10 to
                 // 20 seconds): a small window says so meanwhile, the work off the window's thread. A
                 // start that finds them in the cache goes straight on, with nothing in between.
@@ -380,12 +375,10 @@ public partial class App : Application
                     string dir = found.Found.Dir;
                     desktop.MainWindow = GameFolderWindow.WhilePreparing(dir, Art.PrepareAsync,
                         error => error is string artError ? ArtFailed(dir, artError)
-                                 : GameFolderWindow.FirstWindow(found, Start, GameFolderWindow.MakeMain, prepare: Art.PrepareAsync,
-                                     afterLocate: AfterLocate),
+                                 : GameFolderWindow.FirstWindow(found, Start, GameFolderWindow.MakeMain, prepare: Art.PrepareAsync),
                         GameFolderWindow.MakeMain);
                 }
-                else desktop.MainWindow = GameFolderWindow.FirstWindow(found, Start, GameFolderWindow.MakeMain, prepare: Art.PrepareAsync,
-                    afterLocate: AfterLocate);
+                else desktop.MainWindow = GameFolderWindow.FirstWindow(found, Start, GameFolderWindow.MakeMain, prepare: Art.PrepareAsync);
                 // an installed copy asks for a newer version in the background; the main menu
                 // offers what it finds (Updates, docs/RELEASING.md). Nothing for a test run.
                 Updates.Begin();
@@ -435,14 +428,18 @@ public partial class App : Application
     /// write into it is refused from here on (SafeFile.RefuseWritesUnder: the journal, the crash log and
     /// every save), and the title deals with it: converts it, finishes one cut short, tidies 0.1's
     /// settings away, or says why it stops (0.1 files beside 0.2 saves among them) (TitleWindow.Conversion) - and lets it be written
-    /// again (<see cref="SavesReady"/>) only once it is a 0.2 world. Reads only.
+    /// again (<see cref="SavesReady"/>) only once it is a 0.2 world. A fresh or 0.2 world whose characters/ holds a
+    /// character the game does not start with (a 0.1 file, a name clash, a corrupted file;
+    /// Storage.CharacterFiles.StartProblems) is refused the same way, and the title says which and closes.
+    /// Reads only.
     /// </summary>
     public static bool RefusesSaves(string gameDir)
     {
         if (string.IsNullOrEmpty(gameDir)) return false;
         string saves = Mordor.Core.Saves.DirFor(gameDir);
         var state = Mordor.Core.Storage.Converter.Survey(saves);
-        if (state is Mordor.Core.Storage.SavesState.Fresh or Mordor.Core.Storage.SavesState.World) return false;
+        if (state is Mordor.Core.Storage.SavesState.Fresh or Mordor.Core.Storage.SavesState.World
+            && Mordor.Core.Storage.CharacterFiles.StartProblems(saves).Count == 0) return false;
         Mordor.Core.SafeFile.RefuseWritesUnder(saves);
         return true;
     }
@@ -455,6 +452,8 @@ public partial class App : Application
     public static void SavesReady(string gameDir)
     {
         if (string.IsNullOrEmpty(gameDir)) return;
+        // a world whose characters stop the start stays refused: the title says which and closes
+        if (Mordor.Core.Storage.CharacterFiles.StartProblems(Mordor.Core.Saves.DirFor(gameDir)).Count > 0) return;
         Mordor.Core.SafeFile.AllowWritesUnder(Mordor.Core.Saves.DirFor(gameDir));
         OpenJournal(gameDir);
         ModStartup.Start(gameDir);

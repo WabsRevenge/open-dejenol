@@ -36,6 +36,13 @@ public static partial class Converter
             Same($"the character {id} ({c.FileName})", CharacterText(c.Character!), CharacterText(r.Character!));
         }
         foreach (string id in read.Keys.Where(k => !wrote.ContainsKey(k))) differs.Add($"the character {id} was not written by the conversion");
+        // the characters kept as their 0.1 files: each byte for byte
+        foreach (var c in model.Characters.Where(c => c.KeptAs != null))
+        {
+            string kept = Path.Combine(new SaveFolder(dir).CharactersDir, c.KeptAs!);
+            if (!File.Exists(kept) || !File.ReadAllBytes(kept).AsSpan().SequenceEqual(model.Entries[c.FileName]))
+                differs.Add($"{c.FileName} is not kept as it was in {SaveFolder.CharactersName}/{c.KeptAs}");
+        }
 
         // ---- the world
         Same("the roster", string.Join(",", (model.RosterIds ?? new()).Select(s => s ?? "-")), string.Join(",", (back.RosterIds ?? new()).Select(s => s ?? "-")));

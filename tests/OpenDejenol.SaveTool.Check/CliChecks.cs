@@ -58,7 +58,7 @@ internal static class CliChecks
         Check("check on the 0.1.8 fixture: problems found, exit 1", c18.Code, OdjSave.ProblemsFound);
         foreach (string file in new[] { "Bob.json", "bob.json", "Sara.json", "Abcdefghijklmnopqrstuvwxyzabcde.json" })
             True($"...names {file} as needing a rename", c18.Out.Split('\n').Any(l => l.Contains("PROBLEM") && l.Contains("names") && l.Contains(file)), c18.Out);
-        True("...the character in kaizen.json to review", c18.Out.Split('\n').Any(l => l.Contains("PROBLEM") && l.Contains("review") && l.Contains("kaizen.json")), c18.Out);
+        True("...the character in kaizen.json, which the conversion keeps as its 0.1 file", c18.Out.Split('\n').Any(l => l.Contains("PROBLEM") && l.Contains("files") && l.Contains("kaizen.json") && l.Contains("kept as its 0.1 file")), c18.Out);
         True("...Broken.json, which does not read", c18.Out.Split('\n').Any(l => l.Contains("PROBLEM") && l.Contains("Broken.json")), c18.Out);
         True("...and not Aldric, who is fine", !c18.Out.Split('\n').Any(l => l.Contains("PROBLEM") && l.Contains("Aldric.json")), c18.Out);
         Check("...and the zip is untouched by it", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(z18))), hash18);
@@ -167,10 +167,10 @@ internal static class CliChecks
         var names18 = back18.Characters.Where(c => c.Character != null).Select(c => c.Character!.Name).ToList();
         True("...a 0.2 world, read back: the new names in it, the old ones not, every first line \"converted from 0.1\"",
              Converter.Survey(dest) == SavesState.World && needing.Select((_, i) => $"Renamed{i}").All(names18.Contains) && !names18.Contains("bob")
-             && Directory.GetFiles(new SaveFolder(dest).CharactersDir).All(f => File.ReadLines(f).First().Contains("\"cause\":\"converted from 0.1\"")),
+             && Directory.GetFiles(new SaveFolder(dest).CharactersDir, "*.jsonl").All(f => File.ReadLines(f).First().Contains("\"cause\":\"converted from 0.1\"")),
              string.Join(", ", names18));
         True("...the marker says where it came from", File.ReadAllText(new SaveFolder(dest).FormatFile).Contains("\"ConvertedFrom\":{\"Kind\":\"0.1\""), File.ReadAllText(new SaveFolder(dest).FormatFile));
-        Check("...and the tool opens it as a 0.2 world, none needing a name, kaizen (whose file was the mod's) to be looked at", ((Func<string>)(() => { using var w = ToolWorld.Open(dest, ApiChecks.Options(readOnly: true)); return $"{w.Kind} {w.Characters.Count(c => c.Status is not (ToolCharacterStatus.Ok or ToolCharacterStatus.Review))} {string.Join(",", w.Characters.Where(c => c.Status == ToolCharacterStatus.Review).Select(c => c.Name))}"; }))(), "V02 0 kaizen");
+        Check("...and the tool opens it as a 0.2 world, none needing a name, kaizen (whose file was the mod's) kept as its 0.1 file, to upgrade", ((Func<string>)(() => { using var w = ToolWorld.Open(dest, ApiChecks.Options(readOnly: true)); return $"{w.Kind} {string.Join(",", w.Characters.Where(c => c.Status != ToolCharacterStatus.Ok).Select(c => $"{c.Name}:{c.StatusText}:{c.Id}"))}"; }))(), "V02 kaizen:v0.1:kaizen.json");
 
         string v17 = Path.Combine(scratch, "converted-17");
         Check("convert the 0.1.7 fixture (nothing to rename) to 0.2: exit 0", Odj("convert", "--to", "0.2", z17, v17, "--game", game).Code, OdjSave.Done);

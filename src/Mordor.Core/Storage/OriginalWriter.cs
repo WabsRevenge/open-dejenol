@@ -32,7 +32,7 @@ namespace Mordor.Core.Storage;
 /// guild log lines, a raiser's name - is written with <c>?</c> for a character Windows-1252 lacks,
 /// and a note. Lossy, each said in a note: a carried body (put down, as fn04CD does), the deepest
 /// level kept with the automap, a room stamp from double to Single, anything 0.1 or 0.2 keeps that
-/// the original has no place for (mods' data, Review flags, ids, MonstersSeen, ItemsSeen, ...).
+/// the original has no place for (mods' data, ids, MonstersSeen, ItemsSeen, ...).
 ///
 /// The source is only read; the output goes into an empty folder; and it is read back with
 /// <see cref="OriginalReader"/> and compared with the model, field for field the port keeps, before
@@ -146,7 +146,6 @@ public static class OriginalWriter
             string who = $"\"{names[c.Id!]}\"";
             if (ch.CarryingCharacterId != null || ch.CarryingCharacter != "")
                 notes.Add($"{who} was carrying a body; the original keeps a carried body by its place in the morgue list and puts it down when the character is next loaded (fn04CD), so it is put down here");
-            if (ch.Review != null) notes.Add($"{who}: the Review flag is not carried; the original has none");
             if (ch.Explored.Count > 0) notes.Add($"{who}: the character's own explored squares (the port's) have no place in the original; the shared automap (MDATA8) holds the world's");
         }
         var seen = chars.Where(c => c.Character!.MonstersSeen.Count > 0 || c.Character.ItemsSeen.Count > 0).Select(c => $"\"{names[c.Id!]}\"").ToList();
@@ -901,7 +900,7 @@ public static class OriginalWriter
         var o = System.Text.Json.JsonSerializer.SerializeToNode(c)!.AsObject();
         foreach (string m in new[]
                  {
-                     "Id", "Format", "Review", "CarryingCharacterId", "CarryingCharacter", "MonstersSeen", "ItemsSeen", "ModsWhenLoaded",
+                     "Id", "Format", "CarryingCharacterId", "CarryingCharacter", "MonstersSeen", "ItemsSeen", "ModsWhenLoaded",
                      "Mods", "Explored", "LegacyInventory", "WindowsRevision", "AilmentSteps", "ADShiftUnsettled", "StatMax",
                      "MaxSpellPoints", "GoldOnHandExact", "GoldInBankExact",
                  })

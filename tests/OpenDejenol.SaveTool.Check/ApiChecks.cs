@@ -13,7 +13,8 @@ namespace SaveToolCheck;
 /// The tool's library (Mordor.Core/Storage/Tool) on a 0.2 world made by the game's writers
 /// (<see cref="TestWorld"/>): the list and its statuses; the rename's refusals in the game's own
 /// boxes, its uniqueness across case and NFC, the record it appends and the history that shows it,
-/// the references it rewrites when asked and only then, the backup before it; Clear Review; the
+/// the references it rewrites when asked and only then, the backup before it; the statuses (OK, v0.1,
+/// Name clash, Corrupt) and what each refuses; the
 /// refusals of a corrupted log and of a log changed since it was read; world.lock honoured both ways;
 /// the check's findings; the history's changes.
 /// </summary>
@@ -41,19 +42,22 @@ internal static class ApiChecks
             Check("a 0.2 world opens as one", w.Kind, WorldKind.V02);
             Check("...read-write, nothing holding it", w.ReadOnly, false);
             Check("...its theme from config/settings.ini", w.Theme, "Light");
-            Check("...every file of characters/ listed", w.Characters.Count, 10);
+            Check("...every file of characters/ listed, the Finder's hidden .DS_Store not", (w.Characters.Count, w.Find(".DS_Store") == null), (11, true));
             string Status(string name) => w.Find(tw.Id(name))?.StatusText ?? "(missing)";
-            Check("Aldric: OK", Status("Aldric"), "OK");
+            Check("the statuses are the owner's four words (2026-11-29)", string.Join(",", w.Characters.Select(c => c.StatusText).Distinct().Order(StringComparer.Ordinal)), "Corrupt,Name clash,OK,v0.1");
+            Check("Aldric: OK, a v0.2 log", (Status("Aldric"), w.Find(tw.Id("Aldric"))!.Version), ("OK", "v0.2"));
             Check("Aldric: five records", w.Find(tw.Id("Aldric"))!.Records, 5);
-            Check("Bob: needs rename (BOB has the name ignoring case)", Status("Bob"), "needs rename");
-            Check("BOB: needs rename too: both of a pair are listed", Status("BOB"), "needs rename");
-            Check("a name with a zero-width space: needs rename", Status("Zed​"), "needs rename");
+            Check("Bob: a name clash (BOB has the name ignoring case)", Status("Bob"), "Name clash");
+            Check("BOB: a name clash too: both of a pair are listed", Status("BOB"), "Name clash");
+            Check("a name with a zero-width space: a name clash (the rules refuse it)", Status("Zed​"), "Name clash");
             True("...for the game's own reason", w.Find(tw.Id("Zed​"))!.Reasons.Contains(NameRules.Box(NameProblem.Invisible).Text));
-            Check("Cyrus: review", Status("Cyrus"), "review");
-            Check("Dara: OK, with her torn tail said", Status("Dara") + " " + w.Find(tw.Id("Dara"))!.Reasons.Any(r => r.Contains("cut short")), "OK True");
-            Check("Gone: corrupted log", Status("Gone"), "corrupted log");
+            Check("Cyrus: OK", Status("Cyrus"), "OK");
+            Check("Dara: OK, with her torn tail said (the game sets it aside: no problem)", Status("Dara") + " " + w.Find(tw.Id("Dara"))!.Reasons.Any(r => r.Contains("cut short")), "OK True");
+            Check("Gone: corrupt", Status("Gone"), "Corrupt");
             Check("...its name kept from the record before the bad one", w.Find(tw.Id("Gone"))!.Name, "Gone");
-            Check("notes.txt: unreadable", w.Characters.FirstOrDefault(c => c.Id == "notes.txt")?.StatusText, "unreadable");
+            Check("notes.txt: corrupt, no version", (w.Find("notes.txt")?.StatusText, w.Find("notes.txt")?.Version), ("Corrupt", ""));
+            Check("Wren.json: a v0.1 character, its name read, no log", (w.Find("Wren.json")?.StatusText, w.Find("Wren.json")?.Version, w.Find("Wren.json")?.Name, w.Find("Wren.json")?.Log == null), ("v0.1", "v0.1", "Wren", true));
+            Check("...whose name a 0.2 character's is not taken by (it is not in the world yet)", w.CheckName(tw.Id("Aldric"), "wren").Ok, true);
             Check("while it is open the tool holds world.lock", WorldLock.Read(dir)?.Pid, Environment.ProcessId);
         }
         Check("...and lets go of it when closed", File.Exists(new SaveFolder(dir).LockFile), false);
@@ -82,9 +86,15 @@ internal static class ApiChecks
             Check("nothing was written by the refusals: Aldric still has five records", ToolWorld.Open(dir, Options(readOnly: true)).Find(aldric)!.Records, 5);
             Check("...and no backup was taken for them", Directory.Exists(new SaveFolder(dir).BackupsDir), false);
             var gone = w.Rename(tw.Id("Gone"), "Gonzo", false);
-            True("a corrupted log is not renamed", !gone.Ok && gone.Text.Contains("corrupted"), gone.Text);
+            True("a corrupted log is not renamed", !gone.Ok && gone.Text.Contains("corrupt"), gone.Text);
             var notes = w.Rename("notes.txt", "Notes", false);
             True("a file that is no log is not renamed", !notes.Ok, notes.Text);
+            var wren = w.Rename("Wren.json", "Wrenna", false);
+            True("a 0.1 character is not renamed: Upgrade it first", !wren.Ok && wren.Text.Contains("Upgrade it first"), wren.Text);
+            var upgradeAldric = w.Upgrade(tw.Id("Aldric"));
+            True("...and only a 0.1 character is upgraded", !upgradeAldric.Ok && upgradeAldric.Text.Contains("not a 0.1 character"), upgradeAldric.Text);
+            var upgradeNoData = w.Upgrade("Wren.json");
+            True("...an upgrade needs the game folder (the game's loader reads the races)", !upgradeNoData.Ok && upgradeNoData.Title == "Game folder needed", upgradeNoData.Text);
         }
 
         // ---- the rename itself
@@ -169,18 +179,6 @@ internal static class ApiChecks
             Check("...and the log reads whole now, the tail cut", (read.Ok, read.Torn == null, read.Entries.Count), (true, true, 3));
         }
 
-        // ---- Clear Review
-        using (var w = ToolWorld.Open(dir, Options()))
-        {
-            string cyrus = tw.Id("Cyrus");
-            var r = w.ClearReview(cyrus);
-            True("Cyrus's review cleared", r.Ok, r.Text);
-            Check("...he is OK now", w.Find(cyrus)?.StatusText, "OK");
-            Check("...the record removes Review", JsonDocument.Parse(File.ReadAllLines(tw.LogPath("Cyrus"))[^1]).RootElement.GetProperty("set").GetRawText(), "{\"Review\":null}");
-            Check("...detail \"review cleared\"", JsonDocument.Parse(File.ReadAllLines(tw.LogPath("Cyrus"))[^1]).RootElement.GetProperty("detail").GetString(), "review cleared");
-            Check("a character with no review: refused", w.ClearReview(tw.Id("Bob")).Ok, false);
-        }
-
         // ---- a log changed since the world was read
         using (var w = ToolWorld.Open(dir, Options()))
         {
@@ -231,6 +229,8 @@ internal static class ApiChecks
             var report = w.Check();
             True("the check finds Gone's corrupted log", report.Findings.Any(x => x.Area == "logs" && x.Subject.Contains(tw.Id("Gone")) && x.Level == FindingLevel.Problem));
             True("...and notes.txt, which is no log", report.Findings.Any(x => x.Subject.Contains("notes.txt") && x.Level == FindingLevel.Problem));
+            True("...and Wren.json, a 0.1 character's file, to upgrade", report.Findings.Any(x => x.Subject.Contains("Wren.json") && x.Level == FindingLevel.Problem && x.Text.Contains("Upgrade")));
+            True("...and nothing of the Finder's .DS_Store", !report.Findings.Any(x => x.Subject.Contains(".DS_Store")));
             True("...and no problem with Aldwin", !report.Findings.Any(x => x.Level == FindingLevel.Problem && x.Subject.Contains("Aldwin")));
             True("...nor with the world files' checksums", !report.Findings.Any(x => x.Area == "checksums"));
         }

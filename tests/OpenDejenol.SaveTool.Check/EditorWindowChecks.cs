@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Mordor.Core;
 using Mordor.Core.Storage.Tool;
 using OpenDejenol.SaveTool;
@@ -11,7 +12,8 @@ namespace SaveToolCheck;
 /// The editor's windows in Avalonia's headless platform (docs/SAVE_TOOL.md, "The editor"): the main
 /// window with the game data chosen and the new pages (Parties, World, Mods, Backups); the character
 /// editor's every page, a save made through it and a refusal shown in it; the World page's every part;
-/// the bring-in box bringing a character in. Each drawn in Light and in Dark on the game's window ground,
+/// the upgrade box on a 0.1 character, with and without a name to ask; Import... bringing the
+/// original's saves into an empty folder. Each drawn in Light and in Dark on the game's window ground,
 /// and saved as a PNG when asked (--shots).
 /// </summary>
 internal static class EditorWindowChecks
@@ -53,11 +55,44 @@ internal static class EditorWindowChecks
         var rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
         main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Mira"));
         Pump();
-        Check("Mira chosen: Edit, Delete and Bring in on", (main.EditButton.IsEnabled, main.DeleteButton.IsEnabled, main.ImportButton.IsEnabled), (true, true, true));
+        Check("Mira chosen: Edit and Delete on, Upgrade off; Import... off (the world has characters)", (main.EditButton.IsEnabled, main.DeleteButton.IsEnabled, main.UpgradeButton.IsEnabled, main.ImportButton.IsEnabled), (true, true, false, false));
         Both(main, "editor-main");
-        main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Pell"));
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == "kaizen.json");
         Pump();
-        Check("Pell, held back for review: Edit off, Delete on", (main.EditButton.IsEnabled, main.DeleteButton.IsEnabled), (false, true));
+        Check("Old Bran's 0.1 file: Upgrade and Delete on, Edit and Rename off", (main.UpgradeButton.IsEnabled, main.DeleteButton.IsEnabled, main.EditButton.IsEnabled, main.RenameButton.IsEnabled), (true, true, false, false));
+
+        // ---- the upgrade box: the rename box's check, a name asked only when one is needed, the shared file's warning
+        var up = new RenameDialog(main.World!, main.Selected!, upgrade: true);
+        up.Show(main);
+        Pump();
+        True("the upgrade box for Old Bran (kaizen.json): no name asked, the Kaizen mod's warning, Upgrade on",
+             !up.NameBox.IsVisible && up.Warning.IsVisible && up.Warning.Text == "Its file was shared with the Kaizen mod's file; its progress may have been overwritten." && up.RenameButton.IsEnabled
+             && (up.RenameButton.Content as string) == "Upgrade", up.Warning.Text);
+        Both(up, "upgrade-shared");
+        var ru = up.Commit();
+        True("...Upgrade: a 0.2 log now, the box closed", ru.Ok && !up.IsVisible, ru.Text);
+        main.Fill();
+        Pump();
+        rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
+        Check("...listed as Old Bran, v0.2, OK", rows.FirstOrDefault(r => r.Id == ru.NewId) is { } nb ? (nb.Name, nb.Version, nb.Status) : default, ("Old Bran", "v0.2", "OK"));
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == "TOBIN.json");
+        Pump();
+        var up2 = new RenameDialog(main.World!, main.Selected!, upgrade: true);
+        up2.Show(main);
+        Pump();
+        True("the upgrade box for TOBIN, whose name Tobin has: the name asked, said taken, Upgrade off, no warning",
+             up2.NameBox.IsVisible && !up2.Warning.IsVisible && up2.Verdict.Text?.Contains("taken") == true && !up2.RenameButton.IsEnabled, up2.Verdict.Text);
+        Both(up2, "upgrade-name");
+        up2.NameBox.Text = "Tobias";
+        Pump();
+        True("...a free name: Upgrade on", up2.RenameButton.IsEnabled && up2.Verdict.Text?.StartsWith("\"Tobias\" is free.") == true, up2.Verdict.Text);
+        var ru2 = up2.Commit();
+        True("...upgraded as Tobias", ru2.Ok, ru2.Text);
+        main.Fill();
+        Pump();
+        rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Mira"));
+        Pump();
 
         // ---- the character editor, every page
         main.CharacterList.SelectedItem = rows.First(r => r.Id == ew.Id("Mira"));
@@ -152,27 +187,35 @@ internal static class EditorWindowChecks
         True("Backups: the backups the edits took, the newest previewed with its characters", backups?.List.ItemsSource?.Cast<BackupFile>().Count() >= 2 && backups.Preview.Text?.Contains("Mira") == true, backups?.Preview.Text);
         Both(main, "page-backups");
 
-        // ---- bring a character in
-        var tw = TestWorld.Make(Path.Combine(scratch, "editor-window-import"));
+        // ---- Import...: the original's saves into a saves folder with no world yet, in the convert box
         main.Pages.SelectedIndex = 0;
-        var imp = new ImportDialog(main.World!);
+        string empty = Directory.CreateDirectory(Path.Combine(scratch, "editor-window-import")).FullName;
+        string data = Path.Combine(scratch, "editor-window-original-data");
+        System.IO.Compression.ZipFile.ExtractToDirectory(At("tests", "fixtures", "original-data.zip"), data);
+        main.OpenWorld(empty, options);
+        Pump();
+        Check("an empty saves folder opened, the game folder chosen: Import... on", (main.World?.Kind, main.ImportButton.IsEnabled), ((WorldKind?)WorldKind.Empty, true));
+        var imp = new ConvertDialog(main.World!, "Save Tool test", importFrom: data);
         imp.Show(main);
-        imp.SourceBox.Text = tw.Dir;
-        imp.Load();
         Pump();
-        imp.List.SelectedItem = imp.List.ItemsSource!.Cast<ImportCandidate>().First(c => c.Key == tw.Id("Brenna"));
+        True("the import box: ready, into this folder, Import on", imp.ConvertButton.IsEnabled && (imp.ConvertButton.Content as string) == "Import" && imp.Destination.Text == empty && imp.Verdict.Text?.StartsWith("Ready to import") == true, imp.Verdict.Text);
+        var first = imp.Run();
         Pump();
-        True("the bring-in box: Brenna offered, her name free here", imp.ImportButton.IsEnabled && imp.Verdict.Text?.Contains("free") == true, imp.Verdict.Text);
-        Both(imp, "import");
-        imp.NameBox.Text = "Tobin";
+        True("...Import: the names the world cannot hold asked for in the box, as the convert box asks them, nothing written",
+             first.Status == ConvertStatus.RenamesNeeded && first.Renames.Count > 0 && first.Renames.All(n => imp.GetVisualDescendants().OfType<TextBox>().Any(t => t.Text == n.Name))
+             && !Directory.Exists(Path.Combine(empty, SaveFolder.CharactersName)), imp.Verdict.Text);
+        Both(imp, "import-names");
+        int n = 0;
+        foreach (var box in imp.GetVisualDescendants().OfType<TextBox>().Where(t => first.Renames.Any(r => r.Name == t.Text)).ToList()) box.Text = "Imported" + n++;
         Pump();
-        True("...a name this world has: refused as typed", !imp.ImportButton.IsEnabled && imp.Verdict.Text?.Contains("taken") == true, imp.Verdict.Text);
-        imp.NameBox.Text = "Brenna";
+        var done = imp.Run();
+        True("...each given one: imported, the box saying so", done.Status == ConvertStatus.Done && imp.Imported && imp.Verdict.Text?.StartsWith("Imported") == true, done.Error ?? imp.Verdict.Text);
+        imp.Close();
+        main.OpenWorld(empty, options);
         Pump();
-        var ri = imp.Commit();
-        True("...Bring in: written", ri is { Ok: true }, ri?.Text);
-        main.Fill();
-        Check("...and listed", main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().Any(r => r.Name == "Brenna" && r.Status == "OK"), true);
+        rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
+        Check("...the folder opened again: a 0.2 world, its characters all OK and v0.2, Import... off now",
+              (main.World?.Kind, rows.Count > 2 && rows.All(r => r.Status == "OK" && r.Version == "v0.2"), main.ImportButton.IsEnabled), ((WorldKind?)WorldKind.V02, true, false));
         main.Close();
         Pump();
     }

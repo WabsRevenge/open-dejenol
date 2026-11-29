@@ -136,7 +136,9 @@ public static class V02Reader
             string name = path[charactersPrefix.Length..];
             if (name.Contains('/') || !name.EndsWith(CharacterLog.Extension, StringComparison.Ordinal))
             {
-                Note(SaveNoteKind.UnknownFile, path, "is not a character log; nothing else belongs in characters/");
+                Note(SaveNoteKind.UnknownFile, path, !name.Contains('/') && name.EndsWith(SaveFolder.V01.CharacterExtension, StringComparison.OrdinalIgnoreCase)
+                    ? "is a 0.1 character's file, not part of the world until the Save Tool upgrades it"
+                    : "is not a character log; nothing else belongs in characters/");
                 continue;
             }
             string id = CharacterLog.IdOfPath(name);

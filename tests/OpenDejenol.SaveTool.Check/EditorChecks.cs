@@ -17,7 +17,7 @@ namespace SaveToolCheck;
 /// Guildmasters and GuildLog's loads): the value changed and nothing else, one record with cause
 /// "edited in Save Tool" and the parts edited as its detail, the event backup taken first and holding the
 /// world as it was; the game's rules refusing what it would not have, with nothing written; held-back
-/// characters, a read-only world and a lock honoured; delete, bring in, mods and backups.
+/// characters, a read-only world and a lock honoured; delete (a corrupt file too), a 0.1 character upgraded, the original's saves imported, mods and backups.
 /// </summary>
 internal static class EditorChecks
 {
@@ -286,7 +286,9 @@ internal static class EditorChecks
         Refused("the raw JSON unchanged", ew, w => w.SaveRaw(mira, w.RawText(mira)!), "Nothing was changed", data);
 
         // ---- held back, read-only, the lock, no game data, a log changed meanwhile
-        Refused("Pell, held back for review", ew, w => { var d = w.Draft(ew.Id("Pell"), out _)!; d.GoldOnHand = 1; return w.SaveCharacter(d); }, "held back (review)", data);
+        Refused("a 0.1 character's file edited", ew, w => w.SaveRaw("kaizen.json", "{\"Name\":\"Old Bran\"}"), "Upgrade it first", data);
+        Refused("a 0.1 character upgraded under a name another has, ignoring case (TOBIN, Tobin)", ew, w => w.Upgrade("TOBIN.json"), "That name is taken", data);
+        Refused("...or under a name the rules refuse", ew, w => w.Upgrade("TOBIN.json", "To|bin"), NameRules.Box(NameProblem.Bar).Text, data);
         Refused("no game data chosen", ew, w => { var d = new Func<CharacterDraft>(() => { w.GameData = data; var x = w.Draft(mira, out _)!; w.GameData = null; return x; })(); d.GoldOnHand = 7; return w.SaveCharacter(d); }, "choose the game folder", data);
         using (var w = Open(ew, data, readOnly: true))
         {
@@ -319,7 +321,7 @@ internal static class EditorChecks
         }
 
         WorldEdits(ew, data);
-        DeleteAndImport(scratch, ew, data, game);
+        DeleteAndUpgrade(scratch, ew, data, game);
     }
 
     private static void WorldEdits(EditorWorld ew, ToolGameData data)
@@ -466,7 +468,7 @@ internal static class EditorChecks
             Check("...refused on a world open read-only", w.RestoreBackup(oldest).Title, "Read-only");
     }
 
-    private static void DeleteAndImport(string scratch, EditorWorld ew, ToolGameData data, string game)
+    private static void DeleteAndUpgrade(string scratch, EditorWorld ew, ToolGameData data, string game)
     {
         var f = new SaveFolder(ew.Dir);
         string mira = ew.Id("Mira");
@@ -483,45 +485,89 @@ internal static class EditorChecks
         Check("...the Nomads' seat seeded again, as the game's Delete does: Crashland", (gm.For(0).Name, gm.For(0).Id), (Guildmasters.Seeded[0].Name, (string?)null));
         Check("...with the guild log's line", GuildLog.All(ew.Dir).Count, logLines + 1);
 
-        // bring characters in: from the 10a world (0.2), and from the 0.1.8 fixture
-        var tw = TestWorld.Make(Path.Combine(scratch, "editor-import-source"));
+        // a corrupt file is deleted too: removed after a backup, nothing read from it
+        File.WriteAllText(Path.Combine(f.CharactersDir, "notes.txt"), "not a character");
         using (var w = Open(ew, data))
         {
-            var found = w.ImportCandidates(tw.Dir);
-            True("another 0.2 world's characters offered, the corrupted log with why", found.Any(c => c.Key == tw.Id("Brenna") && c.Ok) && found.Any(c => c.Key == tw.Id("Gone") && !c.Ok), string.Join("; ", found.Select(c => $"{c.Name} {c.Problem}")));
-            r = w.Import(tw.Dir, tw.Id("Brenna"));
-            True("Brenna brought in", r.Ok, r.Text);
-            Check("...her id kept (this world has none like it)", r.NewId, tw.Id("Brenna"));
-            Check("...listed, OK", w.Find(tw.Id("Brenna"))?.StatusText, "OK");
-            var again = w.Import(tw.Dir, tw.Id("Brenna"));
-            True("bringing her in again under her own name: refused, the name is taken", !again.Ok && again.Text.Contains("taken"), again.Text);
-            var twice = w.Import(tw.Dir, tw.Id("Brenna"), "Brenna Two");
-            True("...under another name: a new id, her id being taken", twice.Ok && twice.NewId != tw.Id("Brenna") && CharacterId.IsValid(twice.NewId), twice.Text);
-            var gone = w.Import(tw.Dir, tw.Id("Gone"));
-            True("a corrupted log is not brought in", !gone.Ok, gone.Text);
-            var bad = w.Import(tw.Dir, tw.Id("Aldric"), "Al|dric");
-            Check("a name the rules refuse: the game's own box", bad.Text, NameRules.Box(NameProblem.Bar).Text);
+            Check("notes.txt in characters/: corrupt", w.Find("notes.txt")?.StatusText, "Corrupt");
+            r = w.Delete("notes.txt");
         }
-        var first = File.ReadAllLines(Path.Combine(f.CharactersDir, tw.Id("Brenna") + CharacterLog.Extension));
-        using (var doc = JsonDocument.Parse(first[0]))
-            Check("Brenna's log starts afresh: one line, cause \"edited in Save Tool\", detail \"brought in from another world: \" and where from", (first.Length, doc.RootElement.GetProperty("cause").GetString(), doc.RootElement.GetProperty("detail").GetString()?.StartsWith("brought in from another world: "), doc.RootElement.GetProperty("seq").GetInt64()), (1, "edited in Save Tool", (bool?)true, 0L));
-        var read = LogReader.Read(File.ReadAllBytes(Path.Combine(f.CharactersDir, tw.Id("Brenna") + CharacterLog.Extension)), tw.Id("Brenna"));
-        var brenna = Character.FromSaveText(read.State!.ToText(false), "Brenna");
-        Check("...the game loads her, her gold as in her own world", (brenna.Name, brenna.GoldOnHand.ToDecimal()), ("Brenna", 1200m));
-        Check("...she takes the first blank roster slot (Mira's), the second the next", string.Join(",", RosterCodec.Decode(File.ReadAllBytes(f.RosterFile)).Take(4).Select(s => s == tw.Id("Brenna") ? "Brenna" : s == null ? "-" : "x")), "Brenna,x,x,x");
-        Check("...the source world untouched: its own Brenna's log as it was", File.Exists(tw.LogPath("Brenna")), true);
+        True("...deleted: the file gone, after a before-delete backup", r.Ok && !File.Exists(Path.Combine(f.CharactersDir, "notes.txt")) && Path.GetFileName(r.Backup ?? "").StartsWith("before-delete-", StringComparison.Ordinal), r.Text);
+
+        // Upgrade (the owner's call, 2026-11-29): a 0.1 character's file made a 0.2 log in place
+        Refused("upgrading with no game data", ew, w => w.Upgrade("kaizen.json"), "choose the game folder", null);
+        byte[] branFile = File.ReadAllBytes(Path.Combine(f.CharactersDir, "kaizen.json"));
+        // the Warriors held by "Old Bran" as a name only again (the world edits above seeded the seat), as a conversion leaves a kept master
+        var masters = GuildmastersCodec.Decode(File.ReadAllBytes(f.GuildmastersFile));
+        masters.Held[1] = new Guildmasters.Holder { Name = "Old Bran", Level = 70 };
+        File.WriteAllBytes(f.GuildmastersFile, GuildmastersCodec.Encode(masters));
+        Check("Old Bran's file named as the Kaizen mod's: the upgrade box's warning",
+              Converter.SharedWarning("characters/kaizen.json"), "its file was shared with the Kaizen mod's file; its progress may have been overwritten");
+        Check("...none for a file of another name", Converter.SharedWarning("TOBIN.json"), null);
+        string bran;
         using (var w = Open(ew, data))
         {
-            var found = w.ImportCandidates(At("tests", "fixtures", "saves-0.1.8.zip"));
-            var c = found.FirstOrDefault(x => x.Ok && w.CheckName("", x.Name).Ok);
-            True("0.1 saves' characters offered, by file name", c != null, string.Join("; ", found.Select(x => $"{x.Key} {x.Problem}")));
-            if (c != null)
-            {
-                var r1 = w.Import(c.From, c.Key);
-                True($"{c.Name} brought in from the 0.1.8 fixture", r1.Ok, r1.Text);
-                Check("...given a new id, listed OK", w.Find(r1.NewId ?? "")?.StatusText, "OK");
-            }
+            Check("Old Bran's own name will do: the box asks none", w.CheckName("kaizen.json", "Old Bran").Ok, true);
+            r = w.Upgrade("kaizen.json");
+            True("Old Bran upgraded", r.Ok && r.NewId != null && CharacterId.IsValid(r.NewId), r.Text);
+            bran = r.NewId ?? "";
+            True("...after a before-edit backup holding his 0.1 file", Path.GetFileName(r.Backup ?? "").StartsWith("before-edit-", StringComparison.Ordinal)
+                 && ZipFile.OpenRead(r.Backup!).GetEntry("characters/kaizen.json") != null, r.Backup);
+            Check("...listed OK, a v0.2 log now, his 0.1 file gone", (w.Find(bran)?.StatusText, w.Find(bran)?.Version, w.Find("kaizen.json") == null, File.Exists(Path.Combine(f.CharactersDir, "kaizen.json"))),
+                  ((string?)"OK", (string?)"v0.2", true, false));
         }
-        Refused("bringing in with no game data", ew, w => w.Import(tw.Dir, tw.Id("Aldric"), "Aldo"), "choose the game folder", null);
+        var branLog = File.ReadAllLines(Path.Combine(f.CharactersDir, bran + CharacterLog.Extension));
+        using (var doc = JsonDocument.Parse(branLog[0]))
+            Check("...his log one line: seq 0, cause \"converted from 0.1\", detail his 0.1 file's name",
+                  (branLog.Length, doc.RootElement.GetProperty("seq").GetInt64(), doc.RootElement.GetProperty("cause").GetString(), doc.RootElement.GetProperty("detail").GetString()),
+                  (1, 0L, "converted from 0.1", "kaizen.json"));
+        var branRead = CharacterFiles.ReadChecked(Path.Combine(f.CharactersDir, bran + CharacterLog.Extension));
+        var branWas = Character.FromSaveText(System.Text.Encoding.UTF8.GetString(branFile), "kaizen.json");
+        branWas.Id = bran;
+        Check("...read by the game's loader: the 0.1 file's character, field for field", Converter.CharacterText(branRead), Converter.CharacterText(branWas));
+        Check("...given the first blank roster slot (Mira's)", RosterCodec.Decode(File.ReadAllBytes(f.RosterFile))[0], bran);
+        Check("...and the Warriors, held by \"Old Bran\" as a name only, are his by id again", Guildmasters.Load(ew.Dir).For(1).Id, bran);
+
+        using (var w = Open(ew, data))
+        {
+            Check("TOBIN's own name is Tobin's ignoring case: the box asks a new one", w.CheckName("TOBIN.json", "TOBIN").TakenBy?.Name, "Tobin");
+            r = w.Upgrade("TOBIN.json", "Tobias");
+            True("TOBIN upgraded as Tobias", r.Ok, r.Text);
+            Check("...listed OK by his new name, the next blank roster slot his", (w.Find(r.NewId ?? "")?.Name, w.Find(r.NewId ?? "")?.StatusText, RosterCodec.Decode(File.ReadAllBytes(f.RosterFile))[3]),
+                  ((string?)"Tobias", (string?)"OK", r.NewId));
+            Check("...and no 0.1 file left in characters/", Directory.GetFiles(f.CharactersDir, "*.json").Length, 0);
+        }
+
+        // Import: the original's saves brought whole into a saves folder with no world yet
+        string data0 = Path.Combine(scratch, "editor-original-data");
+        ZipFile.ExtractToDirectory(At("tests", "fixtures", "original-data.zip"), data0);
+        using (var w = Open(ew, data))
+            Check("Import into a folder that has a world: refused, in one line", w.ImportRefusal(), "This saves folder has a world already: the original's saves are imported into an empty one only.");
+        // a folder the game started once: its marker and settings, no character, nothing in world/
+        string fresh = Path.Combine(scratch, "editor-import-into");
+        Directory.CreateDirectory(Path.Combine(fresh, SaveFolder.ConfigName));
+        File.WriteAllText(Path.Combine(fresh, SaveFolder.FormatName), "{\"Format\":2,\"WrittenBy\":\"0.2.0\"}");
+        File.WriteAllText(Path.Combine(fresh, SaveFolder.ConfigName, SaveFolder.SettingsName), "[Port]\nNotFirstTime=True\n");
+        string settingsBefore = File.ReadAllText(Path.Combine(fresh, SaveFolder.ConfigName, SaveFolder.SettingsName));
+        using (var w = ToolWorld.Open(fresh, Options()))
+        {
+            w.GameData = data;
+            Check("a saves folder with only a marker and settings: Import allowed", w.ImportRefusal(), null);
+            var needed = w.ImportOriginal(data0, new Dictionary<string, string>(), "Save Tool test");
+            True("...the original's Bob and bob (and any other name the world cannot hold) need new names first: nothing written", needed.Status == ConvertStatus.RenamesNeeded && needed.Renames.Count >= 2
+                 && !Directory.Exists(Path.Combine(fresh, SaveFolder.CharactersName)) && !Directory.Exists(Path.Combine(fresh, ToolWorld.ImportStagingName)), string.Join("; ", needed.Renames.Select(n => n.Key)));
+            var renames = needed.Renames.Select((n, i) => (n.Key, Name: $"Imported{i}")).ToDictionary(x => x.Key, x => x.Name);
+            var done = w.ImportOriginal(data0, renames, "Save Tool test");
+            Check("...each given one: imported", (done.Status, done.Error), (ConvertStatus.Done, (string?)null));
+            Check("...the world's characters listed, all OK, none of them a 0.1 file", (w.Characters.Count > 2, w.Characters.All(c => c.Status == ToolCharacterStatus.Ok)), (true, true));
+        }
+        True("...every first line \"imported from the original\", the marker saying so, the staging gone, the player's settings kept",
+             Directory.GetFiles(Path.Combine(fresh, SaveFolder.CharactersName)).All(p => File.ReadLines(p).First().Contains("\"cause\":\"imported from the original\""))
+             && File.ReadAllText(Path.Combine(fresh, SaveFolder.FormatName)).Contains("\"Kind\":\"original\"")
+             && !Directory.Exists(Path.Combine(fresh, ToolWorld.ImportStagingName))
+             && File.ReadAllText(Path.Combine(fresh, SaveFolder.ConfigName, SaveFolder.SettingsName)) == settingsBefore
+             && Directory.GetFiles(Path.Combine(fresh, SaveFolder.LogsName), "conversion-*.txt").Length == 1);
+        using (var w = ToolWorld.Open(fresh, Options()))
+            Check("...and a second import is refused: the folder has a world now", w.ImportRefusal() != null, true);
     }
 }

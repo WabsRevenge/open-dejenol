@@ -360,7 +360,7 @@ public static partial class SelfCheckProbe
     };
 
     /// <summary>The fields the 0.2 saves add to a character, none of them written in the 0.1 layout.</summary>
-    private static readonly string[] NewCharacterFields = { "Format", "Id", "Review", "CarryingCharacterId" };
+    private static readonly string[] NewCharacterFields = { "Format", "Id", "CarryingCharacterId" };
 
     private static readonly JsonSerializerOptions PlainJson = new();
 
@@ -488,7 +488,7 @@ public static partial class SelfCheckProbe
         Check("character file: and what they lose is exactly the computed properties", string.Join(",", dropped),
               string.Join(",", ComputedCharacterFields.Append("Windows[].HasSize").Order(StringComparer.Ordinal)));
         Check("character file: what is written now reads back to the same text", again, fixtureChars.Count);
-        Check("character file: none of them gains an id, a Format, a Review or a carried body by id (the 0.1 layout)", carried, fixtureChars.Count);
+        Check("character file: none of them gains an id, a Format or a carried body by id (the 0.1 layout)", carried, fixtureChars.Count);
 
         // ---- a new character, saved by the game and loaded again (step 6b: its log, characters/<id>.jsonl) ----
         var hob = Character.Create("Hob", RaceData.All[0], Alignment.Neutral, Sex.Male, new[] { 12, 12, 12, 12, 12, 12 });
@@ -515,10 +515,19 @@ public static partial class SelfCheckProbe
         Check("a new character loaded: the computed properties are still there to read, the body carried by id and named from its log",
               $"{loaded.Title == hob.Title} {loaded.AgeYears == hob.AgeYears} {loaded.TotalLevel} {loaded.IsCarrying} {loaded.CarryText} {loaded.Id == hob.Id} {loaded.CarryingCharacterId == dara.Id}",
               $"True True {hob.TotalLevel} True Carrying \"Dara\". True True");
-        hob.Format = Character.RecordFormat; hob.Id = Id(0xABCDEF); hob.Review = "check me"; hob.CarryingCharacterId = Id(0x123);
+        // a body carried in from another world: its id names no character here, so it loads as carrying nothing (the owner's call, 2026-11-29)
+        File.Delete(new SaveFolder(saves).CharacterFile(dara.Id!));
+        CharacterFiles.ForgetAll();
+        SaveRecovery.TakeNotices();
+        var stranger = Character.Load(path);
+        Check("a carried body whose id names no character of this world: loaded as carrying nothing, no box",
+              $"{stranger.IsCarrying} {stranger.CarryingCharacter == ""} {stranger.CarryingCharacterId ?? "-"} {SaveRecovery.TakeNotices().Count}", "False True - 0");
+        CharacterFiles.ForgetAll();
+        hob.Format = Character.RecordFormat; hob.Id = Id(0xABCDEF); hob.CarryingCharacterId = Id(0x123);
         var withAll = Character.ParseRaw(JsonSerializer.Serialize(hob));
-        Check("the 0.2 fields, when set, are written and read back", $"{withAll.Format} {withAll.Id} {withAll.Review} {withAll.CarryingCharacterId}",
-              $"2 {Id(0xABCDEF)} check me {Id(0x123)}");
+        Check("the 0.2 fields, when set, are written and read back", $"{withAll.Format} {withAll.Id} {withAll.CarryingCharacterId}",
+              $"2 {Id(0xABCDEF)} {Id(0x123)}");
+        Check("there is no Review mark any more (the owner's call, 2026-11-29)", typeof(Character).GetProperty("Review") == null, true);
         Check("ItemsSeen: any order reads; written in order", Canonical(JsonNode.Parse(JsonSerializer.Serialize(Character.ParseRaw("{\"ItemsSeen\":[9,2,5,2]}")))!["ItemsSeen"]), "[2,5,9]");
     }
 

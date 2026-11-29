@@ -108,8 +108,8 @@ public static class Roster
     /// Every saved character that may be played, with its log, in record order - the port's
     /// MorgueList. Characters the roster does not know follow in file-name order, which is how the
     /// menu listed them before. The folder is scanned (Storage.CharacterFiles.Scan): a corrupted log,
-    /// and a character that waits for the Save Tool (a name to change, a review), are left out of
-    /// every list and told to the player at the main menu; a file held by something else for the
+    /// and a character whose name clashes (it waits for the Save Tool's Rename), are left out of
+    /// every list (the first told at the main menu); a file held by something else for the
     /// moment is left out of this list only.
     /// </summary>
     public static List<(string File, Character Ch)> Saved(string savesDir)

@@ -99,22 +99,37 @@ internal static class WindowChecks
         Check("...in the world's own theme (config/settings.ini: Light)", ToolPalette.IsLight, true);
         Check("...no read-only banner", main.Banner.IsVisible, false);
         var rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
-        Check("...every character listed", rows.Count, 10);
-        Check("...with its id, name and status", rows.Any(r => r.Id == tw.Id("Bob") && r.Name == "Bob" && r.Status == "needs rename"), true);
+        Check("...every character listed", rows.Count, 11);
+        Check("...with its id, name, version and status", rows.Any(r => r.Id == tw.Id("Bob") && r.Name == "Bob" && r.Version == "v0.2" && r.Status == "Name clash"), true);
         Check("...and its records", rows.First(r => r.Id == tw.Id("Aldric")).Records, "5");
+        True("the top row: Open folder..., Check, Convert..., Import..., Game folder...; per character: Rename, Upgrade, Edit, Delete, History; no Clear Review, no Bring in",
+             string.Join(",", main.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).Where(s => s != null))
+                 == "Open folder...,Check,Convert...,Import...,Game folder...,Rename...,Upgrade...,Edit...,Delete...,History...",
+             string.Join(",", main.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string)));
+        Check("the columns: Id, Name, Version, Status, Records, Last saved",
+              string.Join(",", main.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Where(t => t is "Id" or "Name" or "Version" or "Status" or "Records" or "Last saved (UTC)")),
+              "Id,Name,Version,Status,Records,Last saved (UTC)");
+        main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Aldric"));
+        Pump();
+        Check("an OK character: nothing said beside the list", main.DetailText.Text, "");
         main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Bob"));
         Pump();
-        True("choosing Bob shows why he needs a new name", main.DetailText.Text?.Contains("BOB") == true, main.DetailText.Text);
-        Check("...Rename is on, Clear Review off", (main.RenameButton.IsEnabled, main.ReviewButton.IsEnabled), (true, false));
+        True("choosing Bob shows why his name clashes", main.DetailText.Text?.Contains("BOB") == true, main.DetailText.Text);
+        Check("...Rename is on, Upgrade off", (main.RenameButton.IsEnabled, main.UpgradeButton.IsEnabled), (true, false));
         Ground("the main window", Shot(main, "main-light"), "Light");
         Theme("Dark");
         Ground("the main window", Shot(main, "main-dark"), "Dark");
         main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Gone"));
         Pump();
         Check("a corrupted log: Rename off, History on (to see where it broke)", (main.RenameButton.IsEnabled, main.HistoryButton.IsEnabled), (false, true));
-        main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Cyrus"));
+        var wren = rows.First(r => r.Id == "Wren.json");
+        main.CharacterList.SelectedItem = wren;
         Pump();
-        Check("Cyrus, to review: Clear Review on", main.ReviewButton.IsEnabled, true);
+        Check("Wren.json: v0.1 in maroon, status v0.1 in maroon; Upgrade on, Rename and History off",
+              (wren.Version, wren.Status, wren.Ink == ToolPalette.Maroon, main.UpgradeButton.IsEnabled, main.RenameButton.IsEnabled, main.HistoryButton.IsEnabled),
+              ("v0.1", "v0.1", true, true, false, false));
+        True("every status but OK in maroon", rows.All(r => (r.Status == "OK") == (r.Ink != ToolPalette.Maroon)), string.Join(", ", rows.Select(r => $"{r.Name} {r.Status}")));
+        Check("Import... off: the world has characters already", main.ImportButton.IsEnabled, false);
 
         // ---- the rename box
         main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Bob"));
@@ -230,7 +245,7 @@ internal static class WindowChecks
         Pump();
         var v01 = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
         Check("0.1 saves: read-only, a 0.1 world", (main.World?.Kind, main.Banner.IsVisible), ((WorldKind?)WorldKind.V01, true));
-        var needing = v01.FirstOrDefault(x => x.Status == "needs rename");
+        var needing = v01.FirstOrDefault(x => x.Status == "Name clash");
         True("...their characters as the conversion meets them: some need a rename",
              needing != null, string.Join(", ", v01.Select(x => $"{x.Id} {x.Status}")));
         Theme("Dark");

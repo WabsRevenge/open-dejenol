@@ -14,11 +14,16 @@ namespace OpenDejenol.SaveTool;
 /// <see cref="BuiltInConverters"/>): 0.1 to 0.2; 0.2 to 0.1 and to the original (said not yet tried in
 /// the original game itself); the original's DATA to 0.2 and to 0.1. The game folder chosen in the
 /// main window gives the tables the original's records and 0.1's races are read against.
+///
+/// With <c>importFrom</c> (the main window's Import...), the same box brings the original's DATA folder
+/// there whole into the folder open, when it has no world yet (<see cref="ToolWorld.ImportOriginal"/>):
+/// no target or destination to choose, the names asked for the same way.
 /// </summary>
 public sealed class ConvertDialog : Window
 {
     private readonly ToolWorld _world;
     private readonly string _by;
+    private readonly string? _importFrom;
     private readonly Dictionary<string, TextBox> _names = new(StringComparer.Ordinal);
     private readonly StackPanel _renames = new() { Spacing = 6 };
 
@@ -26,24 +31,29 @@ public sealed class ConvertDialog : Window
     internal TextBox Destination { get; }
     internal TextBlock Verdict { get; }
     internal Button ConvertButton { get; }
+    /// <summary>An import made: the original's saves are in the folder now.</summary>
+    internal bool Imported { get; private set; }
 
-    public ConvertDialog(ToolWorld world, string by)
+    public ConvertDialog(ToolWorld world, string by, string? importFrom = null)
     {
         _world = world;
         _by = by;
-        Title = "Convert " + world.Source;
+        _importFrom = importFrom;
+        Title = importFrom != null ? "Import " + importFrom : "Convert " + world.Source;
         Width = 620;
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ToolApp.Dress(this);
 
         string from = From;
-        var targets = SaveForms.All.Where(t => t != from && WorldConverters.Find(from, t) != null).ToList();
-        Target = new ComboBox { ItemsSource = targets, SelectedIndex = 0, MinWidth = 120 };
+        var targets = importFrom != null ? new List<string> { SaveForms.V02 } : SaveForms.All.Where(t => t != from && WorldConverters.Find(from, t) != null).ToList();
+        Target = new ComboBox { ItemsSource = targets, SelectedIndex = 0, MinWidth = 120, IsEnabled = importFrom == null };
         Destination = new TextBox { PlaceholderText = "an empty folder, or one that is not there yet", Background = ToolPalette.Field, Foreground = ToolPalette.Text };
+        if (importFrom != null) { Destination.Text = world.Source; Destination.IsReadOnly = true; }
         var browse = ToolUi.Button("Browse...", async () => await PickDestination());
+        browse.IsVisible = importFrom == null;
         Verdict = ToolUi.Text("", ToolPalette.Muted, wrap: true);
-        ConvertButton = new Button { Content = "Convert", IsDefault = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+        ConvertButton = new Button { Content = importFrom != null ? "Import" : "Convert", IsDefault = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
         var close = new Button { Content = "Close", IsCancel = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
         ConvertButton.Click += (_, _) => Run();
         close.Click += (_, _) => Close();
@@ -51,7 +61,7 @@ public sealed class ConvertDialog : Window
         Target.SelectionChanged += (_, _) => Update();
 
         var renames = _renames;
-        if (world.Kind == WorldKind.V01 && world.V01 != null)
+        if (importFrom == null && world.Kind == WorldKind.V01 && world.V01 != null)
         {
             var plan = V01Preflight.Build(world.V01, null);
             var needing = plan.NeedingRename.ToList();
@@ -87,7 +97,7 @@ public sealed class ConvertDialog : Window
         Update();
     }
 
-    private string From => _world.Kind switch { WorldKind.V01 => SaveForms.V01, WorldKind.Original => SaveForms.Original, _ => SaveForms.V02 };
+    private string From => _importFrom != null ? SaveForms.Original : _world.Kind switch { WorldKind.V01 => SaveForms.V01, WorldKind.Original => SaveForms.Original, _ => SaveForms.V02 };
 
     /// <summary>The game folder the tables are read from: the one chosen in the main window, else the one the tool was given.</summary>
     private string? GameDir => _world.GameData?.Folder ?? _world.Options.GameDir;
@@ -101,6 +111,14 @@ public sealed class ConvertDialog : Window
     {
         string? why = null;
         string dest = Destination.Text?.Trim() ?? "";
+        if (_importFrom != null)
+        {
+            why = _world.ImportRefusal();
+            Verdict.Text = why ?? "Ready to import the original's saves into this folder. The DATA folder is only read.";
+            Verdict.Foreground = why == null ? ToolPalette.Green : ToolPalette.Maroon;
+            ConvertButton.IsEnabled = why == null;
+            return why;
+        }
         if (_world.Kind == WorldKind.V01 && _world.V01 == null) why = "The 0.1 characters could not be read: " + _world.V01Error;
         else if (dest.Length == 0) why = "Choose an empty folder to write the converted saves into.";
         else if (File.Exists(dest) || (Directory.Exists(dest) && Directory.EnumerateFileSystemEntries(dest).Any())) why = "That folder is not empty: a conversion never writes over anything.";
@@ -142,15 +160,18 @@ public sealed class ConvertDialog : Window
     {
         if (Update() != null) return new ConvertOutcome { Status = ConvertStatus.SourceUnreadable, Error = Verdict.Text };
         var converter = WorldConverters.Find(From, To);
-        ConvertOutcome outcome = converter == null
+        ConvertOutcome outcome = _importFrom != null ? _world.ImportOriginal(_importFrom, Renames(), _by)
+            : converter == null
             ? new ConvertOutcome { Status = ConvertStatus.SourceUnreadable, Error = $"There is no conversion from {From} to {To}. Nothing was written." }
             : converter.Convert(new ConvertRequest
             {
                 From = From, To = To, Source = _world.Source, Destination = Destination.Text!.Trim(), GameDir = GameDir, Renames = Renames(), By = _by,
             });
+        Imported |= _importFrom != null && outcome.Status == ConvertStatus.Done;
         Verdict.Text = outcome.Status == ConvertStatus.Done
-            ? "Converted, and read back equal to the source. " + string.Join(" ", outcome.Report)
+            ? (_importFrom != null ? "Imported, and read back equal to the original's saves. " : "Converted, and read back equal to the source. ") + string.Join(" ", outcome.Report)
             : outcome.Error ?? outcome.Status.ToString();
+        if (Imported) ConvertButton.IsEnabled = false;
         // the target cannot hold some names (0.2 to 0.1 or the original, the original's to 0.2): a box for
         // each new name, and Convert again
         if (outcome.Status == ConvertStatus.RenamesNeeded && outcome.Renames.Count > 0)

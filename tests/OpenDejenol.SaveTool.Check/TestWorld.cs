@@ -16,11 +16,13 @@ namespace SaveToolCheck;
 /// <item>Brenna: OK, in Aldric's party;</item>
 /// <item>Bob and BOB: the same name ignoring case, both needing a rename;</item>
 /// <item>"Zed" with a zero-width space after it: a name with an invisible character;</item>
-/// <item>Cyrus: a Review set by the converter;</item>
+/// <item>Cyrus: OK, nothing in particular;</item>
 /// <item>Éowyn (precomposed): for the NFC check;</item>
 /// <item>Dara: OK, but her log's last line cut short (a torn tail);</item>
 /// <item>Gone: a corrupted log (a hash changed on its second line);</item>
-/// <item>notes.txt: a file in characters/ that is no log.</item>
+/// <item>notes.txt: a file in characters/ that is no log;</item>
+/// <item>Wren.json: a 0.1 character's file copied in (a v0.1 character);</item>
+/// <item>.DS_Store: the Finder's hidden file, which is no character and nothing to the list.</item>
 /// </list>
 /// The ids are drawn from a seeded source, so they are the same every run.
 /// </summary>
@@ -48,14 +50,13 @@ internal sealed class TestWorld
         var ids = CharacterIdSource.Seeded(2811);
         var t = Start;
         var options = new CharacterLogOptions { By = "0.2.0", Clock = () => (t = t.AddSeconds(1)) };
-        CharacterLog Make(string name, string json, string? review = null)
+        CharacterLog Make(string name, string json)
         {
             string id = ids.Next(x => w.Ids.ContainsValue(x));
             w.Ids[name] = id;
             var o = (JObject)JNode.Parse(json);
             var members = o.Members.ToList();
             members.Add(new("Name", new JString(name)));
-            if (review != null) members.Add(new("Review", new JString(review)));
             return CharacterLog.Create(Path.Combine(folder.CharactersDir, id + CharacterLog.Extension), id, new JObject(members), "converted from 0.1", name + ".json", options);
         }
         string Body(string race, int gold) =>
@@ -72,7 +73,7 @@ internal sealed class TestWorld
         Make("Bob", Body("Tallkin", 10));
         Make("BOB", Body("Tallkin", 20));
         Make("Zed​", Body("Plainfolk", 30));
-        Make("Cyrus", Body("Plainfolk", 40), review: "this character's file was shared with the Kaizen mod's file; its progress may have been overwritten");
+        Make("Cyrus", Body("Plainfolk", 40));
         Make("Éowyn", Body("Tallkin", 50));
         var dara = Make("Dara", Body("Stoutling", 60));
         dara.Append(Set(dara.State, "GoldOnHand", "61"), "autosave");
@@ -85,6 +86,9 @@ internal sealed class TestWorld
         char was = text[at];
         File.WriteAllText(w.LogPath("Gone"), text[..at] + (was == '0' ? '1' : '0') + text[(at + 1)..], new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(folder.CharactersDir, "notes.txt"), "not a character");
+        // a 0.1 character's file copied in, and the Finder's own file, which is nothing
+        File.WriteAllText(Path.Combine(folder.CharactersDir, "Wren.json"), "{\"Name\":\"Wren\"," + Body("Tallkin", 80)[1..]);
+        File.WriteAllText(Path.Combine(folder.CharactersDir, ".DS_Store"), "Finder");
 
         // the world files, through the game's codecs
         var order = new[] { "Aldric", "Brenna", "Bob", "BOB", "Zed​", "Cyrus", "Éowyn", "Dara", "Gone" };

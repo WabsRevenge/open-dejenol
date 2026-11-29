@@ -12,12 +12,32 @@ namespace Mordor.App;
 /// without asking - there is nothing for the player to decide, and 0.2 cannot play 0.1 files - and then
 /// told so in one box, and a folder with only 0.1's settings and logs has them tidied into
 /// <c>0.1-files/</c>. A 0.2 world with 0.1 progress files beside it is played by neither: the box says
-/// so and the game closes, nothing changed. At the menu, the characters held back for the Save Tool
-/// are said with the save notices. The conversion itself is Mordor.Core's (<see cref="Converter"/>).
-/// All of it a port necessity.
+/// so and the game closes, nothing changed. Characters the conversion could not convert cleanly stay
+/// 0.1 files in <c>characters/</c>; while <c>characters/</c> holds one, a name clash or a corrupted
+/// file, one box names them and the game closes (<see cref="CharactersPlayable"/>). The conversion
+/// itself is Mordor.Core's (<see cref="Converter"/>). All of it a port necessity.
 /// </summary>
 public partial class TitleWindow
 {
+    /// <summary>
+    /// The characters the game does not start with (Storage.CharacterFiles.StartProblems, the owner's
+    /// call 2026-11-29): a 0.1 character's file, a name clash, a corrupted file in <c>characters/</c>.
+    /// With any, one box names them and says to open the Save Tool, and the game closes, writing
+    /// nothing (the app's start refused the folder, App.RefusesSaves; a lock a conversion took is let
+    /// go). True when there are none.
+    /// </summary>
+    private async Task<bool> CharactersPlayable()
+    {
+        var problems = CharacterFiles.StartProblems(SavesDir);
+        if (CharacterFiles.StartProblemsText(problems) is not string text) return true;
+        WorldLock.ReleaseForGame();
+        SafeFile.RefuseWritesUnder(SavesDir);
+        CrashLog.Note($"the saves folder {SavesDir} has characters the game does not start with ({string.Join(", ", problems.Select(p => p.File + " " + p.StatusText))}): the game closes");
+        if (OriginalBox.CanOwn(this)) await OriginalBox.Tell(this, "Saves", text);
+        Quit();
+        return false;
+    }
+
     /// <summary>The box after a conversion: the saves upgraded, where the 0.1 files are, and what of the player's was left alone.</summary>
     public static string ConvertedText(ConversionReport r)
     {
