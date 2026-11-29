@@ -90,8 +90,22 @@ public static class GameFiles
     public static bool IsFixture(string? dir) =>
         !string.IsNullOrWhiteSpace(dir) && File.Exists(Path.Combine(dir, FixtureMarker));
 
-    /// <summary>Find a game data file in the game folder, or its DATA subfolder.</summary>
-    public static string DataFile(string gameDir, string fileName)
+    /// <summary>
+    /// The game data file every loader reads: the chosen copy's (<c>[Game data] Copy=</c> in the
+    /// saves folder's settings, <see cref="GameData.GameDataCopy.FileFor"/>) where there is one and it
+    /// has the file, and otherwise the game folder's own (<see cref="RealDataFile"/>). This is the one
+    /// place an MDATA path is built for play, so a copy chosen in Options is what the whole game
+    /// reads; nothing warns about it (docs/GAME_FILES.md, "Game data copies").
+    /// </summary>
+    public static string DataFile(string gameDir, string fileName) =>
+        GameData.GameDataCopy.FileFor(gameDir, fileName) ?? RealDataFile(gameDir, fileName);
+
+    /// <summary>
+    /// Find a game data file in the game folder, or its DATA subfolder - never a copy. What the
+    /// folder is (<see cref="Check"/>: the full game or the shareware) is decided from these alone,
+    /// and a copy is made from them.
+    /// </summary>
+    public static string RealDataFile(string gameDir, string fileName)
     {
         string path = Path.Combine(gameDir, fileName);
         return File.Exists(path) ? path : Path.Combine(gameDir, "DATA", fileName);
@@ -125,7 +139,8 @@ public static class GameFiles
             return new GameFilesCheck(full, GameFilesVerdict.NotFound, "There is no such folder.");
 
         string P(string f) => Path.Combine(full, f);
-        string D(string f) => DataFile(full, f);
+        // the game folder's own files, never a copy of them: a copy cannot make the shareware the full game
+        string D(string f) => RealDataFile(full, f);
         // the test fixture has the data files alone: no program to look for
         bool fixture = IsFixture(full);
         var missing = Required.Where(f => !(fixture && f == "MORDOR.EXE") && !File.Exists(f == "MORDOR.EXE" ? P(f) : D(f))).ToList();

@@ -26,6 +26,7 @@ namespace Mordor.Core;
 /// S/recovery/damaged/          world files that would not read, damaged characters
 /// S/recovery/last-good/        each character's last good copy (until step 6b's logs retire it)
 /// S/exports/GUILDLOG.TXT       the guild log clean's print
+/// S/gamedata/&lt;name&gt;/          an editable copy of the game data and its set.json (GameDataCopy)
 /// S/world.lock                 present while a game has the world open (WorldLock)
 /// </code>
 /// The 0.1 layout - everything at the top of the folder - is <see cref="V01"/>'s, kept for reading a
@@ -75,6 +76,10 @@ public sealed class SaveFolder
     public const string RecoveryName = "recovery";
     public const string ExportsName = "exports";
     public const string LockName = "world.lock";
+    /// <summary>The copies of the game data (GameDataCopy), one folder each.</summary>
+    public const string GameDataName = "gamedata";
+    /// <summary>What a copy of the game data was made from: the source files' hashes (GameDataCopy).</summary>
+    public const string GameDataSetName = "set.json";
 
     /// <summary>
     /// A character's file ends so, and the folder's characters are listed by <see cref="CharacterPattern"/>.
@@ -334,6 +339,15 @@ public sealed class SaveFolder
 
     /// <summary>The folder Options' Backup and Restore start in, and the import's copies go under.</summary>
     public string BackupDir => BackupsDir;
+
+    /// <summary>Where the copies of the game data are, <c>gamedata/</c> (GameDataCopy). Only named here.</summary>
+    public string GameDataDir => Path.Combine(Dir, GameDataName);
+
+    /// <summary>One copy of the game data, <c>gamedata/&lt;name&gt;/</c>; the name is GameDataCopy's to check.</summary>
+    public string GameDataCopyDir(string name) => Path.Combine(GameDataDir, name);
+
+    /// <summary>A copy's record of what it was made from, <c>gamedata/&lt;name&gt;/set.json</c>.</summary>
+    public string GameDataSetFile(string name) => Path.Combine(GameDataCopyDir(name), GameDataSetName);
 
     /// <summary>The import's copy of the world taken at <paramref name="now"/> (SaveImport.Backup), before any second one's "-2".</summary>
     public string BeforeImportDir(DateTime now) => Path.Combine(BackupsDir, BeforeImportPrefix + Stamp(now));
