@@ -12,18 +12,20 @@ public static partial class SelfCheckProbe
     /// is not used. The fixture's unread bytes are first given values of their own, so that "left as
     /// they were" is tested against something other than noughts.
     ///
-    /// Copying leaves the source as it was (hash, size, times); set.json records the sources; every
-    /// editable field of every table is patched in turn and read back through the game's own loader,
-    /// with only that field's bytes changed and only that value different; names move the rest of their
-    /// record; out-of-range values, read-only fields and names that do not fit are refused, changing
-    /// nothing; GameFiles.DataFile answers the chosen copy, the tables and a character's gear see the
-    /// edit, and switching back answers the game folder's files again; the full/shareware check never
-    /// looks at a copy; a copy from another game folder is used all the same; deleting takes the copy's
-    /// own files and nothing else.
+    /// A copy is a folder under gamedata/ the player made by copying files (the owner's call,
+    /// 2026-11-29): any such folder is listed, one whose name is refused is not; every editable field of
+    /// every table is patched in turn and read back through the game's own loader, with only that
+    /// field's bytes changed and only that value different; names move the rest of their record;
+    /// out-of-range values, read-only fields and names that do not fit are refused, changing nothing;
+    /// GameFiles.DataFile answers the chosen copy, the tables and a character's gear see the edit, and
+    /// switching back answers the game folder's files again; a copy holding only MDATA3 gives its MDATA3
+    /// and the game folder's other files, and a set.json from before is ignored and left alone; the
+    /// full/shareware check never looks at a copy; a copy from another game folder is used all the
+    /// same; the game folder's files are as they were at the end.
     /// </summary>
     private static void GameDataChecks(string dir)
     {
-        Console.WriteLine("\ngame data copies: made, edited in place field by field, played on, and the game folder left alone (GameDataCopy, GameDataTable)");
+        Console.WriteLine("\ngame data copies: folders the player made, listed, edited in place field by field, played on, and the game folder left alone (GameDataCopy, GameDataTable)");
         string root = Path.Combine(Path.GetTempPath(), "OpenDejenol-gamedata-" + Guid.NewGuid().ToString("N")[..8]);
         string game = Path.Combine(root, "game"), saves = Path.Combine(root, "saves");
         string? savesWas = Environment.GetEnvironmentVariable(Saves.EnvDir);
@@ -37,22 +39,22 @@ public static partial class SelfCheckProbe
             Environment.SetEnvironmentVariable(Saves.EnvDir, saves);
             Check("game data: the scratch saves folder is the one in use", Path.GetFullPath(Saves.DirFor(game)), Path.GetFullPath(saves));
 
-            // ---- making a copy: the source only read
+            // ---- a copy: a folder under gamedata/ the player made by copying files into it
             var source = SourceState(game);
-            var copy = GameDataCopy.Make(game, saves, "My edits");
-            Check("game data: making a copy leaves the game folder's files as they were (hash, size, written, created)", SourceState(game) == source, true);
+            Check("game data: no gamedata/ folder: no copy", GameDataCopy.List(saves).Count, 0);
+            var copy = new GameDataCopyInfo("My edits", CopyIn(game, saves, "My edits"));
             Check("game data: the copy is gamedata/<name>/ in the saves folder", copy.Dir, new SaveFolder(saves).GameDataCopyDir("My edits"));
-            Check("game data: it holds MDATA1, 2, 3, 5 and 11, byte for byte the game folder's",
-                  string.Join(" ", GameDataCopy.Files.Select(f => File.Exists(Path.Combine(copy.Dir, f)) && File.ReadAllBytes(Path.Combine(copy.Dir, f)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(game, f))))),
-                  "True True True True True");
-            Check("game data: set.json records each source's SHA-256 and size",
-                  string.Join(" ", GameDataCopy.Files.Select(f => copy.Sources.FirstOrDefault(s => s.File == f) is { } s
-                      && s.Sha256 == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(game, f)))) && s.Size == new FileInfo(Path.Combine(game, f)).Length)),
-                  "True True True True True");
             var listed = GameDataCopy.List(saves);
-            Check("game data: the copy is listed, read back from its set.json", string.Join("|", listed.Select(c => $"{c.Name} {c.Sources.Count}")), "My edits 5");
-            Check("game data: ...made from this game folder", GameDataCopy.FromThisGame(listed[0], game), true);
-            Check("game data: a second copy of the same name, in any case, is refused", Refused(() => GameDataCopy.Make(game, saves, "MY EDITS")), "There is already a copy called \"MY EDITS\".");
+            Check("game data: the folder is listed as a copy, with nothing written into it",
+                  $"{string.Join("|", listed.Select(c => $"{c.Name} {c.Dir == copy.Dir}"))} {string.Join(",", Directory.GetFiles(copy.Dir).Select(Path.GetFileName).Order(StringComparer.Ordinal))}",
+                  "My edits True MDATA1.MDR,MDATA11.MDR,MDATA2.MDR,MDATA3.MDR,MDATA5.MDR");
+            Directory.CreateDirectory(Path.Combine(new SaveFolder(saves).GameDataDir, "con"));
+            Directory.CreateDirectory(Path.Combine(new SaveFolder(saves).GameDataDir, "Empty one"));
+            Check("game data: any folder is a copy, an empty one too; a folder whose name is refused is not",
+                  string.Join(",", GameDataCopy.List(saves).Select(c => c.Name)), "Empty one,My edits");
+            Check("game data: ...and it cannot be chosen", GameDataCopy.Choose(saves, "con"), false);
+            Directory.Delete(Path.Combine(new SaveFolder(saves).GameDataDir, "con"));
+            Directory.Delete(Path.Combine(new SaveFolder(saves).GameDataDir, "Empty one"));
             Check("game data: names refused: empty, a slash, a leading space, a trailing dot, a device, too long",
                   string.Join(" | ", new[] { "", "a/b", " x", "x.", "con", new string('n', GameDataCopy.MaxNameLength + 1) }.Select(n => GameDataCopy.NameRefusal(n) == null ? "taken" : "refused")),
                   "refused | refused | refused | refused | refused | refused");
@@ -81,19 +83,9 @@ public static partial class SelfCheckProbe
                   "True True");
 
             PlayChecks(game, saves);
+            PartChecks(game, saves);
             GateChecks(game, saves, copy.Dir, root);
             OtherFolderChecks(game, saves, root);
-
-            // ---- deleting: the copy's own files only
-            GameDataCopy.Choose(saves, "My edits");
-            File.WriteAllText(Path.Combine(copy.Dir, "notes.txt"), "the player's own");
-            Check("game data: delete a copy", GameDataCopy.Delete(saves, "My edits"), true);
-            Check("game data: ...its data files and set.json gone, the player's own file left, and the folder with it",
-                  $"{GameDataCopy.Files.Count(f => File.Exists(Path.Combine(copy.Dir, f)))} {File.Exists(new SaveFolder(saves).GameDataSetFile("My edits"))} {File.Exists(Path.Combine(copy.Dir, "notes.txt"))}",
-                  "0 False True");
-            Check("game data: ...no longer listed, and the setting back to the game folder's own files",
-                  $"{string.Join(",", GameDataCopy.List(saves).Select(c => c.Name))}|{GameDataCopy.Chosen(saves)}|{GameFiles.DataFile(game, "MDATA3.MDR") == GameFiles.RealDataFile(game, "MDATA3.MDR")}",
-                  "Other|" + "|True");
             Check("game data: after all of it the game folder's files are as they were", SourceState(game) == source, true);
         }
         finally
@@ -103,6 +95,18 @@ public static partial class SelfCheckProbe
             // the game folder's tables back, for anything after this section
             Mdata1.LoadFrom(dir); RaceData.LoadFrom(dir); GuildData.LoadFrom(dir);
         }
+    }
+
+    /// <summary>
+    /// A copy made as the player makes one: the folder <c>gamedata/&lt;name&gt;/</c> and the game folder's
+    /// <paramref name="files"/> (all five when none are named) copied into it. Its folder.
+    /// </summary>
+    private static string CopyIn(string game, string saves, string name, params string[] files)
+    {
+        string dir = new SaveFolder(saves).GameDataCopyDir(name);
+        Directory.CreateDirectory(dir);
+        foreach (string f in files.Length > 0 ? files : GameDataCopy.Files) File.Copy(GameFiles.RealDataFile(game, f), Path.Combine(dir, f));
+        return dir;
     }
 
     /// <summary>What an action threw, or "none".</summary>
@@ -350,7 +354,7 @@ public static partial class SelfCheckProbe
     private static void PlayChecks(string game, string saves)
     {
         // a copy of its own, with none of the field checks' edits in it
-        string copyDir = GameDataCopy.Make(game, saves, "Play").Dir;
+        string copyDir = CopyIn(game, saves, "Play");
         string real3 = GameFiles.RealDataFile(game, "MDATA3.MDR");
         var items = GameDataTable.Open(copyDir, GameDataKind.Items);
         int swordRow = Enumerable.Range(0, items.Count).First(r => items.Name(r) == "Test Sword");
@@ -399,10 +403,46 @@ public static partial class SelfCheckProbe
         settings.Set("Game data", "Copy", "Gone away");
         settings.Write(new SaveFolder(saves).SettingsFile);
         Check("game data: a setting naming a copy that is not there reads the game folder's files", GameFiles.DataFile(game, "MDATA3.MDR"), real3);
+        // the chosen copy's folder taken away by the player: the game folder's files, the setting left as it is
         GameDataCopy.Choose(saves, "Play");
-        Check("game data: deleting the chosen copy puts the setting back to the game folder's files",
-              $"{GameDataCopy.Delete(saves, "Play")} {Directory.Exists(copyDir)} '{GameDataCopy.Chosen(saves)}' {GameFiles.DataFile(game, "MDATA3.MDR") == real3}", "True False '' True");
+        foreach (string f in GameDataCopy.Files) File.Delete(Path.Combine(copyDir, f));
+        Directory.Delete(copyDir);
+        Check("game data: the chosen copy's folder gone: the game folder's files read, the setting as it was, the copy no longer listed",
+              $"{GameFiles.DataFile(game, "MDATA3.MDR") == real3} '{GameDataCopy.Chosen(saves)}' {GameDataCopy.List(saves).Any(c => c.Name == "Play")}", "True 'Play' False");
+        GameDataCopy.Choose(saves, "");
         Mdata1.LoadFrom(game); RaceData.LoadFrom(game); GuildData.LoadFrom(game);
+    }
+
+    /// <summary>
+    /// A copy holding one file: listed, and chosen, that file the copy's and the others the game
+    /// folder's. A set.json from an earlier version beside it is ignored and left as it is.
+    /// </summary>
+    private static void PartChecks(string game, string saves)
+    {
+        string dir = CopyIn(game, saves, "Items only", "MDATA3.MDR");
+        string setJson = Path.Combine(dir, "set.json");
+        const string oldSet = "{ \"Format\": 1, \"Name\": \"Items only\", \"Files\": [] }";
+        File.WriteAllText(setJson, oldSet);
+        var items = GameDataTable.Open(dir, GameDataKind.Items);
+        int swordRow = Enumerable.Range(0, items.Count).First(r => items.Name(r) == "Test Sword");
+        items.Set(swordRow, "Def", 55);
+        items.Save();
+        Check("game data: a folder with only MDATA3 copied in is listed", GameDataCopy.List(saves).Any(c => c.Name == "Items only" && c.Dir == dir), true);
+        Check("game data: ...its other tables are not opened from it", Refused(() => GameDataTable.Open(dir, GameDataKind.Monsters)), "The copy has no MDATA5.MDR.");
+        Check("game data: ...chosen", GameDataCopy.Choose(saves, "Items only"), true);
+        Check("game data: ...DataFile answers its MDATA3, and the game folder's MDATA1, 2, 5 and 11",
+              string.Join(" ", GameDataCopy.Files.Select(f => GameFiles.DataFile(game, f) == (f == "MDATA3.MDR" ? Path.Combine(dir, f) : GameFiles.RealDataFile(game, f)))),
+              "True True True True True");
+        Check("game data: ...the game reads the copy's item and the game folder's monsters",
+              $"{MdrLoader.LoadItems(GameFiles.DataFile(game, "MDATA3.MDR")).First(i => i.Name == "Test Sword").Def} {MdrLoader.LoadMonsters(GameFiles.DataFile(game, "MDATA5.MDR")).Count == FixtureGame.Monsters().Count}",
+              "55 True");
+        Check("game data: the set.json from before is ignored and left as it was",
+              $"{File.Exists(setJson) && File.ReadAllText(setJson) == oldSet} {string.Join(",", Directory.GetFiles(dir).Select(Path.GetFileName).Order(StringComparer.Ordinal))}",
+              "True MDATA3.MDR,set.json");
+        GameDataCopy.Choose(saves, "");
+        File.Delete(setJson);
+        File.Delete(Path.Combine(dir, "MDATA3.MDR"));
+        Directory.Delete(dir);
     }
 
     /// <summary>The full/shareware check reads the game folder alone, whatever copy is chosen.</summary>
@@ -435,10 +475,9 @@ public static partial class SelfCheckProbe
         var changed = FixtureGame.Items();
         changed.First(i => i.Name == "Test Sword").Def = 77;
         MdrWriter.WriteItems(Path.Combine(other, "MDATA3.MDR"), changed, FixtureGame.Version);
-        var copy = GameDataCopy.Make(other, saves, "Other");
-        Check("game data: a copy made from another game folder is not this folder's, and is listed all the same",
-              $"{GameDataCopy.FromThisGame(copy, game)} {GameDataCopy.FromThisGame(copy, other)} {string.Join(",", GameDataCopy.List(saves).Select(c => c.Name))}",
-              "False True My edits,Other");
+        CopyIn(other, saves, "Other");
+        Check("game data: a copy made from another game folder is listed like any other",
+              string.Join(",", GameDataCopy.List(saves).Select(c => c.Name)), "My edits,Other");
         Check("game data: ...chosen, the game reads it", $"{GameDataCopy.Choose(saves, "Other")} {MdrLoader.LoadItems(GameFiles.DataFile(game, "MDATA3.MDR")).First(i => i.Name == "Test Sword").Def}", "True 77");
         GameDataCopy.Choose(saves, "");
     }

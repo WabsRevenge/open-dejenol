@@ -89,7 +89,7 @@ public sealed class GameDataEditor : Window
     /// <summary>A table of the game folder's own files, only shown.</summary>
     internal static GameDataEditor ForGameFolder(string gameDir, GameDataKind kind) =>
         new(gameDir, isCopy: false, writable: false,
-            readOnlyWhy: "These are the game folder's own files: the tool only reads them. Make a copy on the Game data page to edit.",
+            readOnlyWhy: "These are the game folder's own files: the tool only reads them.",
             backup: null, "the game folder's own files", kind);
 
     private GameDataEditor(string dir, bool isCopy, bool writable, string? readOnlyWhy, Func<BackupTaken>? backup, string source, GameDataKind kind)

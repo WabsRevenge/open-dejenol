@@ -68,7 +68,10 @@ static class GameDataOptionsCheck
             Check("no copy: the game's own files alone, greyed", $"{Items(box)} {box?.SelectedIndex} {box?.IsEnabled}", "The game's own files 0 False");
             open.Close(); Pump(); open = null;
 
-            GameDataCopy.Make(game, saves, "Hard mode");
+            // a copy made as the player makes one: a folder under gamedata/ and the files copied into it
+            string copyDir = new SaveFolder(saves).GameDataCopyDir("Hard mode");
+            Directory.CreateDirectory(copyDir);
+            foreach (string f in GameDataCopy.Files) File.Copy(GameFiles.RealDataFile(game, f), Path.Combine(copyDir, f));
             open = new OptionsWindow(new GameOptions(), game);
             open.Show(); Pump();
             box = Choice(open);

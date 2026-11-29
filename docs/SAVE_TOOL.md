@@ -7,7 +7,7 @@ Two programs come with the game to look after them, in the game's own folder:
 - **OpenDejenol Save Tool** (`OpenDejenol.SaveTool`), a window: open a world, see its characters,
   rename one, clear a review, read a character's history, check the world, convert saves; edit it:
   a character's fields, the parties, the world's files, with the mods' files and the backups shown;
-  make, choose and edit copies of the game data.
+  choose and edit copies of the game data.
 - **odj-save**, its command line: `convert`, `check`, `inspect`, `history`.
 
 **Status: steps 10a, 12 and 13 of the 0.2 saves work.** What is here: opening a world (with its
@@ -178,26 +178,20 @@ a character carrying a body is refused (the body stays in its own world). It is 
 
 ## Game data
 
-The **Game data** page (beside Characters, for a 0.2 world in a folder) looks after the editable
-copies of the game data in the world's saves folder, `S/gamedata/<name>/` (docs/GAME_FILES.md,
-"Game data copies"; design 10.2). Its list has the game folder's own files first, then each copy by
-name, when it was made (UTC) and whether from **this game folder** (its `set.json` hashes are this
-folder's files as they are now) or **another game folder**, and **played on** beside the one the
-game plays on (`config/settings.ini`, `[Game data] Copy=`, as Options chooses it).
+The **Game data** page (beside Characters, for a 0.2 world in a folder) lists the copies of the
+game data in the world's saves folder, `S/gamedata/<name>/` (docs/GAME_FILES.md, "Game data
+copies"; design 10.2). A copy is a folder the player makes there and copies MDATA files into from
+the game folder; the tool neither makes nor deletes one (the owner's call, 2026-11-29), and the page
+says where they go in one line under the list. The list has the game folder's own files first, then
+each copy by name, and **played on** beside the one the game plays on (`config/settings.ini`,
+`[Game data] Copy=`, as Options chooses it). It is read again each time the page is shown. The game
+folder is the one the tool was given or finds, as for 0.1 saves; the page names it, and its files
+are only ever opened for reading.
 
-- **Make copy**: the game folder's MDATA1, 2, 3, 5 and 11 copied into a new copy (`GameDataCopy.Make`).
-  The name is checked as it is typed (1 to 40 letters, digits, spaces and `- _ . ( ) '`; not a
-  device name; not a copy's already, in any case). The game folder is the one the tool was given or
-  finds, as for 0.1 saves; the page names it, and without one no copy can be made (the copies there
-  can still be edited). Its files are only ever opened for reading.
 - **Play on this**: the game plays on that copy from now on, or on the game folder's own files
   (`GameDataCopy.Choose`), the same setting Options writes.
-- **Delete...**: after asking, and after an event backup of the world
-  (`backups/before-gamedata-delete-<stamp>.zip`), the copy's five files and `set.json`, then its
-  folder if nothing else is in it (`GameDataCopy.Delete`). A copy the game played on puts the game
-  back on the game folder's own files.
-- **Items, Monsters, Spells, Races, Guilds** open the editor on that table of the copy chosen, or
-  show the game folder's own files read-only.
+- **Items, Monsters, Spells, Races, Guilds** open the editor on that table of the copy chosen (on
+  when the copy holds the table's file), or show the game folder's own files read-only.
 
 **The editor** (a window per copy; its five tables on tabs) lists a table's records, searchable by a
 part of the name in any case or by the number they are known by (the `Id` of items, monsters and
@@ -220,12 +214,12 @@ or by another program - is not written: the editor says so in a box ("has change
 read it ... close this editor, open the copy again"), and keeps the edits shown but unsaved. Closing
 with edits not saved asks first.
 
-Only a copy is ever opened for writing (`GameDataTable.Open` refuses a game folder or a folder with
-no `set.json`). The game folder's own files, and the copies of a world open read-only (a game has it,
-or it was opened read-only), are read once with read access only and shown with every box
-read-only and no Save (`GameDataTable.FromBytes`); Make, Play on this and Delete are off there.
-Making a copy, a copy chosen and a copy edited change nothing in the game folder: the checks hold
-its files' hashes, sizes and written and created times the same from start to end.
+Only a copy is ever opened for writing (`GameDataTable.Open` refuses a game folder or a folder not
+in a `gamedata` folder). The game folder's own files, and the copies of a world open read-only (a
+game has it, or it was opened read-only), are read once with read access only and shown with every
+box read-only and no Save (`GameDataTable.FromBytes`); Play on this is off there. A copy chosen and
+a copy edited change nothing in the game folder: the checks hold its files' hashes, sizes and
+written and created times the same from start to end.
 
 ## odj-save
 
@@ -323,8 +317,8 @@ report), checks the editor on a world of characters made by `Character.Create` a
 (each edit read back through the game's own loaders: the value changed and nothing else, one record
 with its cause and detail, the backup taken first and holding the world as it was; each of the game's
 rules refusing with nothing written; held-back characters, read-only, the lock, no game data; delete
-and bring in), the Game data page and its editors on the FixtureGame (copies made, chosen and
-deleted; a field of each table edited, saved and read back by the game's own `MdrLoader` with every
+and bring in), the Game data page and its editors on the FixtureGame (copies the player made listed and chosen,
+one holding only MDATA3; no Make, Delete or name box; a field of each table edited, saved and read back by the game's own `MdrLoader` with every
 other byte the same; the refusals; races and guilds saved together; a save over a file saved
 meanwhile refused; the game folder's files the same from start to end; `--only gamedata` alone),
 runs odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code, drives the windows

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -18,8 +19,9 @@ namespace SaveToolCheck;
 
 /// <summary>
 /// The Game data page and its editors (docs/SAVE_TOOL.md, "Game data"), headless, on a 0.2 world and
-/// the invented FixtureGame: copies made (and names refused), chosen, deleted after a backup; in each
-/// of the five tables a field edited through the editor and saved, the file read back by the game's
+/// the invented FixtureGame: no name box, Make or Delete; copies the player made (folders under
+/// gamedata/, one holding only MDATA3 and a set.json from before) listed and chosen; in each of the
+/// five tables a field edited through the editor and saved, the file read back by the game's
 /// own MdrLoader with that value and every other byte as it was; a name edited; the refusals - out of
 /// range, not whole, read only, a name too long, a race's name - shown in their boxes and keeping Save
 /// off; races and guilds saved together; a save over a file saved meanwhile refused; the game folder's
@@ -63,7 +65,7 @@ internal static class GameDataChecks
 
     public static void Run(string scratch, string? shots)
     {
-        Section("the Game data page and its editors: copies made, chosen, edited, deleted; the game folder only read (OpenDejenol.SaveTool)");
+        Section("the Game data page and its editors: copies the player made, chosen, edited; the game folder only read (OpenDejenol.SaveTool)");
         _shots = shots;
         if (Application.Current == null)
             AppBuilder.Configure<ToolApp>().UseSkia().UseHarfBuzz()
@@ -86,29 +88,30 @@ internal static class GameDataChecks
             Check("the page lists the game folder's own files, played on, and no copy yet",
                   string.Join("|", page.Rows.Select(r => $"{r.Name} {r.Played} {r.Copy == null}")), "The game folder's own files True True");
 
-            // ---- making copies
-            Check("make: names refused - empty, a slash, a device, too long",
-                  string.Join(" | ", new[] { "", "a/b", "con", new string('n', GameDataCopy.MaxNameLength + 1) }.Select(n => page.MakeRefusal(n) == null ? "taken" : "refused")),
-                  "refused | refused | refused | refused");
-            page.NameBox.Text = "a/b";
-            Pump();
-            Check("...the name box says why as it is typed, Make off", (page.NameVerdict.Text, page.MakeButton.IsEnabled), (GameDataCopy.NameRefusal("a/b"), false));
-            page.NameBox.Text = "My edits";
-            Pump();
-            Check("...a free name: Make on", (page.NameVerdict.Text, page.MakeButton.IsEnabled), ("\"My edits\" is free.", true));
-            Check("make the copy \"My edits\"", page.MakeCopy("My edits"), null);
-            Check("make \"Hard mode\" and \"Scratch\"", $"{page.MakeCopy("Hard mode")} {page.MakeCopy("Scratch")}".Trim(), "");
-            Check("...the same name again, in any case, refused", page.MakeCopy("MY EDITS"), "There is already a copy called \"MY EDITS\".");
+            // ---- the copies: folders the player made, the tool neither makes nor deletes one
+            Check("the page has no name box, no Make and no Delete: its buttons are Play on this and the tables",
+                  $"{page.GetLogicalDescendants().OfType<TextBox>().Count()} {string.Join(",", page.GetLogicalDescendants().OfType<Button>().Select(b => b.Content))}",
+                  "0 Play on this,Items,Monsters,Spells,Races,Guilds");
+            Check("...one line says where a copy goes", page.WhereText.Text,
+                  $"A copy is a folder you make in {folder.GameDataDir}{Path.DirectorySeparatorChar}, holding the MDATA files to change, copied from the game folder.");
+            CopyIn(game, dir, "My edits");
+            CopyIn(game, dir, "Hard mode");
             string other = Path.Combine(scratch, "game-other");
             FixtureGame.Write(other);
             var b2 = File.ReadAllBytes(Path.Combine(other, "MDATA2.MDR"));
             b2[^1] ^= 0x5A;
             File.WriteAllBytes(Path.Combine(other, "MDATA2.MDR"), b2);
-            GameDataCopy.Make(other, dir, "From elsewhere");
+            CopyIn(other, dir, "From elsewhere");
+            string partDir = CopyIn(game, dir, "Items only", "MDATA3.MDR");
+            File.WriteAllText(Path.Combine(partDir, "set.json"), "{ \"Format\": 1 }");
             page.Fill();
-            Check("the copies listed by name, each made from this game folder or another",
-                  string.Join("|", page.Rows.Skip(1).Select(r => $"{r.Name}: {r.From}")),
-                  "From elsewhere: another game folder|Hard mode: this game folder|My edits: this game folder|Scratch: this game folder");
+            Check("the copies the player made listed by name", string.Join("|", page.Rows.Skip(1).Select(r => r.Name)), "From elsewhere|Hard mode|Items only|My edits");
+            page.CopyList.SelectedItem = page.Rows.First(r => r.Name == "Items only");
+            Pump();
+            Check("a copy holding only MDATA3: only its Items table opens, and it says what it holds",
+                  $"{string.Join(",", page.OpenButtons.Where(b => b.Value.IsEnabled).Select(b => b.Key))} {page.DetailText.Text?.Contains("It holds MDATA3.MDR.")}", "Items True");
+            Check("...chosen with Play on this", $"{page.Choose("Items only")}|{GameDataCopy.Chosen(dir)}", "|Items only");
+            Check("...the set.json from before left as it was", File.ReadAllText(Path.Combine(partDir, "set.json")), "{ \"Format\": 1 }");
             string copyDir = folder.GameDataCopyDir("My edits");
 
             // ---- choosing
@@ -255,25 +258,14 @@ internal static class GameDataChecks
                 }
             }
 
-            // ---- deleting, after a backup
-            Check("Delete \"Scratch\"", page.DeleteCopy("Scratch"), null);
-            Check("...gone from the list and the folder", $"{page.Rows.Any(r => r.Name == "Scratch")} {Directory.Exists(folder.GameDataCopyDir("Scratch"))}", "False False");
-            Check("...a backup taken before it", Directory.GetFiles(folder.BackupsDir, "before-gamedata-delete-*.zip").Length, 1);
-            page.Choose("Hard mode");
-            Check("Delete the copy played on: the game back on its own files", $"{page.DeleteCopy("Hard mode")}|{GameDataCopy.Chosen(dir)}|{page.Rows[0].Played}", "||True");
-            Check("Delete a copy that is not there: refused", page.DeleteCopy("Hard mode"), "There is no copy called \"Hard mode\".");
-            page.Choose("My edits");
-
             // ---- a world open read-only changes nothing
             using (var ro = ToolWorld.Open(dir, ApiChecks.Options(game, readOnly: true)))
             {
                 var rp = GameDataPage.For(ro)!;
-                Check("a world open read-only: Make, Play on and Delete refused",
-                      $"{rp.MakeRefusal("New")?.StartsWith("This world is open read-only")} {rp.Choose("")?.StartsWith("This world is open read-only")} {rp.DeleteCopy("My edits")?.StartsWith("This world is open read-only")}",
-                      "True True True");
+                Check("a world open read-only: Play on refused", rp.Choose("")?.StartsWith("This world is open read-only"), true);
                 var rv = rp.Editor("My edits", GameDataKind.Monsters)!;
                 Check("...its copies shown read-only", (rv.Writable, rv.SetField("Hits", "1") == rv.ReadOnlyWhy, rv.Save() == rv.ReadOnlyWhy), (false, true, true));
-                Check("...and nothing changed", $"{GameDataCopy.Chosen(dir)} {GameDataCopy.List(dir).Count}", "My edits 2");
+                Check("...and nothing changed", $"{GameDataCopy.Chosen(dir)} {GameDataCopy.List(dir).Count}", "My edits 4");
             }
         }
         Check("after all of it the game folder's files are as they were (hash, size, written and created times)", SourceState(game), before);
@@ -297,9 +289,7 @@ internal static class GameDataChecks
         Check("the main window has the Game data page, the world's theme (Light)", ToolPalette.IsLight, true);
         Shot(main, "gamedata-copies-light", "Light");
         Theme("Dark");
-        page.NameBox.Text = "con";
         Shot(main, "gamedata-copies-dark", "Dark");
-        page.NameBox.Text = "";
 
         var rows = new Dictionary<GameDataKind, int> { [GameDataKind.Items] = 1, [GameDataKind.Monsters] = 2, [GameDataKind.Spells] = 1, [GameDataKind.Races] = 1, [GameDataKind.Guilds] = 0 };
         foreach (var kind in GameDataEditor.Kinds)
@@ -325,6 +315,18 @@ internal static class GameDataChecks
         gv.Close();
         main.Close();
         Pump();
+    }
+
+    /// <summary>
+    /// A copy made as the player makes one: the folder <c>gamedata/&lt;name&gt;/</c> in the world and the
+    /// game folder's <paramref name="files"/> (all five when none are named) copied into it. Its folder.
+    /// </summary>
+    private static string CopyIn(string game, string world, string name, params string[] files)
+    {
+        string d = new SaveFolder(world).GameDataCopyDir(name);
+        Directory.CreateDirectory(d);
+        foreach (string f in files.Length > 0 ? files : GameDataCopy.Files) File.Copy(GameFiles.RealDataFile(game, f), Path.Combine(d, f));
+        return d;
     }
 
     /// <summary>The game folder's five files: hash, size, written and created times.</summary>

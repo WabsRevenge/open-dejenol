@@ -1,8 +1,6 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
-using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Mordor.Core;
@@ -28,37 +26,34 @@ public static class GameDataPages
 /// <summary>
 /// The Game data page (docs/SAVE_TOOL.md, "Game data"; docs/design/SAVES-0.2.md 10.2): the copies of
 /// the game data in the world's saves folder (<c>S/gamedata/&lt;name&gt;/</c>, <see cref="GameDataCopy"/>),
-/// which of them the game plays on, and the game folder's own files; make a copy from the game folder,
-/// delete one, choose the one the game plays on, and open a table of one in the editor
-/// (<see cref="GameDataEditor"/>). The game folder's files are only ever read: a copy is made by
-/// reading them, and the editor shows them read-only. A world open read-only (a game has it, or it
-/// was asked for so) lists its copies and shows them, and changes nothing.
+/// which the player makes by copying files; which of them the game plays on, and the game folder's
+/// own files; choose the one the game plays on, and open a table of one in the editor
+/// (<see cref="GameDataEditor"/>). The tool neither makes nor deletes a copy (the owner's call,
+/// 2026-11-29). The game folder's files are only ever read: the editor shows them read-only. A world
+/// open read-only lists its copies and shows them, and changes nothing.
 /// </summary>
 public sealed class GameDataPage : Border
 {
-    private static readonly GridLength[] Columns = { new(90), new(1, GridUnitType.Star), new(130), new(170) };
+    private static readonly GridLength[] Columns = { new(90), new(1, GridUnitType.Star) };
 
     /// <summary>A line of the list: a copy, or (Copy null) the game folder's own files.</summary>
-    internal sealed record CopyRow(string Name, bool Played, string Made, string From, IBrush FromInk, GameDataCopyInfo? Copy, string Details);
+    internal sealed record CopyRow(string Name, bool Played, GameDataCopyInfo? Copy, string Details);
 
     private readonly ToolWorld _world;
 
-    /// <summary>The game folder the tool was given or found (ToolOptions), or null; the copies are made from it.</summary>
+    /// <summary>The game folder the tool was given or found (ToolOptions), or null.</summary>
     internal string? GameDir { get; }
-    /// <summary>The game folder has every file a copy holds.</summary>
+    /// <summary>The game folder has every file a copy can hold, so its own files can be shown.</summary>
     internal bool GameDirUsable { get; }
     internal string SavesDir => _world.Source;
     internal bool CanWrite => !_world.ReadOnly;
 
     internal ListBox CopyList { get; }
     internal TextBlock GameDirText { get; }
+    internal TextBlock WhereText { get; }
     internal TextBlock DetailText { get; }
     internal TextBlock StatusText { get; }
-    internal TextBox NameBox { get; }
-    internal TextBlock NameVerdict { get; }
-    internal Button MakeButton { get; }
     internal Button ChooseButton { get; }
-    internal Button DeleteButton { get; }
     internal TextBlock OpenCaption { get; }
     internal IReadOnlyDictionary<GameDataKind, Button> OpenButtons { get; }
 
@@ -76,10 +71,10 @@ public sealed class GameDataPage : Border
         GameDirText = ToolUi.Text("", ToolPalette.Muted, wrap: true);
         GameDirText.Margin = new Thickness(0, 0, 0, 8);
         GameDirText.Text = GameDirUsable
-            ? $"The game folder: {GameDir}. Its files are only read: a copy is made from them, and they can be viewed here."
+            ? $"The game folder: {GameDir}. Its files are only read."
             : GameDir != null
-                ? $"The game folder {GameDir} has not every file a copy is made of ({string.Join(", ", GameDataCopy.Files)}): no copy can be made from it."
-                : "No game folder was found, so no copy can be made here. The copies already made can still be edited.";
+                ? $"The game folder {GameDir} has not every file of the game data ({string.Join(", ", GameDataCopy.Files)}): its own files cannot be shown."
+                : "No game folder was found, so its own files cannot be shown.";
 
         CopyList = new ListBox
         {
@@ -87,42 +82,20 @@ public sealed class GameDataPage : Border
             Foreground = ToolPalette.Text,
             ItemTemplate = new FuncDataTemplate<CopyRow>((r, _) => r == null ? new TextBlock() : ToolUi.Row(Columns,
                 ToolUi.Text(r.Played ? "played on" : "", ToolPalette.Green, bold: true),
-                ToolUi.Text(r.Name, r.Copy == null ? ToolPalette.Navy : ToolPalette.Text, bold: r.Copy == null),
-                ToolUi.Text(r.Made, ToolPalette.Muted),
-                ToolUi.Text(r.From, r.FromInk))),
+                ToolUi.Text(r.Name, r.Copy == null ? ToolPalette.Navy : ToolPalette.Text, bold: r.Copy == null))),
         };
         CopyList.SelectionChanged += (_, _) => ShowSelected();
         var heading = ToolUi.Row(Columns,
-            ToolUi.Text("", ToolPalette.Caption, bold: true), ToolUi.Text("Copy", ToolPalette.Caption, bold: true),
-            ToolUi.Text("Made (UTC)", ToolPalette.Caption, bold: true), ToolUi.Text("Made from", ToolPalette.Caption, bold: true));
+            ToolUi.Text("", ToolPalette.Caption, bold: true), ToolUi.Text("Copy", ToolPalette.Caption, bold: true));
         heading.Margin = new Thickness(13, 0, 13, 4);
 
-        // making a copy: its name, checked as it is typed
-        NameBox = new TextBox { Background = ToolPalette.Field, Foreground = ToolPalette.Text, MaxLength = 100, Width = 260, Watermark = "a name for the copy" };
-        NameBox.TextChanged += (_, _) => UpdateNameVerdict();
-        NameBox.KeyDown += (_, e) => { if (e.Key == Key.Enter && MakeButton!.IsEnabled) { e.Handled = true; MakeFromBox(); } };
-        MakeButton = ToolUi.Button("Make copy", () => MakeFromBox());
-        NameVerdict = ToolUi.Text("", ToolPalette.Muted, wrap: true);
-        var make = new Border
-        {
-            BorderBrush = ToolPalette.Shadow,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Margin = new Thickness(0, 8, 0, 0),
-            Padding = new Thickness(0, 8, 0, 0),
-            Child = new StackPanel
-            {
-                Spacing = 6,
-                Children =
-                {
-                    ToolUi.Text("Make an editable copy of the game folder's data (MDATA1, 2, 3, 5 and 11), named:", ToolPalette.Text, wrap: true),
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { NameBox, MakeButton } },
-                    NameVerdict,
-                },
-            },
-        };
+        // where the copies go: the one line the page says of making one
+        WhereText = ToolUi.Text(
+            $"A copy is a folder you make in {new SaveFolder(SavesDir).GameDataDir}{Path.DirectorySeparatorChar}, holding the MDATA files to change, copied from the game folder.",
+            ToolPalette.Muted, wrap: true);
+        WhereText.Margin = new Thickness(0, 6, 0, 0);
 
         ChooseButton = ToolUi.Button("Play on this", () => ChooseSelected());
-        DeleteButton = ToolUi.Button("Delete...", async () => await DeleteSelected());
         OpenCaption = ToolUi.Text("", ToolPalette.Caption, bold: true);
         var opens = new Dictionary<GameDataKind, Button>();
         var openPanel = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -144,7 +117,7 @@ public sealed class GameDataPage : Border
             Spacing = 8,
             Children =
             {
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { ChooseButton, DeleteButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { ChooseButton } },
                 OpenCaption,
                 openPanel,
                 new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0), Child = DetailText },
@@ -158,11 +131,11 @@ public sealed class GameDataPage : Border
         DockPanel.SetDock(GameDirText, Dock.Top);
         DockPanel.SetDock(heading, Dock.Top);
         DockPanel.SetDock(StatusText, Dock.Bottom);
-        DockPanel.SetDock(make, Dock.Bottom);
+        DockPanel.SetDock(WhereText, Dock.Bottom);
         left.Children.Add(GameDirText);
         left.Children.Add(heading);
         left.Children.Add(StatusText);
-        left.Children.Add(make);
+        left.Children.Add(WhereText);
         left.Children.Add(new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(1), Child = CopyList });
         var page = new DockPanel();
         DockPanel.SetDock(side, Dock.Right);
@@ -170,7 +143,8 @@ public sealed class GameDataPage : Border
         page.Children.Add(left);
         Child = page;
         Fill();
-        UpdateNameVerdict();
+        // the player makes the copies outside the tool: the list is read again each time the page is shown
+        AttachedToVisualTree += (_, _) => Fill();
     }
 
     // ------------------------------------------------------------------ the list
@@ -179,29 +153,27 @@ public sealed class GameDataPage : Border
 
     internal CopyRow? Selected => CopyList.SelectedItem as CopyRow;
 
+    /// <summary>Which of the files a copy can hold this copy has.</summary>
+    private static List<string> Held(GameDataCopyInfo c) => GameDataCopy.Files.Where(f => File.Exists(Path.Combine(c.Dir, f))).ToList();
+
     /// <summary>The list read again from the saves folder; the line chosen kept where it still is.</summary>
     internal void Fill()
     {
         string chosen = GameDataCopy.Chosen(SavesDir);
         var rows = new List<CopyRow>
         {
-            new("The game folder's own files", chosen == "", "", GameDirUsable ? "the game folder" : "(no game folder)", ToolPalette.Muted, null,
+            new("The game folder's own files", chosen == "", null,
                 GameDirUsable
-                    ? $"The game folder's own files, in {GameDir}.\nThe tool only reads them: open a table to view it, or make a copy to edit."
+                    ? $"The game folder's own files, in {GameDir}.\nThe tool only reads them."
                     : "The game folder's own files: no game folder was found, so they cannot be shown."),
         };
         foreach (var c in GameDataCopy.List(SavesDir))
         {
             bool played = string.Equals(chosen, c.Name, StringComparison.OrdinalIgnoreCase);
-            string from; IBrush ink;
-            if (!GameDirUsable) { from = "(no game folder to compare)"; ink = ToolPalette.Muted; }
-            else if (GameDataCopy.FromThisGame(c, GameDir!)) { from = "this game folder"; ink = ToolPalette.Text; }
-            else { from = "another game folder"; ink = ToolPalette.Warning; }
-            string made = c.Made.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-            rows.Add(new CopyRow(c.Name, played, made, from, ink, c,
-                $"The copy \"{c.Name}\", in gamedata/{Path.GetFileName(c.Dir)}/.\nMade {made} UTC from "
-                + (from == "another game folder" ? "another game folder's files (their hashes are not this folder's): the game plays on it all the same."
-                   : from == "this game folder" ? "this game folder's files as they are now." : "a game folder's files.")
+            var held = Held(c);
+            rows.Add(new CopyRow(c.Name, played, c,
+                $"The copy \"{c.Name}\", in gamedata/{c.Name}/.\nIt holds "
+                + (held.Count == 0 ? "none of the game data files." : string.Join(", ", held) + ".")
                 + (played ? "\nThe game plays on this copy." : "")));
         }
         string? keep = Selected?.Name;
@@ -215,87 +187,13 @@ public sealed class GameDataPage : Border
         var r = Selected;
         DetailText.Text = r?.Details ?? "";
         ChooseButton.IsEnabled = CanWrite && r != null && !r.Played;
-        DeleteButton.IsEnabled = CanWrite && r?.Copy != null;
-        bool canOpen = r != null && (r.Copy != null || GameDirUsable);
-        foreach (var b in OpenButtons.Values) b.IsEnabled = canOpen;
+        var held = r?.Copy != null ? Held(r.Copy) : null;
+        foreach (var (kind, b) in OpenButtons)
+            b.IsEnabled = r != null && (held != null ? held.Contains(GameDataFields.For(kind).File) : GameDirUsable);
         OpenCaption.Text = r?.Copy != null && CanWrite ? "Edit the copy's tables:" : "View the tables:";
     }
 
-    private void UpdateNameVerdict()
-    {
-        string name = NameBox.Text ?? "";
-        string? why = MakeRefusal(name);
-        MakeButton.IsEnabled = why == null;
-        NameVerdict.Text = name == "" && why != null && CanWrite && GameDirUsable ? "" : why ?? $"\"{name}\" is free.";
-        NameVerdict.Foreground = why == null ? ToolPalette.Green : ToolPalette.Maroon;
-    }
-
-    /// <summary>Why a copy called <paramref name="name"/> cannot be made now, or null when it can.</summary>
-    internal string? MakeRefusal(string name)
-    {
-        if (!CanWrite) return "This world is open read-only, so no copy can be made: " + _world.ReadOnlyReason;
-        if (!GameDirUsable) return "There is no game folder to make a copy from.";
-        if (GameDataCopy.NameRefusal(name) is string why) return why;
-        if (GameDataCopy.Exists(SavesDir, name)) return $"There is already a copy called \"{name}\".";
-        return null;
-    }
-
     // ------------------------------------------------------------------ the actions
-
-    /// <summary>Make a copy of the game folder's files called <paramref name="name"/>. Null when made, else why not.</summary>
-    internal string? MakeCopy(string name)
-    {
-        if (MakeRefusal(name) is string why) return why;
-        try
-        {
-            GameDataCopy.Make(GameDir!, SavesDir, name);
-        }
-        catch (Exception e)
-        {
-            return $"The copy could not be made: {e.Message}";
-        }
-        Fill();
-        CopyList.SelectedItem = Rows.FirstOrDefault(r => r.Name == name) ?? CopyList.SelectedItem;
-        Say($"Made the copy \"{name}\" of the game folder's files.");
-        return null;
-    }
-
-    private void MakeFromBox()
-    {
-        string name = NameBox.Text ?? "";
-        if (MakeCopy(name) is string why) { Say(why, ToolPalette.Maroon); return; }
-        NameBox.Text = "";
-    }
-
-    /// <summary>
-    /// Delete the copy called <paramref name="name"/>, after a backup of the world: its files and
-    /// set.json, and the folder when nothing else is in it. When the game played on it, it plays on
-    /// the game folder's own files again. Null when deleted, else why not.
-    /// </summary>
-    internal string? DeleteCopy(string name)
-    {
-        if (!CanWrite) return "This world is open read-only: " + _world.ReadOnlyReason;
-        if (GameDataCopy.Find(SavesDir, name) == null) return $"There is no copy called \"{name}\".";
-        var backup = ToolBackups.Take(SavesDir, "gamedata-delete", _world.Options.Clock().ToLocalTime());
-        if (!backup.Ok) return "The backup taken before every change could not be written, so nothing was deleted: " + backup.Error;
-        bool played = string.Equals(GameDataCopy.Chosen(SavesDir), name, StringComparison.OrdinalIgnoreCase);
-        bool gone = GameDataCopy.Delete(SavesDir, name);
-        Fill();
-        if (!gone) return $"The copy \"{name}\" could not be deleted (a file of it may be open in another program).";
-        Say($"Deleted the copy \"{name}\"" + (played ? "; the game plays on the game folder's own files again." : ".")
-            + $" A backup from before it: {Path.GetFileName(backup.Path)}");
-        return null;
-    }
-
-    private async Task DeleteSelected()
-    {
-        if (Selected?.Copy is not GameDataCopyInfo c || TopLevel.GetTopLevel(this) is not Window owner) return;
-        bool played = Selected.Played;
-        if (!await ToolUi.Ask(owner, "Delete a copy",
-                $"Delete the copy \"{c.Name}\"? Its five data files and set.json are deleted, after a backup of the world."
-                + (played ? "\n\nThe game plays on it now: it will play on the game folder's own files again." : ""), "Delete", "Cancel")) return;
-        if (DeleteCopy(c.Name) is string why) { Say(why, ToolPalette.Maroon); await ToolUi.Tell(owner, "Delete a copy", why); }
-    }
 
     /// <summary>Play on the copy called <paramref name="name"/> from now on, or on the game folder's own files for "". Null when done.</summary>
     internal string? Choose(string name)

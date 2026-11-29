@@ -66,17 +66,19 @@ public sealed class GameDataTable
 
     /// <summary>
     /// The table <paramref name="kind"/> of the copy in <paramref name="copyDir"/>. Only a copy is
-    /// opened - a folder with a set.json, and not a game folder (no MORDOR.EXE, no fixture marker) -
-    /// so nothing here can ever write to the game's own files.
+    /// opened - a folder in a <c>gamedata</c> folder, and not a game folder (no MORDOR.EXE, no fixture
+    /// marker) - so nothing here can ever write to the game's own files.
     /// </summary>
     public static GameDataTable Open(string copyDir, GameDataKind kind)
     {
-        if (!File.Exists(System.IO.Path.Combine(copyDir, SaveFolder.GameDataSetName)))
-            throw new InvalidOperationException($"{copyDir} is not a copy of the game data (it has no {SaveFolder.GameDataSetName}).");
+        string full = System.IO.Path.GetFullPath(copyDir).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+        if (!string.Equals(System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(full)), SaveFolder.GameDataName, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"{copyDir} is not a copy of the game data (it is not in a {SaveFolder.GameDataName} folder).");
         if (File.Exists(System.IO.Path.Combine(copyDir, "MORDOR.EXE")) || GameFiles.IsFixture(copyDir))
             throw new InvalidOperationException($"{copyDir} is a game folder, not a copy of its data.");
         var layout = GameDataFields.For(kind);
         string path = System.IO.Path.Combine(copyDir, layout.File);
+        if (!File.Exists(path)) throw new InvalidOperationException($"The copy has no {layout.File}.");
         var info = new FileInfo(path);
         var file = new FileBytes { Bytes = File.ReadAllBytes(path), Length = info.Length, WrittenUtc = info.LastWriteTimeUtc };
         return new GameDataTable(layout, file, path);
