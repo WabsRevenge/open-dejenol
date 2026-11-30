@@ -151,7 +151,7 @@ public sealed class ModsPage : DockPanel
 /// <summary>
 /// Backups (10.2): the zips in <c>backups/</c>, newest first, and what the chosen one holds (its
 /// characters, each log replayed from the zip), and Restore: step 8's WorldBackups.Restore through
-/// ToolWorld.RestoreBackup, which takes a before-restore backup first and removes the files the
+/// ToolWorld.RestoreBackup, which takes no backup first and removes the files the
 /// backup lacks; asked twice. Backup: the game's own daily backup taken now (ToolWorld.TakeBackup).
 /// </summary>
 public sealed class BackupsPage : DockPanel
@@ -177,16 +177,13 @@ public sealed class BackupsPage : DockPanel
                   + string.Join("\n", p.Characters.Select(c => $"  {c.Name} ({c.Id}), {c.StatusText}, {c.Records} record{(c.Records == 1 ? "" : "s")}"));
         };
         if (files.Count > 0) list.SelectedIndex = 0;
-        // Restore (step 8's WorldBackups.Restore): asked twice, the world as it is kept first in a before-restore backup
+        // Restore (step 8's WorldBackups.Restore): asked twice, no backup taken first
         RestoreButton = ToolUi.Button("Restore...", () => Restore(world));
         RestoreButton.IsEnabled = !world.ReadOnly && files.Count > 0;
         // Backup: the game's own daily backup, taken now (the tool takes none of its own)
         TakeButton = ToolUi.Button("Backup", () => Take(world));
         TakeButton.IsEnabled = !world.ReadOnly;
-        var note = ToolUi.Text("Restore puts the world back as the chosen backup holds it, after a before-restore backup of the world as it is now. "
-                               + "A backup is a zip: to look inside one without restoring it, extract it to a folder and open that.", ToolPalette.Muted, wrap: true);
-        note.Margin = new Thickness(0, 8, 0, 0);
-        var bottom = new StackPanel { Spacing = 6, Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { TakeButton, RestoreButton } }, note } };
+        var bottom = new StackPanel { Spacing = 6, Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { TakeButton, RestoreButton } }} };
         SetDock(bottom, Dock.Bottom);
         Children.Add(bottom);
         var side = new ScrollViewer { Content = Preview, Width = 300, Margin = new Thickness(10, 22, 0, 0) };
@@ -219,13 +216,13 @@ public sealed class BackupsPage : DockPanel
         {
             _asked = b.Path;
             Preview.Text = $"Restore {b.Name}? Every file of the world is put back as it holds them, and world files it lacks are removed. "
-                           + "The world as it is now is kept first in a before-restore backup. Press Restore again to go ahead.";
+                           + "Press Restore again to go ahead.";
             return null;
         }
         _asked = null;
         var r = world.RestoreBackup(b.Path);
         Preview.Text = r.Ok
-            ? $"Restored {b.Name}. The world as it was is in {Path.GetFileName(r.Backup ?? "(nothing to keep)")}. Open the world again to see it."
+            ? $"Restored {b.Name}. Open the world again to see it."
             : r.Text;
         return r;
     }

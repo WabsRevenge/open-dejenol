@@ -379,8 +379,7 @@ a copy of the world as a folder tree, wherever the player chooses):
   for days still gets one. A world identical to the newest (the same world hash) is not packed again;
   that zip's date is moved on instead, and its name never changes. The 10 newest are kept.
 - **Event:** `before-<what>-yyyyMMdd-HHmmss.zip`, before something changes the world wholesale:
-  `before-delete` (a character deleted at the main menu), `before-restore` (Options' Restore, and a
-  backup put back), `before-import` (Import Original Saves; until 0.2 a `before-import-<time>` folder),
+  `before-delete` (a character deleted at the main menu), `before-restore` (Options' Restore), `before-import` (Import Original Saves; until 0.2 a `before-import-<time>` folder),
   and the kinds the converter and the iCloud Saves mod take (`before-conversion`,
   `before-icloud-restore`). The Save Tool takes none before its changes; its Backups page's **Backup** takes a daily one, as above, when the player asks. The last 10 of each kind are kept,
   apart from the dailies; they never compact. One that cannot be made stops what it protects.
@@ -395,8 +394,8 @@ a copy of the world as a folder tree, wherever the player chooses):
   checked zip. A log past 1 MB runs the same sequence out of schedule, checked after each of the game's saves
   (at most once an hour; the log the game has open is compacted through the game's own object).
 - **Restore** (`WorldBackups.Restore`, for the Save Tool and the main menu only): the zip checked whole
-  (a damaged one changes nothing), a `before-restore` backup of the world as it is, every file of the
-  zip written, and only then the world files the zip lacks removed.
+  (a damaged one changes nothing), a `before-restore` backup of the world as it is (not from the
+  Save Tool, which takes none), every file of the zip written, and only then the world files the zip lacks removed.
 
 A daily backup that cannot be made is said in crash.log and the game goes on. Checked in `selfcheck`
 (the world's backups section, scratch folders only, with a crash injected after each step).

@@ -516,7 +516,6 @@ internal static class EditorChecks
 
         // Restore (step 8's WorldBackups.Restore): the backup put back whole, the world as it was kept first
         Edited("the guild log's first line removed, after the backup", w => w.RemoveGuildLogEntry(0), "world/guildlog.bin");
-        var worldNow = WorldBytes(ew.Dir);
         string daily = taken.Backup!;
         byte[] guildLogThen;
         using (var z = ZipFile.OpenRead(daily))
@@ -528,13 +527,10 @@ internal static class EditorChecks
         }
         using (var w = Open(ew, data))
         {
+            var zipsBefore = BackupNames(ew.Dir);
             var restored = w.RestoreBackup(daily);
-            True("Backups: Restore puts the backup back, after a before-restore backup (the game's Restore)", restored.Ok && Path.GetFileName(restored.Backup ?? "").StartsWith("before-restore-", StringComparison.Ordinal), restored.Text);
+            True("Backups: Restore puts the backup back, with no backup taken first (the owner's call, 2026-11-29)", restored.Ok && restored.Backup == null && BackupNames(ew.Dir).SetEquals(zipsBefore), restored.Text);
             Check("...the guild log as the backup held it", File.ReadAllBytes(f.GuildLogFile).AsSpan().SequenceEqual(guildLogThen), true);
-            using (var z = ZipFile.OpenRead(restored.Backup!))
-                Check("...and the before-restore backup holds the world as it was", z.Entries.Count(e => e.FullName.StartsWith("world/", StringComparison.Ordinal)), worldNow.Count);
-            var back = w.RestoreBackup(restored.Backup!);
-            True("...which, restored in turn, brings the world back as it was before", back.Ok && WorldBytes(ew.Dir).OrderBy(kv => kv.Key).SequenceEqual(worldNow.OrderBy(kv => kv.Key)), back.Text);
         }
         using (var w = ToolWorld.Open(ew.Dir, Options(readOnly: true)))
             Check("...refused on a world open read-only", w.RestoreBackup(daily).Title, "Read-only");

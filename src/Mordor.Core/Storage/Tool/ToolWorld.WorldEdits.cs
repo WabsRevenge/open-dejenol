@@ -357,21 +357,21 @@ public sealed partial class ToolWorld
     /// <summary>
     /// The world put back as a backup holds it (docs/design/SAVES-0.2.md 8, "Restore"): step 8's
     /// <see cref="WorldBackups.Restore"/> - the zip checked whole (a damaged one, or one of the 0.1 files
-    /// kept before a conversion, changes nothing), a <c>before-restore</c> backup of the world as it is,
-    /// every file of the zip written, and only then the world files it lacks removed - then the world
+    /// kept before a conversion, changes nothing), no backup of the world first (the owner's call, 2026-11-29: Backup is the
+    /// player's), every file of the zip written, and only then the world files it lacks removed - then the world
     /// read again. Refused on a world open read-only.
     /// </summary>
     public EditResult RestoreBackup(string zip)
     {
         if (ReadOnly) return EditResult.Refused("Read-only", "This world is open read-only: " + ReadOnlyReason);
         WorldBackups.RestoreResult r;
-        try { r = WorldBackups.Restore(Source, zip, _options.Clock().ToLocalTime()); }
+        try { r = WorldBackups.Restore(Source, zip, _options.Clock().ToLocalTime(), keepFirst: false); }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             return EditResult.Refused("Sorry!", "The backup was not restored: " + e.Message);
         }
         Reload();
-        return new EditResult { Ok = true, Backup = r.Before?.Path };
+        return new EditResult { Ok = true };
     }
 
     /// <summary>What a backup holds: its files and its characters (each log replayed), read from the zip only.</summary>

@@ -517,16 +517,17 @@ public static partial class WorldBackups
 
     /// <summary>
     /// The world put back as the backup <paramref name="zipPath"/> has it (8, Restore): the zip checked
-    /// whole (a damaged one throws and nothing changes); a <c>before-restore</c> event backup of the world
-    /// as it is (one that cannot be made throws and nothing changes); every file of the zip written at
+    /// whole (a damaged one throws and nothing changes); with <paramref name="keepFirst"/>, a <c>before-restore</c>
+    /// event backup of the world as it is (one that cannot be made throws and nothing changes; the Save Tool
+    /// takes none, the owner's call of 2026-11-29); every file of the zip written at
     /// its path (SafeFile); and only then the world files the zip does not have removed. For the main
     /// menu and the Save Tool, never with a game running on the world.
     /// </summary>
-    public static RestoreResult Restore(string savesDir, string zipPath, DateTime now)
+    public static RestoreResult Restore(string savesDir, string zipPath, DateTime now, bool keepFirst = true)
     {
         byte[] bytes = SafeFile.ReadAllBytes(zipPath);
         if (Verify(bytes, out var manifest) is { } wrong) throw new InvalidDataException($"{Path.GetFileName(zipPath)}: {wrong}; nothing was restored");
-        var before = TakeEvent(savesDir, Events.Restore, now);
+        var before = keepFirst ? TakeEvent(savesDir, Events.Restore, now) : null;
         Step("restore backed up");
 
         var folder = new SaveFolder(savesDir);

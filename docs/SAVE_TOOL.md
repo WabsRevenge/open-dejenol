@@ -217,8 +217,8 @@ go of as above; nothing is read from it.
   packed and checked whole as `daily-<stamp>.zip` (or the newest daily's time refreshed when the world
   is the same), each character log then compacted against it, and the dailies past the game's number
   removed. **Restore...** (pressed twice) puts the world back
-  as the chosen backup holds it, through step 8's `WorldBackups.Restore`: the zip checked whole, a
-  `before-restore` backup of the world as it is, its files written and the world files it lacks
+  as the chosen backup holds it, through step 8's `WorldBackups.Restore`: the zip checked whole, no
+  backup of the world first (the owner's call: Backup is the player's), its files written and the world files it lacks
   removed; refused on a world open read-only, and for the conversion's backup of 0.1's files (not a
   world). To look inside a backup without restoring it, extract it to a folder and open that. A character's **History** reads the
   records before a compaction from the daily backup its compacted line names.
