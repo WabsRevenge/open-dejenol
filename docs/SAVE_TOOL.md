@@ -391,7 +391,12 @@ a folder with no world and its refusal), the Game data page and its editors on t
 or name box; a field of each table edited in place, saved and read back by the game's own `MdrLoader` with every
 other byte the same; the refusals; races and guilds saved together; a save over a file saved
 meanwhile refused; no backup taken; each Read-only case with its banner; the shared fixture never written; `--only gamedata` alone),
-runs odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code, drives the windows
+runs odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code; on compacted logs
+(`--only compaction`) each kind of edit, History through one and two daily backups and with them
+gone, and Restore to a record only a backup holds; and the converters (`--only conversion`) on a world
+with compacted logs, on characters the editor bent past the game's limits (kept by 0.1 and the original,
+a value past the original's Integer refused by name), and the round trips 0.1 to 0.2 to 0.1 and the
+original's DATA to 0.2 to the original, field by field; drives the windows
 headless in Light and Dark (the editor's every page among them) (`--shots <folder>` saves their
 pictures), and runs the packaging
 merge on made-up publish folders.

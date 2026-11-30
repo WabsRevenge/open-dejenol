@@ -7,7 +7,7 @@ using SaveToolCheck;
 //
 //   OpenDejenol.SaveTool.Check [--shots <dir>]     exit code 1 if anything failed
 //     --shots: the windows' pictures (Light and Dark) saved there as PNGs
-//     --only api|cli|windows|gamedata|packaging|editor|editor-windows: one part alone
+//     --only api|cli|windows|gamedata|packaging|editor|editor-windows|compaction|conversion: one part alone
 
 string? shots = null, only = null;
 for (int i = 0; i < args.Length; i++)
@@ -33,6 +33,8 @@ try
     if (only is null or "gamedata" or "dungeon") DungeonChecks.Run(scratch, shots);
     if (only is null or "editor") EditorChecks.Run(scratch);
     if (only is null or "editor-windows") EditorWindowChecks.Run(scratch, shots);
+    if (only is null or "compaction") CompactionChecks.Run(scratch);
+    if (only is null or "conversion") ConversionChecks.Run(scratch);
 }
 catch (Exception e)
 {
