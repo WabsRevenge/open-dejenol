@@ -7,7 +7,9 @@ in odd 50x100 slabs rather than tileable textures.
 ## The canvas
 
 A **100 x 100 offscreen buffer** (`gc1D12` x `gc1D14`), built up in place and then stretched to fill
-the picture box at the end. Everything below is in that 100 x 100 space.
+the picture box at the end. Everything below is in that 100 x 100 space. The C# renderer follows the
+same order: it composes all pieces at native size, then stretches the finished bitmap once. Resizing
+each fragment before composition can expose seams between adjacent pieces.
 
 ## The two background halves
 

@@ -47,3 +47,4 @@ dist/
 # The maintainer's own launchers
 /Play Mordor (native).bat
 /Run Browser.bat
+/tools/NameMap/names.tsv
