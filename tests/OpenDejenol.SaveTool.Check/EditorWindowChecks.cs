@@ -272,12 +272,20 @@ internal static class EditorWindowChecks
         var world = Inner<WorldPage>(PageOf(main, "World"));
         if (world == null) { Fail("the World page", "it is not there"); return; }
         Check("World: the automap's level 1 drawn, 3 squares explored", world.Grid.View?.Explored.Count, 3);
-        Check("...the rooms of level 1", world.RoomList.ItemsSource?.Cast<WorldPage.RoomRow>().Select(r => r.Standing).FirstOrDefault(), "2 Fixture Rat");
+        // the rooms of level 1 on its map: room 3 holds two rats (EditorWorld); a click on one of its squares says so, its squares lit
+        var lv1 = main.GameData!.Level(1)!;
+        int sq3 = Enumerable.Range(0, lv1.Width * lv1.Height).First(i => lv1.Fields[i].AreaId == 3);
+        world.RoomGrid.Chosen = (sq3 % lv1.Width, sq3 / lv1.Width);
+        Pump();
+        True("...the rooms: the level drawn, the rooms holding something shaded, a click on room 3 says its two rats and lights its squares",
+             world.RoomGrid.View?.Width == lv1.Width && world.RoomGrid.Marked?.Contains(sq3) == true && world.RoomText.Text?.StartsWith("Room 3,") == true
+             && world.RoomText.Text.Contains("standing: 2 Fixture Rat") && world.RoomGrid.Highlight?.Count == Enumerable.Range(0, lv1.Width * lv1.Height).Count(i => lv1.Fields[i].AreaId == 3), world.RoomText.Text);
         Check("...the store's shelves by item", world.StoreList.ItemsSource?.Cast<WorldPage.ShelfRow>().Count(), 2);
         Check("...the Library's records", world.LibraryList.ItemsSource?.Cast<WorldPage.LibraryRow>().Select(r => r.What).Order().FirstOrDefault(), "Fixture Rat");
         Check("...the Hall's twelve records", world.HallList.ItemsSource?.Cast<WorldPage.HallRow>().Count(), 12);
         Check("...the guildmasters: the Nomads Mira's", world.MasterList.ItemsSource?.Cast<WorldPage.MasterRow>().First().Holder, "Mira");
-        Check("...the pens", world.PenList.ItemsSource?.Cast<WorldPage.PenRow>().Single().Name, "Fixture Goblin");
+        Check("...the pens: one line a creature, its Good, Neutral and Evil counts", world.PenList.ItemsSource?.Cast<WorldPage.PenRow>().Select(r => $"{r.Name} {string.Join(",", r.Counts)}").Single(),
+              "Fixture Goblin " + string.Join(",", new[] { ItemAlignment.Good, ItemAlignment.Neutral, ItemAlignment.Evil }.Select(a => main.World!.Pens(out _)!.Entries.Where(e => e.Align == a).Sum(e => e.Count))));
         Check("...the guild log's lines", world.LogList.ItemsSource?.Cast<WorldPage.LogRow>().Count(), 3);
         // the store offers every alignment (the game world's rules are the player's to break), and no page states a rule
         var alignBoxes = world.GetLogicalDescendants().OfType<ComboBox>().Where(c => c.ItemsSource is IEnumerable<ItemAlignment>).ToList();
@@ -286,6 +294,13 @@ internal static class EditorWindowChecks
               $"{string.Join(",", ItemAlignments.All)} | Good,Neutral,Evil");
         True("...no note of a shelf's or a pen's limit", !world.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text is string s && (s.Contains("A shelf holds") || s.Contains("A pen holds"))));
         world.Grid.Chosen = (2, 2);
+        world.Tabs.SelectedIndex = 0;
+        Pump();
+        True("...a square said in words, no flag number, no note under the buttons",
+             world.SquareText.Text?.StartsWith("(2, 2): explored") == true && world.SquareText.Text?.Contains("0x") == false
+             && !world.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text is string s && s.StartsWith("The automap is the world")), world.SquareText.Text);
+        Check("...the flags' words", AutomapGrid.Words((1L << Floor.WALL_EAST) | (1L << Floor.DOOR_NORTH) | (1L << Floor.STAIRS_UP)), "wall east, door north, stairs up");
+        True("...the map's squares as large as its room allows, larger than the smallest", world.Grid.Cell > AutomapGrid.MinCell, $"{world.Grid.Cell}");
         string[] parts = { "automap", "rooms", "store", "library", "hall", "guildmasters", "pens", "guildlog" };
         for (int i = 0; i < parts.Length; i++)
         {
