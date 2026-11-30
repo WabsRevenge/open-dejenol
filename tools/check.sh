@@ -81,14 +81,15 @@ SAVETOOL_EXE=./tests/OpenDejenol.SaveTool.Check/bin/Release/net10.0/OpenDejenol.
 echo "building the test suites and the tools"
 # the build's own exit status, not the grep's: a failed build would otherwise leave the last
 # good exe in place, and every check below would run against code that is not this tree's
-BUILD_OUT=$("$DOTNET" build -c Release "$TESTS_PROJ" 2>&1)
+# -warnaserror as CI builds (.github/workflows/ci.yml): a warning here is a failed CI run there
+BUILD_OUT=$("$DOTNET" build -c Release -warnaserror "$TESTS_PROJ" 2>&1)
 BUILD_RC=$?
 echo "$BUILD_OUT" | grep -E "error|Build succeeded" | head -5
 if [ "$BUILD_RC" -ne 0 ]; then
     echo "  FAIL  the test suites did not build (exit $BUILD_RC): nothing was checked"
     echo; echo "SOMETHING IS WRONG"; exit 1
 fi
-TOOLS_OUT=$("$DOTNET" build -c Release "$TOOLS_PROJ" 2>&1)
+TOOLS_OUT=$("$DOTNET" build -c Release -warnaserror "$TOOLS_PROJ" 2>&1)
 TOOLS_RC=$?
 echo "$TOOLS_OUT" | grep -E "error|Build succeeded" | head -5
 if [ "$TOOLS_RC" -ne 0 ]; then
@@ -119,7 +120,7 @@ echo "== the game editor and odj-save: library, command line, windows headless, 
 # OpenDejenol.SaveTool and OpenDejenol.SaveTool.Cli, built with their checks (tests/OpenDejenol.SaveTool.Check),
 # which need no game folder: their worlds are made in scratch folders by the game's own writers, the
 # 0.1 saves are the permanent fixtures, the races and guilds the invented FixtureGame's
-ST_BUILD=$("$DOTNET" build -c Release "$SAVETOOL_PROJ" 2>&1)
+ST_BUILD=$("$DOTNET" build -c Release -warnaserror "$SAVETOOL_PROJ" 2>&1)
 ST_RC=$?
 echo "$ST_BUILD" | grep -E " error |Build succeeded" | head -5
 if [ "$ST_RC" -ne 0 ]; then
@@ -134,7 +135,7 @@ echo
 echo "== the windows, headless: the Automap resized, paged and enlarged (Mordor.UiCheck) =="
 # Avalonia's headless platform: the real controls laid out and real pointer input routed through
 # them, with nothing put on screen and nothing written, so it runs under MORDOR_CHECK_NO_UI too
-UI_BUILD=$("$DOTNET" build -c Release "$UI_PROJ" 2>&1)
+UI_BUILD=$("$DOTNET" build -c Release -warnaserror "$UI_PROJ" 2>&1)
 UI_RC=$?
 echo "$UI_BUILD" | grep -E " error |Build succeeded" | head -5
 if [ "$UI_RC" -ne 0 ]; then

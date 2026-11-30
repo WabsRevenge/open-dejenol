@@ -102,7 +102,7 @@ public sealed class GameDataEditor : DockPanel
         var header = new Border { Padding = new Thickness(4, 0, 4, 0), Child = TableTabs };
 
         // the record list, searchable
-        SearchBox = new TextBox { Background = ToolPalette.Field, Foreground = ToolPalette.Text, Watermark = "Search by name or number", Margin = new Thickness(0, 0, 0, 6) };
+        SearchBox = new TextBox { Background = ToolPalette.Field, Foreground = ToolPalette.Text, PlaceholderText = "Search by name or number", Margin = new Thickness(0, 0, 0, 6) };
         SearchBox.TextChanged += (_, _) => FillList();
         Records = new ListBox
         {
