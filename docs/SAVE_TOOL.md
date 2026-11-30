@@ -12,7 +12,7 @@ Two programs come with the game to look after them, in the game's own folder:
 - **odj-save**, its command line: `convert`, `check`, `inspect`, `history`.
 
 **Status: steps 10a, 12 and 13 of the 0.2 saves work.** What is here: opening a world (with its
-lock), the character list, Upgrade, History, Check, Import, `inspect`, the conversion's checks
+lock), the character list and the check's findings above it, Upgrade, History, Import, `inspect`, the conversion's checks
 and rename prompts; the editor (below, "The editor"): a character's fields and raw JSON, Delete,
 and the Parties, World, Mods and Backups pages; and the Game data page and its editors
 (below, "Game data"). Every conversion of docs/design/SAVES-0.2.md 10.3 is here (below, "Plug
@@ -40,7 +40,7 @@ the last said plainly, each time, to be not yet tried in the original game itsel
 
 ## The window
 
-The top row: **Open folder...**, **Check**, **Convert...**, **Import...**, **Game folder...**. The
+The top row: **Open folder...**, **Convert...**, **Import...**, **Game folder...**. The
 world open, what it is (a 0.2 world and the version that last wrote it; 0.1 saves; a newer
 version's), and the files of its `characters/`: **id, name, version, status, records, last saved**,
 with **Upgrade**, **Delete** and **History** for the one chosen, and a double-click to edit it. The version
@@ -107,7 +107,7 @@ zip). After a daily compaction the file is one line naming the backup that holds
 A corrupted log is shown up to the
 record before the failing one, with where and why.
 
-**Check**: the same as `odj-save check`, in a window. **Convert**: the same as `odj-save convert`; for
+**The check** (`odj-save check`'s) runs whenever the world is read - opened, or read again after a change - and what it finds is shown above the list: a heading counting the problems (and notes), then one line each, the problems first, in a box of its own that scrolls when long. A world it finds nothing in shows nothing there. It works on the snapshot the list was read from, in memory: no file is read again, but the logs are replayed a second time and the world files decoded, which on a world of a few dozen characters is a blink. **Convert**: the same as `odj-save convert`; for
 0.1 saves, each character the 0.2 world cannot hold under its name asks for a new name for the
 converted copy, checked as it is typed.
 

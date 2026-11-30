@@ -329,6 +329,8 @@ internal static class EditorWindowChecks
         rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();
         Check("...the folder opened again: a 0.2 world, its characters all OK and v0.2, Import... off now",
               (main.World?.Kind, rows.Count > 2 && rows.All(r => r.Status == "OK" && r.Version == "v0.2"), main.ImportButton.IsEnabled), ((WorldKind?)WorldKind.V02, true, false));
+        True("...a world the check finds nothing in: nothing shown above the list", !main.Problems.IsVisible && main.Report is { Findings.Count: 0 },
+             string.Join(" | ", main.Report?.Findings.Select(f => f.ToString()) ?? Array.Empty<string>()));
         main.Close();
         Pump();
     }

@@ -22,7 +22,8 @@ public static class ToolPages
 /// <summary>
 /// The Save Tool's window (docs/SAVE_TOOL.md): the world open and what it is, a banner when it is
 /// read-only and why, and its characters - id, name, version, status, records, last saved - with
-/// Upgrade, Delete and History, and a double-click to edit; Check, Convert and Import for the whole world.
+/// Upgrade, Delete and History, and a double-click to edit; Convert and Import for the whole world; and what
+/// the check finds in it, above the list, whenever it is read.
 /// </summary>
 public sealed class ToolMainWindow : Window
 {
@@ -46,7 +47,12 @@ public sealed class ToolMainWindow : Window
     internal TabControl Pages { get; }
     internal Button UpgradeButton { get; }
     internal Button HistoryButton { get; }
-    internal Button CheckButton { get; }
+    /// <summary>What the check found when the world was read (<see cref="ToolWorld.Check"/>), above the list; hidden when it found nothing.</summary>
+    internal Border Problems { get; }
+    internal TextBlock ProblemsHeading { get; }
+    internal StackPanel ProblemsList { get; }
+    /// <summary>The check's report on the world as it was last read; null with no world.</summary>
+    internal CheckReport? Report { get; private set; }
     internal Button ConvertButton { get; }
     internal Button ImportButton { get; }
     internal Button GameDataButton { get; }
@@ -83,13 +89,12 @@ public sealed class ToolMainWindow : Window
         KindText = ToolUi.Text("", ToolPalette.Muted);
         var open = ToolUi.Button("Open folder...", async () => await PickFolder());
 
-        CheckButton = ToolUi.Button("Check", async () => await RunCheck());
         ConvertButton = ToolUi.Button("Convert...", async () => await RunConvert());
         ImportButton = ToolUi.Button("Import...", async () => await RunImport());
         GameDataButton = ToolUi.Button("Game folder...", async () => await PickGameData());
         GameDataText = ToolUi.Text("", ToolPalette.Muted);
         var head = new DockPanel { LastChildFill = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, CheckButton, ConvertButton, ImportButton, GameDataButton } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, ConvertButton, ImportButton, GameDataButton } };
         DockPanel.SetDock(buttons, Dock.Right);
         head.Children.Add(buttons);
         head.Children.Add(new StackPanel { Spacing = 2, Children = { WorldText, KindText, GameDataText } });
@@ -97,6 +102,18 @@ public sealed class ToolMainWindow : Window
 
         BannerText = ToolUi.Text("", ToolPalette.Warning, bold: true, wrap: true);
         Banner = new Border { Padding = new Thickness(12, 6), Background = ToolPalette.Well, BorderBrush = ToolPalette.Warning, BorderThickness = new Thickness(0, 0, 0, 1), Child = BannerText, IsVisible = false };
+        // the check, run whenever the world is read: shown only when it finds something, as the read-only banner is
+        ProblemsHeading = ToolUi.Text("", ToolPalette.Warning, bold: true, wrap: true);
+        ProblemsList = new StackPanel { Spacing = 2 };
+        Problems = new Border
+        {
+            Padding = new Thickness(12, 6),
+            Background = ToolPalette.Well,
+            BorderBrush = ToolPalette.Warning,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            IsVisible = false,
+            Child = new StackPanel { Spacing = 4, Children = { ProblemsHeading, new ScrollViewer { MaxHeight = 120, Content = ProblemsList } } },
+        };
 
         CharacterList = new ListBox
         {
@@ -153,9 +170,11 @@ public sealed class ToolMainWindow : Window
         var root = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(Banner, Dock.Top);
+        DockPanel.SetDock(Problems, Dock.Top);
         DockPanel.SetDock(status, Dock.Bottom);
         root.Children.Add(header);
         root.Children.Add(Banner);
+        root.Children.Add(Problems);
         root.Children.Add(status);
         root.Children.Add(Pages);
         Content = root;
@@ -290,7 +309,7 @@ public sealed class ToolMainWindow : Window
             ? $"Game folder: {GameData.Folder}" + (GameData.CopyFolder != null ? $", with the world's copy \"{Path.GetFileName(GameData.CopyFolder)}\"" : "")
             : $"Game folder: none ({_gameDataError ?? "no game folder chosen"}). Choose the Mordor folder to edit characters and the world.";
         GameDataText.Foreground = GameData != null ? ToolPalette.Muted : ToolPalette.Warning;
-        CheckButton.IsEnabled = w != null && w.Kind != WorldKind.Empty;
+        ShowProblems(w);
         ConvertButton.IsEnabled = w != null && w.Kind is WorldKind.V01 or WorldKind.V02;
         ImportButton.IsEnabled = w != null && w.ImportRefusal() == null && GameData != null;
 
@@ -302,6 +321,36 @@ public sealed class ToolMainWindow : Window
                 if (make(w) is TabItem page) Pages.Items.Add(page);
         Pages.SelectedItem = Pages.Items.OfType<TabItem>().FirstOrDefault(t => t.Header as string == shown) ?? Pages.Items[0];
         ShowSelected();
+    }
+
+    private static readonly GridLength[] ProblemColumns = { new(90), new(1, GridUnitType.Star) };
+
+    /// <summary>
+    /// The check (<see cref="ToolWorld.Check"/>, as <c>odj-save check</c>) on the world as it was read, its
+    /// findings above the list: the problems first, then the notes, one a line. Nothing is shown when it
+    /// finds nothing, or when there is no world. It works on the snapshot the list was read from, in memory: no
+    /// file is read again, but the logs are replayed a second time and the world files decoded.
+    /// </summary>
+    private void ShowProblems(ToolWorld? w)
+    {
+        Report = w == null || w.Kind == WorldKind.Empty ? null : w.Check();
+        ProblemsList.Children.Clear();
+        var r = Report;
+        if (r == null || r.Unreadable == null && r.Findings.Count == 0)
+        {
+            Problems.IsVisible = false;
+            ProblemsHeading.Text = "";
+            return;
+        }
+        int notes = r.Findings.Count - r.Problems;
+        ProblemsHeading.Text = r.Unreadable != null ? "The check could not read it: " + r.Unreadable
+            : r.HasProblems ? $"{r.Problems} problem{(r.Problems == 1 ? "" : "s")} found in this world" + (notes > 0 ? $", and {notes} note{(notes == 1 ? "" : "s")}" : "")
+            : $"{notes} note{(notes == 1 ? "" : "s")} on this world";
+        foreach (var f in r.Findings.OrderBy(f => f.Level == FindingLevel.Problem ? 0 : 1))
+            ProblemsList.Children.Add(ToolUi.Row(ProblemColumns,
+                ToolUi.Text(f.Area, ToolPalette.Muted),
+                ToolUi.Text($"{f.Subject}: {f.Text}", f.Level == FindingLevel.Problem ? ToolPalette.Text : ToolPalette.Muted, wrap: true)));
+        Problems.IsVisible = true;
     }
 
     private static TextBlock Mono(TextBlock t)
@@ -411,17 +460,6 @@ public sealed class ToolMainWindow : Window
         if (dialog.Imported) OpenWorld(w.Source, w.Options);
     }
 
-    internal async Task RunCheck()
-    {
-        if (World is not ToolWorld w) return;
-        w.Reload();
-        Fill();
-        var report = w.Check();
-        new CheckWindow(w, report).Show(this);
-        StatusText.Text = report.Unreadable != null ? "The check could not read it: " + report.Unreadable
-            : report.HasProblems ? $"Check: {report.Problems} problem{(report.Problems == 1 ? "" : "s")} found" : "Check: no problems found";
-        await Task.CompletedTask;
-    }
 
     internal async Task RunConvert()
     {

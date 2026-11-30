@@ -18,8 +18,8 @@ namespace SaveToolCheck;
 /// <summary>
 /// The Save Tool's windows in Avalonia's headless platform, with the tool's own application (its
 /// Fluent theme and accent): the main window on a 0.2 world, read-only on a locked one and on 0.1
-/// saves; the rename box refusing and accepting, and renaming; the history of a character and of a
-/// corrupted log, "as-of" and Show file; the check's window; the convert box. Each drawn in
+/// saves; the history of a character and of a corrupted log, "as-of" and Show file; the check's
+/// findings above the list, without asking; the convert box. Each drawn in
 /// Light and in Dark, its ground held to the game's role colour, and saved as a PNG when asked.
 /// </summary>
 internal static class WindowChecks
@@ -102,9 +102,9 @@ internal static class WindowChecks
         Check("...every character listed", rows.Count, 11);
         Check("...with its id, name, version and status", rows.Any(r => r.Id == tw.Id("Bob") && r.Name == "Bob" && r.Version == "v0.2" && r.Status == "Name clash"), true);
         Check("...and its records", rows.First(r => r.Id == tw.Id("Aldric")).Records, "5");
-        True("the top row: Open folder..., Check, Convert..., Import..., Game folder...; per character: Upgrade, Delete, History (a double-click edits); no Rename, Edit, Clear Review or Bring in",
+        True("the top row: Open folder..., Convert..., Import..., Game folder... (no Check: it runs as the world is read); per character: Upgrade, Delete, History (a double-click edits); no Rename, Edit, Clear Review or Bring in",
              string.Join(",", main.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).Where(s => s != null))
-                 == "Open folder...,Check,Convert...,Import...,Game folder...,Upgrade...,Delete...,History...",
+                 == "Open folder...,Convert...,Import...,Game folder...,Upgrade...,Delete...,History...",
              string.Join(",", main.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string)));
         Check("the columns: Id, Name, Version, Status, Records, Last saved",
               string.Join(",", main.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Where(t => t is "Id" or "Name" or "Version" or "Status" or "Records" or "Last saved (UTC)")),
@@ -167,13 +167,19 @@ internal static class WindowChecks
         True("a corrupted log's history: the banner says where it broke", hg?.Banner.IsVisible == true && hg.Banner.Text!.Contains("line 2"), hg?.Banner.Text);
         if (hg != null) { Shot(hg, "history-corrupt-dark"); hg.Close(); }
 
-        // ---- the check
-        var cw = new CheckWindow(main.World!, main.World!.Check());
-        cw.Show(main);
-        True("the check's window: problems found, the corrupted log among them",
-             cw.Summary.Text?.Contains("problem") == true && cw.Findings.ItemsSource!.Cast<CheckFinding>().Any(x => x.Area == "logs"), cw.Summary.Text);
-        Ground("the check's window", Shot(cw, "check-dark"), "Dark");
-        cw.Close();
+        // ---- the check, run as the world is read: its findings above the list
+        main.Pages.SelectedIndex = 0;
+        Pump();
+        var problemLines = main.ProblemsList.Children.OfType<Grid>().Select(g => string.Join(" ", g.Children.OfType<TextBlock>().Select(t => t.Text))).ToList();
+        True("the world's problems shown above the list without asking: the heading counts them, the corrupted log among the lines",
+             main.Problems.IsVisible && main.ProblemsHeading.Text?.StartsWith($"{main.Report!.Problems} problem") == true && problemLines.Count == main.Report.Findings.Count
+             && problemLines.Any(l => l.StartsWith("logs ") && l.Contains(tw.Id("Gone"))),
+             main.ProblemsHeading.Text + " | " + string.Join(" | ", problemLines));
+        Check("...the same findings as odj-save check", string.Join("|", main.Report!.Findings.Select(f => f.ToString())), string.Join("|", main.World!.Check().Findings.Select(f => f.ToString())));
+        Ground("the problems above the list", Shot(main, "problems-dark"), "Dark");
+        Theme("Light");
+        Ground("the problems above the list", Shot(main, "problems-light"), "Light");
+        Theme("Dark");
 
         // ---- read-only: the world held by a game
         main.World!.Dispose();
