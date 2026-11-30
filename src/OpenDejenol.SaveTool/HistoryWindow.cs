@@ -109,6 +109,13 @@ public sealed class HistoryWindow : Window
     /// "edited in Game Editor"; the log keeps the stored phrase "edited in Save Tool" (SaveCause), which
     /// every record already written carries.
     /// </summary>
+    /// <summary>
+    /// Where a compacted line's older records are: read from the daily backup it names, or that backup is gone
+    /// (pruned past the ten kept, or deleted) and the records before it with it.
+    /// </summary>
+    internal static string OlderRecords(string? backup, IReadOnlyList<string> read) =>
+        backup == null ? "" : read.Contains(backup) ? $", the records before it from {backup}" : $", the records before it were in {backup}, which is gone: they cannot be shown";
+
     internal static string CauseShown(string cause) => cause == ToolWorld.Cause ? "edited in Game Editor" : cause;
 
     internal HistoryRecord? Chosen => Records.SelectedItem as HistoryRecord;
@@ -125,7 +132,7 @@ public sealed class HistoryWindow : Window
         var lines = new List<string>
         {
             $"seq {e.Seq}, {r.TimeText} UTC, {CauseShown(e.Cause)}{(e.Detail != null ? " (" + e.Detail + ")" : "")}"
-            + (e.By != null ? $", written by {e.By}" : "") + (e.History != null ? $", the records before it in {e.History}" : ""),
+            + (e.By != null ? $", written by {e.By}" : "") + OlderRecords(e.History, History.FromBackups),
             $"hash {e.Hash}, line {e.Line}",
             "",
         };

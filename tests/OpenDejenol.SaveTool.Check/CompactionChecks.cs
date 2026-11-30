@@ -164,6 +164,8 @@ internal static class CompactionChecks
             var h = w.History(mira)!;
             Check("both dailies deleted: History is the log alone, its compacted line first (still naming the backup that is gone), nothing from a backup",
                   $"{h.Records[0].Entry.Cause} {h.Records[0].Entry.History} | {h.FromBackups.Count} | {h.Ok}", $"{CharacterLog.CompactedCause} {daily2} | 0 | True");
+            Check("...and History says so: the backup named is gone, the records before it cannot be shown",
+                  OpenDejenol.SaveTool.HistoryWindow.OlderRecords(h.Records[0].Entry.History, h.FromBackups), $", the records before it were in {daily2}, which is gone: they cannot be shown");
             True("...Restore to the compacted line still works: the state it holds", w.RestoreChanges(mira, h.Records[0].Seq, h.Records[0].State, out var why) != null, why?.Text);
         }
     }
