@@ -40,7 +40,7 @@ public static partial class SelfCheckProbe
         Check("SaveFolder: this machine's files in config/ and logs/", $"{Rel(f.SettingsFile)} {Rel(f.JournalFile)} {Rel(f.ModsLogFile)} {Rel(f.CrashLogFile)}",
               "config/settings.ini logs/saves-journal.log logs/mods.log logs/crash.log");
         Check("SaveFolder: damaged in recovery/ (no last-good: the logs retire it), the backups and the exports their own",
-              $"{Rel(f.DamagedDir)} {Rel(f.BackupDir)} {Rel(f.GuildLogTextFile)}",
+              $"{Rel(f.DamagedDir)} {Rel(f.BackupsDir)} {Rel(f.GuildLogTextFile)}",
               "recovery/damaged backups exports/GUILDLOG.TXT");
         Check("SaveFolder: a character log's torn last line kept in recovery/damaged, stamped, and a second in the same second",
               $"{Rel(f.DamagedTailOf("k7m2q9x4h1za", new DateTime(2026, 11, 28, 9, 5, 7)))} {Path.GetFileName(f.DamagedTailOf("k7m2q9x4h1za", new DateTime(2026, 11, 28, 9, 5, 7), 2))}",

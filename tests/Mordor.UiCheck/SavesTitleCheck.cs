@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using Mordor.App;
 using Mordor.Core;
 using Mordor.Core.Storage;
+using Mordor.Core.Storage.Tool;
 
 /// <summary>
 /// The title on a saves folder this version must not play (docs/design/SAVES-0.2.md 7.1, 10.2), with
@@ -86,10 +87,27 @@ static class SavesTitleCheck
             string copiedBefore = TreeState(copied);
             Environment.SetEnvironmentVariable(Saves.EnvDir, copied);
             Check("a 0.1 character's file in a 0.2 world's characters/: refused at the start (no journal, no mods)", App.RefusesSaves(fixtureGame), true);
-            (said, buttons) = TitleAsk(opened, "Saves", "OK");
-            Check("the title names her as a v0.1 character, says to open the Save Tool, and closes",
+            (said, buttons) = TitleAsk(opened, "Saves", "Close");
+            Check("the title names her as a v0.1 character, says to open the game editor, and closes",
                   said.Contains("This character needs to be fixed before OpenDejenol can start: Brenna (v0.1).")
-                  && said.Contains("Open the OpenDejenol Save Tool to fix it, then start OpenDejenol again. OpenDejenol will close now."), true);
+                  && said.Contains("Open the game editor to fix it, then start OpenDejenol again. OpenDejenol will close now."), true);
+            Check("... two buttons: Open game editor, and Close", buttons, $"{TitleWindow.OpenEditorButton},Close");
+            Check("... Close: the folder exactly as it was, no lock taken", $"{TreeState(copied) == copiedBefore} {WorldLock.Held == null}", "True True");
+            SafeFile.ClearRefused();
+            // Open game editor: the editor started on this world and told to wait for the game, the game closing; nothing is started here
+            // (the start is caught: a stand-in editor beside a stand-in game folder)
+            string fakeBase = Directory.CreateDirectory(Path.Combine(root, "editor-beside")).FullName;
+            File.WriteAllText(Path.Combine(fakeBase, SaveToolLaunch.ProgramFile(SaveToolLaunch.ToolName, OperatingSystem.IsWindows())), "");
+            string baseWas = GameEditorLaunch.BaseDir;
+            var starterWas = GameEditorLaunch.Starter;
+            System.Diagnostics.ProcessStartInfo? started = null;
+            GameEditorLaunch.BaseDir = fakeBase;
+            GameEditorLaunch.Starter = s => { started = s; return true; };
+            try { (said, buttons) = TitleAsk(opened, "Saves", TitleWindow.OpenEditorButton); WaitFor(() => started != null, 10); }
+            finally { GameEditorLaunch.BaseDir = baseWas; GameEditorLaunch.Starter = starterWas; }
+            Check("... Open game editor: the editor beside the game started on this world, told to wait for this process",
+                  started == null ? "none" : $"{Path.GetFileName(started.FileName)} {string.Join(" ", started.ArgumentList)}",
+                  $"{SaveToolLaunch.ProgramFile(SaveToolLaunch.ToolName, OperatingSystem.IsWindows())} {SaveToolLaunch.WorldOption} {copied} {SaveToolLaunch.WaitOption} {Environment.ProcessId}");
             Check("... the folder exactly as it was, no lock taken", $"{TreeState(copied) == copiedBefore} {WorldLock.Held == null}", "True True");
             SafeFile.ClearRefused();
 
@@ -314,12 +332,12 @@ static class SavesTitleCheck
         WaitFor(() => (refused = opened.LastOrDefault(w => w.IsVisible && w.Title == "Saves" && w != done)) != null, 30);
         if (refused == null) { Fail("no box came up naming the characters the start stops on"); CloseAll(opened); return; }
         var (stops, stopButtons) = Read(refused);
-        Check("the start stops: one box names the four 0.1 characters, Sa\"ra among them, and says to open the Save Tool",
+        Check("the start stops: one box names the four 0.1 characters, Sa\"ra among them, and says to open the game editor",
               stops.Contains("These characters need to be fixed before OpenDejenol can start: ") && stops.Contains("Sa\"ra (v0.1)") && stops.Contains("Ze<U+200B>ro (v0.1)")
               && stops.Contains("Abcdefghijklmnopqrstuvwxyzabcde (v0.1)") && stops.Contains("kaizen (v0.1)")
-              && stops.Contains("Open the OpenDejenol Save Tool to fix them, then start OpenDejenol again. OpenDejenol will close now."), true);
-        Check("... one button, OK", stopButtons, "OK");
-        Press(refused, "OK");
+              && stops.Contains("Open the game editor to fix them, then start OpenDejenol again. OpenDejenol will close now."), true);
+        Check("... two buttons: Open game editor, and Close", stopButtons, $"{TitleWindow.OpenEditorButton},Close");
+        Press(refused, "Close");
         Pump();
         Check("... the lock let go, nothing else written after the conversion", $"{WorldLock.Held == null} {TreeState(dir, without: SaveFolder.LockName) == converted}", "True True");
         CloseAll(opened);

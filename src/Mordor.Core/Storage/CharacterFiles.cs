@@ -528,7 +528,7 @@ public static class CharacterFiles
     /// <summary>
     /// The title's one box for <see cref="StartProblems"/>: each character by name (its file's name
     /// when it has none, anything invisible in a name spelt out) with its status in the Save Tool's
-    /// words, and to open the Save Tool. Null when there are none.
+    /// words, and to open the game editor. Null when there are none.
     /// </summary>
     public static string? StartProblemsText(IReadOnlyList<Tool.ToolCharacter> problems)
     {
@@ -537,7 +537,7 @@ public static class CharacterFiles
             (c.Name.Length > 0 ? ConversionReport.Quote(c.Name.TrimEnd())[1..^1] : Path.GetFileName(c.File)) + " (" + c.StatusText + ")";
         return (problems.Count == 1 ? "This character needs to be fixed before OpenDejenol can start: " : "These characters need to be fixed before OpenDejenol can start: ")
                + string.Join(", ", problems.Select(Who)) + ".\n\n"
-               + "Open the OpenDejenol Save Tool to fix " + (problems.Count == 1 ? "it" : "them") + ", then start OpenDejenol again. OpenDejenol will close now.";
+               + "Open the game editor to fix " + (problems.Count == 1 ? "it" : "them") + ", then start OpenDejenol again. OpenDejenol will close now.";
     }
 
     /// <summary>Whether the last scan held this character back (<see cref="Scan"/>).</summary>

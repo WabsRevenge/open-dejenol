@@ -78,7 +78,7 @@ public partial class App : Application
                 // test hook: the Options window on its own. It is two clicks deep in the real game
                 // - F10, then Game Options - which a keyboard-driven harness cannot reach.
                 string dir = TitleWindow.GameDir;
-                // the tables Backup's "found" test reads a character against
+                // the tables a character is read against
                 Mordor.Core.Mdata1.LoadFrom(dir); Mordor.Core.RaceData.LoadFrom(dir); Mordor.Core.GuildData.LoadFrom(dir);
                 desktop.MainWindow = new OptionsWindow(Mordor.Core.GameOptions.Load(dir), dir);
             }

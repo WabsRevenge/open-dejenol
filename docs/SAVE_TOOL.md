@@ -21,8 +21,13 @@ the last said plainly, each time, to be not yet tried in the original game itsel
 
 ## Starting it
 
-- **On its own**, the only way: the game's main menu has no button for it (the owner's call: it
-  does not belong on the original's menu). `OpenDejenol.SaveTool` beside `OpenDejenol` (Windows `OpenDejenol.SaveTool.exe`;
+- **From the game** (the owner's call, 2026-11-30): Options, **Open game editor** (the main menu only,
+  where the original's File Backups stood) asks, starts the tool on this world told to wait for the
+  game (`--world`, `--wait-for`) and closes the game, so the tool finds the world free; and the box
+  that stops the game starting on a character it cannot play offers **Open game editor** beside
+  **Close**, so nobody is locked out (`GameEditorLaunch` in Mordor.App). The main menu has no button
+  for it.
+- **On its own**: `OpenDejenol.SaveTool` beside `OpenDejenol` (Windows `OpenDejenol.SaveTool.exe`;
   macOS inside the app, `OpenDejenol.app/Contents/MacOS/OpenDejenol.SaveTool`). With no world named it
   opens the saves folder the game uses, when there is one.
 

@@ -374,9 +374,6 @@ public sealed class SaveFolder
         catch { return null; }
     }
 
-    /// <summary>The folder Options' Backup and Restore start in, and the import's copies go under.</summary>
-    public string BackupDir => BackupsDir;
-
     /// <summary>Present while a game has the world open (<see cref="WorldLock"/>).</summary>
     public string LockFile => Path.Combine(Dir, LockName);
 

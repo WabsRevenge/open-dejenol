@@ -22,10 +22,13 @@ public partial class TitleWindow
     /// <summary>
     /// The characters the game does not start with (Storage.CharacterFiles.StartProblems, the owner's
     /// call 2026-11-29): a 0.1 character's file, a name clash, a corrupted file in <c>characters/</c>.
-    /// With any, one box names them and says to open the Save Tool, and the game closes, writing
-    /// nothing (the app's start refused the folder, App.RefusesSaves; a lock a conversion took is let
+    /// With any, one box names them and offers to open the game editor (<see cref="GameEditorLaunch"/>),
+    /// so nobody is locked out, and the game closes either way, writing nothing (the app's start refused the folder, App.RefusesSaves; a lock a conversion took is let
     /// go). True when there are none.
     /// </summary>
+    /// <summary>The start box's button that opens the game editor.</summary>
+    public const string OpenEditorButton = "Open game editor";
+
     private async Task<bool> CharactersPlayable()
     {
         var problems = CharacterFiles.StartProblems(SavesDir);
@@ -33,7 +36,9 @@ public partial class TitleWindow
         WorldLock.ReleaseForGame();
         SafeFile.RefuseWritesUnder(SavesDir);
         CrashLog.Note($"the saves folder {SavesDir} has characters the game does not start with ({string.Join(", ", problems.Select(p => p.File + " " + p.StatusText))}): the game closes");
-        if (OriginalBox.CanOwn(this)) await OriginalBox.Tell(this, "Saves", text);
+        // the world is let go already: an editor started now finds it free once this process ends
+        if (OriginalBox.CanOwn(this) && await OriginalBox.Ask(this, "Saves", text, OpenEditorButton, "Close"))
+            await GameEditorLaunch.Start(this, SavesDir);
         Quit();
         return false;
     }

@@ -286,7 +286,7 @@ S/config/settings.ini        the Options, window places, mods switched on: this 
 S/config/mods/<mod id>/      each mod's machine-only files (IModContext.LocalDirectory): iCloud Saves' record
 S/logs/                      saves-journal.log, mods.log, crash.log
 S/recovery/damaged/          world files that would not read, and character logs' torn last lines
-S/backups/                   the world's backups: daily-<stamp>.zip (20 kept), before-<what>-<stamp>.zip (below); Options' Backup starts here
+S/backups/                   the world's backups: daily-<stamp>.zip (10 kept), before-<what>-<stamp>.zip (below)
 S/exports/GUILDLOG.TXT       the guild log clean's print
 S/0.1-files/                 after a conversion from 0.1: the files 0.1 wrote, unchanged (below; IModContext.LegacyDataDirectory)
 ```
@@ -323,8 +323,9 @@ is written at its forty slots, an empty one `null`, as the pack is. The last goo
   (both of a pair), or a corrupted log or other file that is no character, the game is refused at the
   start like a 0.1 folder (no journal, no mods, no write) and the title shows one box naming each with
   its status in the Save Tool's words - "These characters need to be fixed before OpenDejenol can
-  start: Sa"ra (v0.1), Bob (Name clash), bob (Name clash). Open the OpenDejenol Save Tool to fix
-  them, then start OpenDejenol again. OpenDejenol will close now." - and closes. A log with only a
+  start: Sa"ra (v0.1), Bob (Name clash), bob (Name clash). Open the game editor to fix them, then
+  start OpenDejenol again. OpenDejenol will close now." - with **Open game editor** and **Close**; Open
+  game editor starts the game editor (the Save Tool) on the world, and the game closes either way. A log with only a
   torn last line does not stop it, nor does a hidden file (a name starting with `.`, as macOS's Finder
   leaves). The same listing as the tool's (`CharacterFiles.StartProblems`, `ToolCharacter.ListAll`).
   A name clash found while the game runs (a file copied in meanwhile) is held back, never loaded or
@@ -366,8 +367,9 @@ program's now), when another machine's lock has not been refreshed for five minu
 will not read. (`WorldLock`; `selfcheck` and the window checks.)
 
 **Backups (`Storage.WorldBackups`; docs/design/SAVES-0.2.md 8).** The port keeps zips of the world in
-`backups/`, on its own, beside the original's Options Backup and Restore (which stay as they were:
-a copy of the world as a folder tree, wherever the player chooses):
+`backups/`. The original's Options Backup and Restore are gone: Options has **Open game editor** in
+their place, and backups and restore are the game editor's Backups page (the owner's call, 2026-11-30;
+docs/FIDELITY.md):
 
 - **What:** the world - `saves-format.json`, `characters/`, `world/`, `mods/` - each file
   at its path with `/` between the parts, and a `manifest.json`: every file's size and SHA-256, a
@@ -719,8 +721,7 @@ into `dungeon-NN.json` beside a small `dungeon.json` (and kept the old one as `d
 This version reads neither for play: a 0.1 folder is refused at the title (above) until the
 conversion of a later step. The 0.1 reader (`Storage.V01Reader`) reads both forms, in memory.
 
-Backup and Restore (`Backups`) carry the level files with the rest of the world. A level file is
-never taken for a damaged character: only a file in `characters/` is (`SaveRecovery.MayBeCharacter`).
+A level file is never taken for a damaged character: only a file in `characters/` is (`SaveRecovery.MayBeCharacter`).
 Checked in `selfcheck` (the dungeon's files section).
 
 ### The 0.2 binary world files
@@ -919,8 +920,8 @@ one with neither `cityw1.png` nor `CITYW1.BMP` gets the program's own city pictu
 
 ## Importing the original's saves
 
-A player who has played the original can bring the game across: **Options, File Backups, "Import
-Original Saves..."** (from the main menu only, as Backup and Restore are). The game no longer offers
+A player who has played the original can bring the game across: **Options, Game Editor, "Import
+Original Saves..."** (from the main menu only). The game no longer offers
 it at its first start (the owner's call, 2026-11-29): bringing the original's saves into a new saves
 folder whole is the Save Tool's **Import...** ([SAVE_TOOL.md](SAVE_TOOL.md)). It reads the original's
 `DATA` folder - or the game's folder with `DATA` inside it, as `BasePath + "DATA\"` (gc1C74) - and

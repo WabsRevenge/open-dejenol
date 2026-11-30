@@ -209,7 +209,7 @@ public static partial class SelfCheckProbe
         string box = CharacterFiles.StartProblemsText(problems) ?? "";
         Check("Converter: ...one box names them, a hidden character by its code, and says to open the Save Tool",
               $"{box.StartsWith("These characters need to be fixed before OpenDejenol can start: Abcdefghijklmnopqrstuvwxyzabcde (v0.1), ")} {box.Contains("Ze<U+200B>ro (v0.1)")} "
-              + $"{box.Contains("Open the OpenDejenol Save Tool to fix them, then start OpenDejenol again. OpenDejenol will close now.")}",
+              + $"{box.Contains("Open the game editor to fix them, then start OpenDejenol again. OpenDejenol will close now.")}",
               "True True True");
 
         // the older 0.1.7 world

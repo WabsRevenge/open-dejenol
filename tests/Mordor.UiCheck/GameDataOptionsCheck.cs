@@ -7,8 +7,9 @@ using Mordor.App;
 using Mordor.Core;
 
 /// <summary>
-/// No game data copies (the owner's call, 2026-11-29; docs/GAME_FILES.md, "Game data"): the Options
-/// window offers no Game Data choice, and a saves folder an earlier version left naming a copy
+/// The Options window (docs/GAME_FILES.md, "Game data"; docs/SAVE_TOOL.md, "Starting it"): no Game Data
+/// choice (no game data copies, the owner's call, 2026-11-29), and Open game editor where File Backups
+/// stood (2026-11-30), its start caught rather than made; and a saves folder an earlier version left naming a copy
 /// (<c>[Game data] Copy=</c> in settings.ini, with the copy's folder still there) plays on the game
 /// folder's own files, without a word. Headless, on the invented fixture and scratch folders only.
 /// </summary>
@@ -58,6 +59,39 @@ static class GameDataOptionsCheck
                   open.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Game Data")
                   || open.GetVisualDescendants().OfType<ComboBox>().Any(b => b.ItemsSource is IEnumerable<string> s && s.Contains("The game's own files")),
                   false);
+
+            // the Game Editor group where File Backups stood (the owner's call, 2026-11-30): Open game editor, no Backup or Restore
+            var captions = open.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+            var buttons = open.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string ?? "").ToList();
+            Check("Options: a Game Editor group with Open game editor and Import Original Saves..., no File Backups, Backup, Restore or last backup",
+                  $"{captions.Contains("Game Editor")} {buttons.Contains("Open game editor")} {buttons.Contains("Import Original Saves...")} "
+                  + $"{captions.Contains("File Backups")} {buttons.Contains("Backup")} {buttons.Contains("Restore")} {captions.Any(t => t.StartsWith("Last Backup"))}",
+                  "True True True False False False False");
+            Check("... Open game editor on at the main menu", open.OpenEditorButton?.IsEnabled, true);
+            open.Close(); Pump();
+            open = new OptionsWindow(new GameOptions(), game, inGame: true);
+            open.Show(); Pump();
+            Check("... and off in a game, as Backup and Restore were", open.OpenEditorButton?.IsEnabled, false);
+
+            // the start Open game editor makes, caught rather than made: the editor beside the game, on this world, told to wait for the game
+            string fakeBase = Directory.CreateDirectory(Path.Combine(root, "editor-beside")).FullName;
+            string exe = Mordor.Core.Storage.Tool.SaveToolLaunch.ProgramFile(Mordor.Core.Storage.Tool.SaveToolLaunch.ToolName, OperatingSystem.IsWindows());
+            string baseWas = GameEditorLaunch.BaseDir;
+            var starterWas = GameEditorLaunch.Starter;
+            try
+            {
+                GameEditorLaunch.BaseDir = fakeBase;
+                Check("... no editor beside the game: no start", GameEditorLaunch.StartFor(saves) == null, true);
+                File.WriteAllText(Path.Combine(fakeBase, exe), "");
+                System.Diagnostics.ProcessStartInfo? started = null;
+                GameEditorLaunch.Starter = s => { started = s; return true; };
+                var t = GameEditorLaunch.Start(open, saves);
+                for (int i = 0; i < 20 && !t.IsCompleted; i++) Pump();
+                Check("... with one: started on this world, told to wait for the game, which then closes",
+                      $"{t.IsCompleted && t.Result} {(started == null ? "none" : Path.GetFileName(started.FileName) + " " + string.Join(" ", started.ArgumentList))}",
+                      $"True {exe} --world {saves} --wait-for {Environment.ProcessId}");
+            }
+            finally { GameEditorLaunch.BaseDir = baseWas; GameEditorLaunch.Starter = starterWas; }
         }
         catch (Exception ex)
         {

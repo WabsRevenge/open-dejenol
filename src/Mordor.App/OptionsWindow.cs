@@ -14,7 +14,7 @@ namespace Mordor.App;
 /// The Options window, <c>FRMOPTIO</c>. "This will display the Game Options screen, allowing the
 /// user to set volume, etc." (help, Control Panel), and the help's screenshot of it is
 /// game_files/bm3.png, which is where the layout and every caption come from: Game Settings in two
-/// columns at the top left, Music Settings beneath, Font Settings and File Backups down the right,
+/// columns at the top left, Music Settings beneath, Font Settings and the Game Editor (where File Backups stood) down the right,
 /// OK and Cancel along the bottom.
 ///
 /// Which caption goes with which setting is not read off the picture - it is read off the INI key
@@ -36,7 +36,6 @@ public sealed class OptionsWindow : Window
     /// <summary>lblLabel(2), the "Pro" font M41D4, and lblLabel(3), the "NonPro" font M41DB.</summary>
     private readonly TextBlock _label2, _label3;
     private readonly bool _inGame;
-    private TextBlock? _lastBackup;
     /// <summary>The port's Use built-in soundfont box: its key here, and the player when the form opened.</summary>
     private const string SoundfontKey = "BuiltInSoundfont";
     private readonly bool _soundfontWas;
@@ -46,7 +45,8 @@ public sealed class OptionsWindow : Window
 
     /// <param name="inGame">
     /// <c>gv1B52</c>, a character in play: Form_Load then disables No 3-D, both font "..." buttons,
-    /// Default, Backup and Restore (FRMOPTIO.BAS:330-338), so all of these work from the main menu only.
+    /// Default, Backup and Restore (FRMOPTIO.BAS:330-338), so all of these work from the main menu only;
+    /// the port's Open game editor and Import Original Saves, which stand where Backup and Restore did, too.
     /// </param>
     public OptionsWindow(GameOptions options, string gameDir, bool inGame = false)
     {
@@ -272,7 +272,7 @@ public sealed class OptionsWindow : Window
                                             useDefaults,
                                         },
                                     }),
-                                    Group("File Backups", Backups()),
+                                    Group("Game Editor", EditorGroup()),
                                 },
                             }, 2),
                         },
@@ -344,32 +344,31 @@ public sealed class OptionsWindow : Window
     };
 
     /// <summary>
-    /// File Backups: lblBackup, "Last Backup was on" (sub2C76, FRMOPTIO.BAS:416-420), above
-    /// cmdCommand(1) Backup and cmdCommand(2) Restore (cmdCommand_Click, FRMOPTIO.BAS:259-281).
+    /// Not the original's: the Game Editor group, where the original's File Backups (lblBackup,
+    /// cmdCommand(1) Backup and cmdCommand(2) Restore, FRMOPTIO.BAS:259-281, 416-420) stood (the
+    /// owner's call, 2026-11-30: backups and restore are on the game editor's Backups page). Open game
+    /// editor asks, starts the game editor (the Save Tool) on this world and closes the game, so the
+    /// editor finds the world free (<see cref="GameEditorLaunch"/>); the title does the closing
+    /// (<see cref="OpenedEditor"/>). From the main menu only, as Backup and Restore were.
     /// </summary>
-    private Control Backups()
+    private Control EditorGroup()
     {
-        Button Make(string text, bool backup)
+        var open = new Button
         {
-            var b = new Button
-            {
-                Content = text,
-                IsEnabled = !_inGame,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-            };
-            b.Click += async (_, _) => await BackupOrRestore(backup);
-            return b;
-        }
-        _lastBackup = new TextBlock
-        {
-            Text = _o.LastBackupLine,
-            Foreground = Palette.Text,
-            FontSize = 12,
-            TextWrapping = TextWrapping.Wrap,
+            Content = "Open game editor",
+            IsEnabled = !_inGame,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
         };
-        // the port's own (docs/GAME_FILES.md, "Importing the original's saves"): from the main menu
-        // only, as Backup and Restore are
+        open.Click += async (_, _) =>
+        {
+            if (!await OriginalBox.YesNo(this, GameEditorLaunch.Title, GameEditorLaunch.AskText)) return;
+            if (!await GameEditorLaunch.Start(this, SavesDir)) return;
+            OpenedEditor = true;
+            Close();
+        };
+        OpenEditorButton = open;
+        // the port's own (docs/GAME_FILES.md, "Importing the original's saves"): from the main menu only
         var import = new Button
         {
             Content = "Import Original Saves...",
@@ -378,109 +377,16 @@ public sealed class OptionsWindow : Window
             HorizontalContentAlignment = HorizontalAlignment.Center,
         };
         import.Click += async (_, _) => await ImportWindow.Run(this, _gameDir, SavesDir);
-        return new StackPanel
-        {
-            Spacing = 6,
-            Children = { _lastBackup, Make("Backup", true), Make("Restore", false), import },
-        };
+        return new StackPanel { Spacing = 6, Children = { open, import } };
     }
+
+    /// <summary>The Open game editor button.</summary>
+    public Button? OpenEditorButton { get; private set; }
+
+    /// <summary>The game editor was started from here: the game closes now, so the editor finds the world free.</summary>
+    public bool OpenedEditor { get; private set; }
 
     private string SavesDir => Saves.DirFor(_gameDir);
-
-    /// <summary>
-    /// cmdCommand_Click's Backup and Restore case (FRMOPTIO.BAS:259-281).
-    ///
-    /// The first box's title is <c>frmDirectory.Tag + " files"</c>, read before the Tag is set:
-    /// touching the property loads frmDirectory with its design-time Tag, and every earlier use
-    /// ended with Unload. The design-time Tag is not in the decompiled source; the port takes it as
-    /// empty, so the title is " files". Its style, <c>mc00D0 &amp; mc00D2</c>, is "324": No is the
-    /// default button.
-    ///
-    /// On success the original says "Mordor will now be shut down." and ends (mdrEndProgram, End);
-    /// the port shuts the application down the same way, without saving anything on the way.
-    /// </summary>
-    private async System.Threading.Tasks.Task BackupOrRestore(bool backup)
-    {
-        if (!await OriginalBox.YesNoDefaultNo(this, " files",
-                "You must restart Mordor after Backing up or Restoring.  Do you still wish to proceed?")) return;
-        string? dir = await DirectoryDialog.Ask(this, backup ? "Backup" : "Restore", SavesDir);
-        if (string.IsNullOrEmpty(dir)) return;
-        if (!await Fn0662(backup, dir)) return;
-        await OriginalBox.Tell(this, "Shutting Down...",
-            "Mordor will now be shut down.  " + (backup ? "" : "Restart Mordor to have restored data take affect!"));
-        Audio.StopMusic();
-        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime life)
-            life.Shutdown();
-        else
-            Environment.Exit(0);
-    }
-
-    /// <summary>
-    /// fn0662 (MAINMOD.BAS:954-1046) with its boxes; <see cref="Mordor.Core.Backups"/> copies. The
-    /// saves directory is the original's DATA directory; the game directory stands for BasePath.
-    /// A box with no title of its own carries App.Title, "Mordor 1.1" (MORDOR.MAK).
-    /// </summary>
-    private async System.Threading.Tasks.Task<bool> Fn0662(bool backup, string dir)
-    {
-        string saves = SavesDir;
-        // UCase(Left(l01FC, Len(l01FC) - 1)): the directory upper-cased, without its last backslash
-        string shown = System.IO.Path.GetFullPath(dir).TrimEnd('\\', '/').ToUpperInvariant();
-        try
-        {
-            if (Mordor.Core.Backups.SameDir(dir, _gameDir) || Mordor.Core.Backups.SameDir(dir, saves))
-            {
-                await OriginalBox.Tell(this, "Mordor 1.1",
-                    "You cannot backup or restore from the Base Mordor directory or the Mordor Data directory!");
-                return false;
-            }
-            if (backup)
-            {
-                long need = Mordor.Core.Backups.Size(saves);
-                long free = Mordor.Core.Backups.FreeSpace(dir);
-                if (free >= 0 && need > free)
-                {
-                    string drive = shown.Length >= 2 ? shown[..2] : shown;
-                    await OriginalBox.Tell(this, "Mordor 1.1",
-                        "There is not enough free space on " + drive + " to backup the current data files.\n"
-                        + "Select another drive or make room for more files.");
-                    return false;
-                }
-                bool asked = Mordor.Core.Backups.Found(dir)
-                    ? await OriginalBox.YesNoDefaultNo(this, "Overwrite Files?", "Backup files already exist in " + shown + ".\nOverwrite?")
-                    : await OriginalBox.YesNoDefaultNo(this, "Backup Files?", "Backup files to " + shown + "?");
-                if (!asked) return false;
-                Mordor.Core.Backups.Backup(saves, dir);
-            }
-            else
-            {
-                if (!Mordor.Core.Backups.Found(dir))
-                {
-                    await OriginalBox.Tell(this, "Restore Files", "Backup files not found in " + shown + "!");
-                    return false;
-                }
-                if (!await OriginalBox.YesNoDefaultNo(this, "Overwrite Files?",
-                        "WARNING!\n\nRestoring these backup files from '" + shown
-                        + "' will overwrite your current game files.  Are you sure you wish to proceed?")) return false;
-                // the port's own (docs/design/SAVES-0.2.md 8): the world as it is kept in a before-restore
-                // backup first; one that cannot be made throws into the error box below, nothing restored
-                Mordor.Core.Storage.WorldBackups.TakeEvent(saves, Mordor.Core.Storage.WorldBackups.Events.Restore, DateTime.Now);
-                Mordor.Core.Backups.Restore(dir, saves);
-            }
-            // a restore dates the "Last Backup" too (MAINMOD.BAS:1032), kept
-            string today = DateTime.Today.ToString(System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern);
-            PortSettings.Write(saves, "LastBackup", today);
-            _o.LastBackup = today;
-            if (_lastBackup != null) _lastBackup.Text = _o.LastBackupLine;
-            string what = backup ? "Backup" : "Restore";
-            await OriginalBox.Tell(this, what + " Game Files", what + " of Game files successful!");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            await OriginalBox.Tell(this, "Error!", "Error '" + ex.Message + "' occurred while attempting to Backup/Restore Game Files.");
-            return false;
-        }
-    }
 
     /// <summary>
     /// Each font name on the form has a "..." button beside it (game_files/bm3.png):

@@ -254,9 +254,6 @@ public static class FixedColour
     public static SolidColorBrush StatesInk { get; } = Of("#8fd9d9");
     /// <summary>A refusal said in a page (the Morgue's, the Seer's, the Store's): indian red.</summary>
     public static SolidColorBrush Refusal { get; } = Of("#CD5C5C");
-    /// <summary>The Options window's found and not-found notes.</summary>
-    public static SolidColorBrush Found { get; } = Of("#6f8fff");
-    public static SolidColorBrush NotFound { get; } = Of("#e04040");
     /// <summary>The import window's headings and its warning.</summary>
     public static SolidColorBrush ImportHeading { get; } = Of("#8fb0ff");
     public static SolidColorBrush ImportWarning { get; } = Of("#e0b040");

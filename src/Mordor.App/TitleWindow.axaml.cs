@@ -558,6 +558,16 @@ public partial class TitleWindow : Window
     {
         var win = new OptionsWindow(GameOptions.Load(GameDir), GameDir);
         await OriginalBox.ShowOver(win, this);
+        if (win.OpenedEditor)
+        {
+            // the game editor is started and waits for this process: the game closes as Exit closes it,
+            // a character loaded at the menu left as it was last saved, and lets go of the world
+            if (IsSaveLoaded) SaveJournal.Unloaded(_loaded!, "the game editor opened from Options, still loaded", saved: null);
+            SaveJournal.Closed("the game editor opened from Options");
+            WorldLock.ReleaseForGame();
+            Quit();
+            return;
+        }
         // the fonts too: the Hall of Records and the next game's windows are drawn in them (UiFonts)
         if (win.Accepted) { Audio.Apply(GameOptions.Load(GameDir)); UiFonts.Use(GameOptions.Load(GameDir)); }
         ShowMenuState();

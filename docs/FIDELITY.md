@@ -411,7 +411,8 @@ lines from `decompiled/` (the renamer adds header comments); a MODULE-style cita
 ## The source is now available
 
 **The Options window, against the picture and the help.** game_files/bm3.png shows twelve tick
-boxes, two volume sliders, Font Settings and File Backups. Every one is in the port, and the
+boxes, two volume sliders, Font Settings and File Backups. Every one is in the port but File
+Backups, which became Open game editor (2026-11-30, at the end of this file), and the
 captions come from the picture rather than the help's prose, which differs on two: the picture
 reads **"No HELP Sound"** and **"No Autosave"**, the prose "No Help Sound" and "No AutoSave". For a
 caption the picture wins.
@@ -3945,7 +3946,7 @@ whose names differ only in case, and a character whose 0.1 file was also a world
 not converted (changed 2026-11-29, the owner's call; before, they were converted and held back):
 each stays its 0.1 file in `characters/`, for the Save Tool's Upgrade. While `characters/` holds a
 0.1 file, a name clash or a corrupted file, the game does not start: one box at the title names
-them and says to open the Save Tool, and the game closes, writing nothing. A body carried from
+them and offers to open the game editor (Open game editor or Close), and the game closes, writing nothing. A body carried from
 another world (its id no character of this one) is not carried. None of it changes a rule of play.
 `selfcheck` (the converter section) and the window checks (the title on a 0.1 folder, and on a 0.2
 folder with a 0.1 character's file in `characters/`).
@@ -5482,10 +5483,7 @@ comes with:
 - **The window's close box** is refused: "Please use the Mordor EXIT buttons to leave the game."
 
 **Options, Help, menu and city**
-- **Backup and Restore** are fn0662 over the saves directory:
-  - a backup mirrors the characters exactly;
-  - a restore copies first, and then removes only the characters the backup lacks;
-  - shared files are never deleted.
+- **Backup and Restore** are gone from Options (2026-11-30; the game editor's Backups page has them).
 - **The font "..." buttons** open the font dialog. The Pro and NonPro keys are the right way round again, and are
   named the wrong way round, as in the original.
 - **MORDOR.INI.** The original's MORDOR.INI lived in the Windows directory. The port keeps its settings in
@@ -7424,3 +7422,17 @@ ones; a figure this document quotes from the data (a guild's rate, an item's att
 file's, and on edited files it is whatever the player made it. The full or the shareware is decided
 from the game folder's files, edited or not. (For a while in 0.2's making the edits went into copies
 in the saves folder instead; they are gone, 2026-11-29.)
+
+## Options' File Backups are gone: Open game editor in their place (2026-11-30)
+
+A departure, the owner's call. The original's Options window has **File Backups**: "Last Backup was on
+...", **Backup** and **Restore** (cmdCommand(1) and (2), FRMOPTIO.BAS:259-281, 416-420; fn0662,
+MAINMOD.BAS:954-1046), copying the saves files to a folder the player picks and back. The port no
+longer has them. In their place stands **Open game editor**, from the main menu only as Backup and
+Restore were: it starts the game editor (the Save Tool) on this world and closes the game, so the
+editor finds the world free. Backups and restore are the game editor's **Backups** page: the game's own
+daily backup taken on the player's word, and any backup put back. The 0.2 world's automatic daily
+and event backups are untouched (docs/GAME_FILES.md, "Backups"). The same button is offered by the
+box that stops the game starting on a character it cannot play, so nobody is locked out of their
+saves. The "Last Backup" setting is no longer read or written. Import Original Saves, the port's own,
+stays in the group. Nothing of play changes.

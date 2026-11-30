@@ -9,7 +9,7 @@ public static partial class SelfCheckProbe
     /// the deepest level in world/world.bin, each written only when it changed and replacing the one
     /// before, which stays as .prev; a level file that will not read set aside and never written over;
     /// the old single dungeon.json of 0.1.8 still read, in memory, as the levels it holds (the 0.1
-    /// reader's), and 0.1's split form made from it; the files carried by Backup and Restore and never
+    /// reader's), and 0.1's split form made from it; a level file never
     /// taken for a damaged character. Only scratch folders.
     /// </summary>
     private static void DungeonFilesChecks(string dir)
@@ -255,17 +255,11 @@ public static partial class SelfCheckProbe
             Check("journal: a room change, its level's file with the save's reason, in logs/",
                   lines.Count(l => l.Contains("WRITE \"world/dungeon/01.bin\"") && l.Contains("; autosave; via DungeonState.") && l.Contains("from SelfCheckProbe.DungeonFilesChecks")), 1);
 
-            // ---- Backup and Restore carry the level files; none is taken for a damaged character ----
+            // ---- a level file is not a character, and none is taken for a damaged one ----
             string saves = Folder("saves");
             Copy(trip, saves);
             new Character { Name = "Hob", Stats = new[] { 10, 11, 12, 13, 14, 15 }, Guilds = { new GuildMembership { Guild = "Nomad", Level = 1 } } }
                 .Save(saves, SaveCause.Created);
-            string backup = Folder("backup");
-            Backups.Backup(saves, backup);
-            Check("Backup: the level files and world.bin copied", Names(backup), Names(saves));
-            string restored = Folder("restored");
-            Backups.Restore(backup, restored);
-            Check("Restore: the same rooms back", AllRooms(DungeonState.Load(restored)) == AllRooms(made), true);
             Check("a level file is not a character", $"{SaveRecovery.MayBeCharacter(new SaveFolder(saves).DungeonLevelFile(1))} {Backups.IsCharacterFile(new SaveFolder(saves).DungeonLevelFile(1))}",
                   "False False");
             SaveRecovery.TakeNotices();

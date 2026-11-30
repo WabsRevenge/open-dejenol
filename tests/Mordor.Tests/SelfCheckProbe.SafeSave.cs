@@ -251,7 +251,7 @@ public static partial class SelfCheckProbe
             Check("...the start's box names the three as name clashes, and says to open the Save Tool",
                   Mordor.Core.Storage.CharacterFiles.StartProblemsText(refused),
                   "These characters need to be fixed before OpenDejenol can start: Bob (Name clash), bob (Name clash), Ze<U+200B>d (Name clash).\n\n"
-                  + "Open the OpenDejenol Save Tool to fix them, then start OpenDejenol again. OpenDejenol will close now.");
+                  + "Open the game editor to fix them, then start OpenDejenol again. OpenDejenol will close now.");
             Roster.Saved(names);
             Check("...and crash.log not told again at the next list", log.Count(l => l.Contains("until it is renamed in the Save Tool")), 3);
             string bobLog = LogOf(names, bob);
@@ -321,10 +321,6 @@ public static partial class SelfCheckProbe
             GuildLog.Rewrite(logDir, new List<GuildLog.Entry> { new(2, 7, "Hob joined") });
             Check("the guild log: written whole and read back", string.Join("|", GuildLog.All(logDir).Select(e => $"{e.Guild},{e.Day},{e.Text}")), "2,7,Hob joined");
             Check("the guild log: no .tmp left", File.Exists(GuildLog.PathFor(logDir) + SafeFile.TempSuffix), false);
-            string backup = Directory.CreateDirectory(Path.Combine(scratch, "backup")).FullName;
-            Backups.Backup(saves, backup);
-            Check("Backup: the characters copied whole", Character.ReadRaw(new SaveFolder(backup).CharacterFile(hob.Id!)).Name, "Hob");
-            Check("Backup: nothing half-copied left behind", Directory.GetFiles(backup, "*" + SafeFile.TempSuffix).Length, 0);
 
             // ---- nothing in Mordor.Core writes a file in place any more ----
             // Every write, copy or create must go through SafeFile, but for these, each named with why:

@@ -67,26 +67,6 @@ public sealed class GameOptions
     /// <summary>M5F8E (FRMAUTOM.BAS:317).</summary>
     public bool NoBlinkCursor { get; set; }
 
-    /// <summary>
-    /// <c>[Loading Information] LastBackup</c>, the only thing in that section that is not a flag
-    /// or a number. <c>sub2C76</c> (FRMOPTIO.BAS:416-420) reads it and writes it under the two
-    /// backup buttons:
-    ///
-    /// <code>
-    /// m0072 = fn03F1(fn0360(gv19E4) + "MORDOR.INI", "Loading Information", "LastBackup")
-    /// If m0072 = "" Then m0072 = "(none)"
-    /// lblBackup = "Last Backup was on " + m0072
-    /// </code>
-    ///
-    /// fn0662 writes the day's <c>Date</c> there after a backup or a restore (MAINMOD.BAS:1032).
-    /// The port keeps it in the saves directory's <see cref="PortSettings"/>, not in MORDOR.INI,
-    /// because the backup it dates is of that directory.
-    /// </summary>
-    public string LastBackup { get; set; } = "";
-
-    /// <summary>The label under the Backup and Restore buttons, fallback and all.</summary>
-    public string LastBackupLine => "Last Backup was on " + (LastBackup == "" ? "(none)" : LastBackup);
-
     /// <summary>gv2196 and gv219A, written as plain numbers.</summary>
     public int MusicVolume { get; set; }
     /// <summary>
@@ -146,7 +126,6 @@ public sealed class GameOptions
             SoundCanvas = ini.Flag(Section, "SoundCanvas"),
             NoDing = ini.Flag(Section, "NoDing"),
             NoLoadAutomap = ini.Flag(Section, "NoLoadAutomap"),
-            LastBackup = PortSettings.Load(Saves.DirFor(gameDir)).LastBackup,
             NoToolbar = ini.Flag(Section, "NoToolbar"),
             NoPartyFX = ini.Flag(Section, "NoPartyFX"),
             NoHelpSound = ini.Flag(Section, "NoHelpSound"),
@@ -237,7 +216,6 @@ public sealed class GameOptions
 /// [Loading Information]
 /// NotFirstTime   frmMenu's Form_Load shows "Welcome to Mordor 1.1!" until it is set (FRMMENU.BAS:146-160)
 /// Limited        sub03E3 shows the limited build's "Limitation Notice" until it is set (MODULE1.BAS:932-940)
-/// LastBackup     fn0662's Date after a backup or a restore (MAINMOD.BAS:1032)
 /// Character      the leader to preload, written by sub16CC (MAINMOD2.BAS:5948-5953), read at start (MAINMOD.BAS:1266)
 /// Frame          the port's own: where the frame window was left (see <see cref="FramePlacement"/>)
 /// </code>
@@ -252,7 +230,6 @@ public sealed class PortSettings
 
     public string NotFirstTime { get; set; } = "";
     public string Limited { get; set; } = "";
-    public string LastBackup { get; set; } = "";
     public string Character { get; set; } = "";
 
     /// <summary>Whether the file has a Character entry at all, empty or not.</summary>
@@ -271,7 +248,6 @@ public sealed class PortSettings
         {
             NotFirstTime = ini.Text(Section, "NotFirstTime"),
             Limited = ini.Text(Section, "Limited"),
-            LastBackup = ini.Text(Section, "LastBackup"),
             Character = ini.Text(Section, "Character"),
             HasCharacter = ini.Has(Section, "Character"),
             Frame = FramePlacement.Parse(ini.Text(Section, "Frame")),
