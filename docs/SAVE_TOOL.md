@@ -48,7 +48,7 @@ the last said plainly, each time, to be not yet tried in the original game itsel
 The top row: **Open folder...**, **Convert...**, **Import...**, **Game folder...**. The
 world open, what it is (a 0.2 world and the version that last wrote it; 0.1 saves; a newer
 version's), and the files of its `characters/`: **id, name, version, status, records, last saved**,
-with **Upgrade**, **Delete**, **History** and **Show file** (the character's file in the system's file manager, as History's Show file) for the one chosen, and a double-click to edit it. The version
+with **Upgrade**, **Delete**, **History** and **Show file** (the character's file in the system's file manager - chosen in Explorer and Finder, its folder on Linux - to open in a text editor or attach to a bug report) for the one chosen, and a double-click to edit it. The version
 is `v0.2` for a character's log (`<id>.jsonl`) and `v0.1`, in red, for a 0.1 character's file
 (`<name>.json`). The statuses are the game's (the owner's call, 2026-11-29): while any character is
 not OK the game does not start, and says which in one box (docs/GAME_FILES.md, "Saves"). Every
@@ -105,10 +105,8 @@ backup is taken: there is no world to keep. In a folder that has a world, Import
 **History.** Every record of a character's log, newest first: seq, time (UTC), cause, detail, and for
 the one chosen each field it changed, old value and new (`Stats[Int]: 11 -> 12`; for an array of the
 same length only the elements that differ, `Pack[2]: null -> {"ItemId":9}`). **Show the character
-as-of this record** shows the whole character after it. **Show file (`<id>.jsonl`)** opens the system's
-file manager on the log file - chosen in Explorer and Finder, its folder on Linux - to open in a text
-editor or attach to a bug report (the owner's call, 2026-11-29: it replaced a "Save for a bug report"
-zip). After a daily compaction the file is one line naming the backup that holds the older records.
+as-of this record** shows the whole character after it. The log file itself is shown by **Show file**
+beside the list. After a daily compaction the file is one line naming the backup that holds the older records.
 **Restore to this record...** (off on the newest record, a corrupted log, a world open read-only) puts
 this one character back as the chosen record holds it, after a box with the owner's warning (one
 character, not the world: items and guild crests can vanish, guildmasters disagree; the whole-world

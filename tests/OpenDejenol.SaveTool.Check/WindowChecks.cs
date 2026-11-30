@@ -156,7 +156,7 @@ internal static class WindowChecks
         var page = hw.ShowAsAt();
         True("\"as-of\" this record: Aldric with Int 12 and his gold then", page?.Content is TextBox { Text: var t } && t!.Contains("\"GoldOnHand\": 742.5") && t.Contains("\"Name\": \"Aldric\""));
         if (page != null) { Shot(page, "as-at-dark"); page.Close(); }
-        Check("\"Show file\": the button names the log file, and it is the character's log", (hw.ShowFileButton.Content, hw.LogFile), ((object?)$"Show file ({tw.Id("Aldric")}.jsonl)", tw.LogPath("Aldric")));
+        Check("History has no Show file of its own: the one beside the list shows the same log", hw.GetVisualDescendants().OfType<Button>().Any(b => (b.Content as string)?.StartsWith("Show file") == true), false);
         var onWindows = FileReveal.StartFor(tw.LogPath("Aldric"), windows: true, macOS: false);
         var onMac = FileReveal.StartFor(tw.LogPath("Aldric"), windows: false, macOS: true);
         var onLinux = FileReveal.StartFor(tw.LogPath("Aldric"), windows: false, macOS: false);
