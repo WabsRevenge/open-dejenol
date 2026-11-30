@@ -124,6 +124,9 @@ internal static class ModSlots
         return Decorated(line, ModHost.Active.PackRowDecoration(ch, item, slot, index));
     }
 
+    /// <summary>A pack line with the decoration a mod already answered (null: the line alone).</summary>
+    public static Control PackLine(Control line, PackRowDecoration? decoration) => Decorated(line, decoration);
+
     /// <summary>
     /// A line of the Bank's Deposit/Withdraw Items list with whatever a mod draws after it
     /// (ctx.UI.BankRowDecoration): the plain text, as the list has it with no mod, when none answers.

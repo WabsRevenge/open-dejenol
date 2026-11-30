@@ -96,6 +96,13 @@ public sealed class CharacterLog
     public string Id { get; }
     /// <summary>The last record's <c>seq</c>.</summary>
     public long Seq { get; private set; }
+
+    /// <summary>
+    /// The character's own serialized bytes when this log last took it (written or found unchanged), for
+    /// <see cref="CharacterFiles"/> to see at once that a save has nothing new; null until the first save
+    /// through this log. Never written to disk.
+    /// </summary>
+    internal byte[]? LastSaved { get; set; }
     /// <summary>The character's hash after the last record.</summary>
     public string Hash { get; private set; }
     /// <summary>The file's length as this writer expects to find it (a torn tail included until the next write cuts it).</summary>

@@ -867,13 +867,17 @@ public partial class CityWindow
         return false;
     }
 
-    /// <summary>Everything the frame shows for whoever has the focus now.</summary>
-    private void RefreshCharacterWindow()
+    /// <summary>
+    /// Everything the frame shows for whoever has the focus now. <paramref name="look"/> false leaves the
+    /// Look page as it is: a store service changes nobody's place, so who is in the room is unchanged
+    /// (and reading every save to walk the room is the dearest part of this).
+    /// </summary>
+    private void RefreshCharacterWindow(bool look = true)
     {
         _characterChild.Title = Captioned();
         _charPanel.ShowPartyPosition(_party.SelectedIndex + 1, _party.Size);
         _charPanel.Show(_ch);
-        _charPanel.ShowLook(AreaLook());
+        if (look) _charPanel.ShowLook(AreaLook());
         RefreshPack();
         RefreshSpells();
         RefreshCompanions();
@@ -924,23 +928,55 @@ public partial class CityWindow
     private void RefreshPack()
     {
         int sel = PackList.SelectedIndex;
-        var rows = new List<Control>();
+        // each row by what it shows: the mark, the line, its weight and slant, and a mod's decoration
+        var keys = new List<string>(Character.PackSize);
+        var make = new List<Func<Control>>(Character.PackSize);
         for (int i = 0; i < Character.PackSize; i++)
         {
             var slot = _ch.Pack[i];
             // the equipped mark is its own label, lblItemStatus (MAINMOD2.BAS:5429-5433), and lblItem
             // stands beside it, so every row's number starts at the same place, an empty row's too
-            if (slot == null || (i > 0 && slot.ItemId == 0)) { rows.Add(ObjectsForm.PackRow("", PackLine($"{i + 1}.", false, false))); continue; }
+            if (slot == null || (i > 0 && slot.ItemId == 0))
+            {
+                string number = $"{i + 1}.";
+                keys.Add("\u0001" + number);
+                make.Add(() => ObjectsForm.PackRow("", PackLine(number, false, false)));
+                continue;
+            }
             var it = Lookup(slot.ItemId);
             string mark = slot.Equipped ? "*" : "";
             string text = $"{i + 1}. {(it == null ? "#" + slot.ItemId : Loot.NameFor(it, slot.Known, slot.Alignment, slot.Charges))}";
+            bool bold = PackRow.Bold(it, slot), italic = PackRow.Italic(it, slot);
             // with a mod, something after the name (ctx.UI.PackRowDecoration); with none, the line alone
-            rows.Add(ObjectsForm.PackRow(mark, ModSlots.PackLine(PackLine(text, PackRow.Bold(it, slot), PackRow.Italic(it, slot)), _ch, it, slot, i)));
+            var decoration = it == null ? null : Mordor.Modding.ModHost.Active.PackRowDecoration(_ch, it, slot, i);
+            keys.Add($"{mark}\u0001{text}\u0001{bold}\u0001{italic}\u0001{decoration}");
+            make.Add(() => ObjectsForm.PackRow(mark, ModSlots.PackLine(PackLine(text, bold, italic), decoration)));
         }
-        PackList.ItemsSource = rows;
+        // the same character's list: only the rows that show something else are made again (a store
+        // sale changes one; all forty had been, and laid out again); another character's, all of them
+        if (_packRows != null && ReferenceEquals(PackList.ItemsSource, _packRows) && ReferenceEquals(_packFor, _ch) && _packKeys.Count == keys.Count
+            && _packPitch == ObjectsForm.PackRowPitch)
+        {
+            for (int i = 0; i < keys.Count; i++)
+                if (_packKeys[i] != keys[i]) { _packRows[i] = make[i](); _packKeys[i] = keys[i]; }
+        }
+        else
+        {
+            _packRows = new System.Collections.ObjectModel.ObservableCollection<Control>(make.Select(m => m()));
+            _packKeys = keys;
+            _packFor = _ch;
+            _packPitch = ObjectsForm.PackRowPitch;   // a change of the Options fonts makes every row again
+            PackList.ItemsSource = _packRows;
+        }
         PackList.SelectedIndex = Math.Clamp(sel, 0, Character.PackSize - 1);
         RefreshParty();   // a mod column may read the pack (the QoL quest mark)
     }
+
+    // the Items page's rows, what each shows, and whose they are (RefreshPack)
+    private System.Collections.ObjectModel.ObservableCollection<Control>? _packRows;
+    private List<string> _packKeys = new();
+    private Character? _packFor;
+    private double _packPitch;
 
     /// <summary>
     /// One line of the Items page. <see cref="PackRow"/> holds the rule; this only draws it.

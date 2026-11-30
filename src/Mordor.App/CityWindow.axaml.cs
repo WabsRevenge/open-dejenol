@@ -745,10 +745,11 @@ public partial class CityWindow : Window
 
     private static Control Gap(double h = 8) => new Border { Height = h };
 
-    private void RefreshSummary()
+    private void RefreshSummary(bool look = true)
     {
-        RefreshCharacterWindow();
-        RefreshParty();
+        // the party list too: RefreshCharacterWindow's RefreshPack draws it (a mod column may read the
+        // pack), so it is not drawn a second time here, nor the mods told the game changed twice
+        RefreshCharacterWindow(look);
         // a dead screen no longer owed goes, and the town comes back (SyncDeadScreen)
         SyncDeadScreen();
     }

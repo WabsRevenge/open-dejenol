@@ -186,9 +186,9 @@ public sealed class CharacterPanel : UserControl
     {
         _shown = c;
         StatsPage(c);
-        Draw(_resist, ResistTabPage.Paint(c, _item));
+        Draw(_resist, ResistTabPage.Paint(c, _item), remember: true);
         DrawCharPage(c);
-        Draw(_guild, GuildTabPage.Paint(c, _item, _spells));
+        Draw(_guild, GuildTabPage.Paint(c, _item, _spells), remember: true);
         BuffersPage(c);
     }
 
@@ -198,7 +198,7 @@ public sealed class CharacterPanel : UserControl
     /// walk is <see cref="LookAround"/>; the leader is always on it, so the page is never empty
     /// (the port's "Nobody else is here." is gone).
     /// </summary>
-    public void ShowLook(IReadOnlyList<LookAround.Entry> here) => Draw(_look, LookAround.Paint(here));
+    public void ShowLook(IReadOnlyList<LookAround.Entry> here) => Draw(_look, LookAround.Paint(here), remember: true);
 
     /// <summary>
     /// The Misc page, which the original fills from whatever was last clicked - an item, a spell or
@@ -427,7 +427,7 @@ public sealed class CharacterPanel : UserControl
     /// them (a deviation, docs/FIDELITY.md).
     /// </summary>
     private void DrawCharPage(Character c) =>
-        Draw(_char, CharStatFile.Paint(c, _item, toFile: false, DateTime.Now).Select(p => p with { Text = p.Text.TrimStart() }));
+        Draw(_char, CharStatFile.Paint(c, _item, toFile: false, DateTime.Now).Select(p => p with { Text = p.Text.TrimStart() }), remember: true);
 
     /// <summary>
     /// The pieces that have a place, drawn where sub09B8 draws them - see <see cref="DrawCharPage"/>.
@@ -439,17 +439,31 @@ public sealed class CharacterPanel : UserControl
     /// Req and Mod figures are centred under their stat's name, where the original puts them a column
     /// after the name's start (a deviation, docs/FIDELITY.md).
     /// </summary>
-    private static void Draw(Canvas page, IEnumerable<CharStatFile.Piece> pieces, bool spread = false)
+    private static void Draw(Canvas page, IEnumerable<CharStatFile.Piece> pieces, bool spread = false, bool remember = false)
     {
+        var all = pieces.ToList();
+        // a page drawn again with the very pieces, face, size and ink it shows already is left as it is:
+        // a store sale redraws the whole panel, and most of its pages say just what they said
+        string? key = null;
+        if (remember)
+        {
+            var probe = UiFonts.Set(new TextBlock(), DesignFonts.CharStat1, PictureFont);
+            key = string.Join("\u0002", spread, PictureFace, PageFontSize, probe.FontFamily, probe.FontSize, probe.FontWeight,
+                              (Palette.Text as ISolidColorBrush)?.Color) + "\u0002" + string.Join("\u0001", all);
+            if (DrawnPages.TryGetValue(page, out var was) && was.Key == key && was.Children == page.Children.Count) return;
+        }
         page.Children.Clear();
         var face = new Typeface(PictureFace);
         FormattedText Measure(string s) => new(s, System.Globalization.CultureInfo.CurrentCulture,
                                                FlowDirection.LeftToRight, face, PageFontSize, Palette.Text);
-        // the widest glyph of the ANSI set the picture box's font covers, and the line height
-        double maxWidth = Enumerable.Range(0x20, 0xE0).Where(ch => ch < 0x7F || ch > 0x9F)
-                                    .Max(ch => Measure(((char)ch).ToString()).WidthIncludingTrailingWhitespace);
+        // the widest glyph of the ANSI set the picture box's font covers (measured once a face and
+        // size: 192 glyphs each time had been most of a page's drawing), and the line height
+        string glyphKey = $"{PictureFace}\u0002{PageFontSize}";
+        if (!WidestGlyphs.TryGetValue(glyphKey, out double maxWidth))
+            WidestGlyphs[glyphKey] = maxWidth = Enumerable.Range(0x20, 0xE0).Where(ch => ch < 0x7F || ch > 0x9F)
+                                                          .Max(ch => Measure(((char)ch).ToString()).WidthIncludingTrailingWhitespace);
         double height = Measure("X").Height;
-        var shown = pieces.Where(p => p.OnScreen).ToList();
+        var shown = all.Where(p => p.OnScreen).ToList();
         // a piece's own width, in its own weight and slant
         double Width(CharStatFile.Piece p) => new FormattedText(p.Text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             new Typeface(PictureFace, p.Italic ? FontStyle.Italic : FontStyle.Normal, p.Bold ? FontWeight.Bold : FontWeight.Normal),
@@ -502,7 +516,14 @@ public sealed class CharacterPanel : UserControl
         }
         page.Width = right;
         page.Height = bottom;
+        if (key != null) DrawnPages.AddOrUpdate(page, new DrawnPage(key, page.Children.Count));
     }
+
+    /// <summary>What a remembered page was last drawn from, and how many pieces it shows.</summary>
+    private sealed record DrawnPage(string Key, int Children);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Canvas, DrawnPage> DrawnPages = new();
+    /// <summary>The widest glyph of the picture box's font, by face and size.</summary>
+    private static readonly Dictionary<string, double> WidestGlyphs = new();
 
     /// <summary>
     /// The ten buffers. "clicking on the slot itself" fires one, exactly as Shift-Number does

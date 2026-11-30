@@ -498,9 +498,44 @@ public partial class CityWindow
             return marks.ToString();
         }
 
+        // the rows the list shows (its ItemsSource), whose character and worn items they were drawn for
+        System.Collections.ObjectModel.ObservableCollection<ShelfLine>? shownRows = null;
+        Character? shownFor = null;
+        string? shownWorn = null;
+
+        // The rows shown made the rows wanted, in place: a row whose line is the same is left as it is,
+        // one whose count or boldness changed is replaced, one gone is removed and one new inserted
+        // where it goes. False (and nothing changed) when the rows kept would not keep their order.
+        static bool PatchRows(System.Collections.ObjectModel.ObservableCollection<ShelfLine> shown, List<ShelfLine> wanted)
+        {
+            var wantedIds = wanted.Select(r => r.Item.Id).ToHashSet();
+            var shownIds = shown.Select(r => r.Item.Id).ToHashSet();
+            if (!shown.Select(r => r.Item.Id).Where(wantedIds.Contains).SequenceEqual(wanted.Select(r => r.Item.Id).Where(shownIds.Contains))) return false;
+            int i = 0;
+            foreach (var w in wanted)
+            {
+                while (i < shown.Count && !wantedIds.Contains(shown[i].Item.Id)) shown.RemoveAt(i);
+                if (i < shown.Count && shown[i].Item.Id == w.Item.Id)
+                {
+                    var s = shown[i];
+                    if (s.Caption != w.Caption || s.Info != w.Info || s.Usable != w.Usable) shown[i] = w;
+                }
+                else shown.Insert(i, w);
+                i++;
+            }
+            while (shown.Count > wanted.Count) shown.RemoveAt(shown.Count - 1);
+            return true;
+        }
+
         // sub260A (512-555) and vsbItems_Change (976-1026): every shelf entry with anything on it,
         // in item order - the shelf is indexed by item, and nothing sorts it.
-        void RefreshShelf()
+        // With inPlace (a buy, a sale or another of the store's own services: RefreshAll), the rows
+        // shown are changed where they changed - a count, a row come or gone - and the list is not
+        // given new rows: it stays where it was without being scrolled back, and only those rows are
+        // drawn again (a sale had redrawn and laid out every row). The full drawing is kept for
+        // anything else, and whenever the patch would not be the same list: another character, a
+        // change of sort or of what a mod hides, or a worn item changed (a mod's column may show it).
+        void RefreshShelf(bool inPlace = false)
         {
             // sub260A 1, as cmdBuy_Click (FRMCTYS.BAS:91) and cmdSell_Click (285) call it:
             // vsbItems.Tag keeps the scroll bar's value and vsbItems_Change redraws the nine rows from
@@ -508,7 +543,7 @@ public partial class CityWindow
             // m0024's row (1011-1016). A new ItemsSource puts a DataGrid back at its top, so the top
             // row is taken first and scrolled back to after - the last row first, so it lands at the
             // top, or the list goes as far down as it can (vsbItems.Max, 552) when rows have gone.
-            int top = rows.Count > 0 ? TopRow() : 0;
+            int top = rows.Count > 0 && !inPlace ? TopRow() : 0;
             int topItem = top < rows.Count ? rows[top].Item.Id : -1;
             var shelved = _items.Where(i => i.Id != 0 && stock.AnyInStock(i.Id)).Select(i =>
             {
@@ -542,7 +577,20 @@ public partial class CityWindow
             // the mod, not by the shelf. With no mod nothing is ever hidden, and this is never so
             bool refiltered = !hiddenNow.SetEquals(hidden);
             hidden = hiddenNow;
-            buyList.ItemsSource = rows;
+            // what a mod's column may read off the character besides the row's item: what is worn
+            string worn = string.Join(",", _ch.Pack.Where(s => s is { Equipped: true, ItemId: > 0 }).Select(s => s!.ItemId));
+            if (inPlace && shownRows != null && ReferenceEquals(buyList.ItemsSource, shownRows) && ReferenceEquals(shownFor, _ch)
+                && worn == shownWorn && !resorted && !refiltered && PatchRows(shownRows, rows))
+            {
+                rows = shownRows.ToList();
+                lit = lit == null ? null : rows.FirstOrDefault(r => r.Item.Id == lit.Item.Id);
+                buyList.SelectedItem = lit;
+                return;
+            }
+            shownRows = new System.Collections.ObjectModel.ObservableCollection<ShelfLine>(rows);
+            shownFor = _ch;
+            shownWorn = worn;
+            buyList.ItemsSource = shownRows;
             var wasLit = lit;
             lit = lit == null ? null : rows.FirstOrDefault(r => r.Item.Id == lit.Item.Id);
             buyList.SelectedItem = lit;
@@ -775,7 +823,9 @@ public partial class CityWindow
             }
         };
 
-        void RefreshAll() { RefreshShelf(); RefreshSummary(); Save(SaveCause.Store); stock.Save(SavesDir); }
+        // the store's own services: the list changed where it changed, and the summary without the room
+        // walk (nobody moved)
+        void RefreshAll() { RefreshShelf(inPlace: true); RefreshSummary(look: false); Save(SaveCause.Store); stock.Save(SavesDir); }
 
         // "You can also swap items and move items to the Store, Bank and the Buffer Window by
         // using Drag and Drop" (help, Items). The three DragDrop handlers (txtCombine at

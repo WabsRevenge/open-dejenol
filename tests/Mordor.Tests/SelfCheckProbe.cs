@@ -6294,7 +6294,7 @@ public static partial class SelfCheckProbe
             Check($"{file}: the Companions page where elaTabFrame(2) is",
                   x.Contains($"<Canvas Width=\"{Px(comps![2])}\" Height=\"{Px(comps[3])}\" {Page(comps)}"), true);
             Check($"{file}: rows start where lblItem(0) does, {-item![1]} twips up", x.Contains("<StackPanel Margin=\"0,-1,0,0\"/>"), true);
-            Check($"{file}: the pack rows are ObjectsForm.PackRow", PortSource("src/Mordor.App", file + (file == "CityWindow" ? ".Mdi.cs" : ".axaml.cs")).Contains("rows.Add(ObjectsForm.PackRow(mark, ModSlots.PackLine("), true);
+            Check($"{file}: the pack rows are ObjectsForm.PackRow", PortSource("src/Mordor.App", file + (file == "CityWindow" ? ".Mdi.cs" : ".axaml.cs")).Contains("ObjectsForm.PackRow(mark, ModSlots.PackLine("), true);
         }
         string objects = PortSource("src/Mordor.App", "ObjectsForm.cs");
         Check("the client in the port", objects.Contains("Client = new(4065 / 15, 3105 / 15)"), true);
@@ -6549,7 +6549,8 @@ public static partial class SelfCheckProbe
 
         Console.WriteLine("\nObjects & Spells in town: every row has lblItemStatus's column (MAINMOD2.BAS:5429-5433)");
         string mdi = PortSource("src/Mordor.App", "CityWindow.Mdi.cs");
-        Check("an empty town row is a blank mark and \"n.\"", mdi.Contains("ObjectsForm.PackRow(\"\", PackLine($\"{i + 1}.\", false, false))"), true);
+        Check("an empty town row is a blank mark and \"n.\"",
+              mdi.Contains("string number = $\"{i + 1}.\";") && mdi.Contains("ObjectsForm.PackRow(\"\", PackLine(number, false, false))"), true);
         Check("the drag swap sends the Store its UPDATE (FRMCHAR3.BAS:583)",
               Between(mdi, "Dragging.Target(PackList, DragKind.Item", "DragKind.Vault").Contains("_storeUpdate?.Invoke()"), true);
 
@@ -6919,7 +6920,7 @@ public static partial class SelfCheckProbe
         Console.WriteLine("\nthe Store with rows a mod hides, and a mod's window brought forward");
         {
             string st = PortSource("src/Mordor.App", "CityWindow.Store.cs");
-            string shelf = Between(st, "void RefreshShelf()", "void ShowChosen(");
+            string shelf = Between(st, "void RefreshShelf(bool inPlace = false)", "void ShowChosen(");
             string gone = Between(shelf, "if (wasLit != null && lit == null && hiddenNow.Contains(wasLit.Item.Id))", "int keep = top;");
             Check("a lit row a mod now hides empties the choice as FRMCTYS.BAS:92-98 does",
                   gone.Contains("buyName.Text = \"\";") && gone.Contains("selected = null;") && gone.Contains("costLabel.Text = \"Cost\";")

@@ -313,7 +313,6 @@ public static class CharacterFiles
             if (Held.TryGetValue(id, out var held))
                 throw Refused(c, path, $"{held.Why}; it is not written until it is seen to in the game editor");
         c.Mods = Saves.ModTag?.Invoke();
-        var node = ToLogNode(c);
 
         var log = c.SavedLog is CharacterLog own && string.Equals(own.Path, path, StringComparison.OrdinalIgnoreCase) ? own : null;
         // the log it was read from must still be the one open for its file: one let go (the world's files
@@ -322,6 +321,12 @@ public static class CharacterFiles
             lock (Gate)
                 if (!Logs.TryGetValue(path, out var current) || !ReferenceEquals(current, log))
                     throw Refused(c, path, "its file was replaced or changed since it was read");
+        // a member the save has nothing new for (a party saved for one member's sale): the character's
+        // bytes are the ones this log last took, so the merge patch would be empty - said at once,
+        // without building the patch (the checks above still ran; nothing is written either way)
+        byte[] now = JsonSerializer.SerializeToUtf8Bytes(c);
+        if (log?.LastSaved is byte[] last && last.AsSpan().SequenceEqual(now)) return AppendOutcome.Unchanged;
+        var node = ToLogNode(c);
         if (log == null)
         {
             if (File.Exists(path)) log = OpenLog(path);
@@ -333,6 +338,7 @@ public static class CharacterFiles
                 c.SavedLog = log;
                 c.Format = Character.RecordFormat;
                 SaveJournal.Appended(log.Id, log.Seq, log.Hash);
+                log.LastSaved = JsonSerializer.SerializeToUtf8Bytes(c);
                 return AppendOutcome.Written;
             }
         }
@@ -346,6 +352,7 @@ public static class CharacterFiles
         if (outcome == AppendOutcome.Refused) throw Refused(c, path, log.RefusedBecause ?? "refused");
         c.SavedLog = log;
         c.Format = Character.RecordFormat;
+        log.LastSaved = JsonSerializer.SerializeToUtf8Bytes(c);
         if (outcome == AppendOutcome.Written)
         {
             SaveJournal.Appended(log.Id, log.Seq, log.Hash);

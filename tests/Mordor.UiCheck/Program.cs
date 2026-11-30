@@ -87,7 +87,7 @@ Environment.SetEnvironmentVariable("MORDOR_ART_CACHE", artRoot);
 string? artError = Art.Prepare(game);
 if (artError != null) { Console.WriteLine($"  FAIL  the game's art could not be read: {artError}"); return 1; }
 
-if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--saves-title-only" or "--gamedata-options-only" or "--playthrough"))
+if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--store-sale-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--saves-title-only" or "--gamedata-options-only" or "--playthrough"))
 {
     try
     {
@@ -99,6 +99,7 @@ if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--
             : args.Contains("--gamedata-options-only") ? (GameDataOptionsCheck.Run(game) == 0 ? 0 : 1)
             : args.Contains("--contrast-only") ? ContrastCheck.Run(game)
             : args.Contains("--store-exit-only") ? StoreExitCheck.Run(game)
+            : args.Contains("--store-sale-only") ? StoreSaleCheck.Run(game)
             : args.Contains("--m1full-only") ? LegacyInstallerCheck.Run(game)
             : args.Contains("--body-recovery-only") ? BodyRecoveryCheck.Run(game) : StoreUncurseCheck.Run(game);
     }
@@ -1255,7 +1256,7 @@ top.Close();
         Pump();
         Check("Town: alone again, a picture puts the dead screen up", (DeadUp(), cityChild.IsVisible).ToString(), "(True, False)");
         hero.IsDead = false; hero.CurHits = 10;
-        Call("RefreshSummary");
+        Call("RefreshSummary", true);
         Pump();
         Check("Town: raised, the dead screen goes and the town is back", (DeadUp(), cityChild.IsVisible).ToString(), "(False, True)");
 
@@ -2876,6 +2877,7 @@ Console.WriteLine("\nLight and Dark (ThemeSelection, ClassicLook):");
 
 failed += StoreUncurseCheck.Run(game);
 failed += StoreExitCheck.Run(game);
+failed += StoreSaleCheck.Run(game);
 failed += LegacyInstallerCheck.Run(game);
 failed += BodyRecoveryCheck.Run(game);
 failed += FogEdgeCheck.Run(game);

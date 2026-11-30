@@ -108,7 +108,7 @@ public static partial class SelfCheckProbe
         Check("the port: the dead screen is owed only to a character dead and alone",
               svc.Contains("private bool DeadScreenOwed => _ch.IsDead && _party.Size == 1;"), true);
         Check("the port: every refresh takes down a dead screen no longer owed",
-              Between(city, "private void RefreshSummary()", "\n    }").Contains("SyncDeadScreen();")
+              Between(city, "private void RefreshSummary(bool look = true)", "\n    }").Contains("SyncDeadScreen();")
               && svc.Contains("if (DeadScreenOwed || OpenServiceFor(GameWindow.Dungeon) is not Svc dead) return;"), true);
         Check("the port: the pictures and a closing ask for the dead screen only when it is owed",
               !city.Contains("if (_ch.IsDead) { ShowDead(); return; }") && !city.Contains("if (_ch.IsDead) ShowDead();")

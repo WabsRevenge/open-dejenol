@@ -29,6 +29,7 @@ public static partial class SelfCheckProbe
             LogTornTailChecks(scratch);
             LogCorruptionChecks(scratch);
             LogGuardChecks(scratch);
+            LogSkipUnchangedChecks(scratch);
             LogCompactionChecks(scratch);
             LogDeterminismChecks(scratch);
             LogGoldenChecks(scratch);
@@ -672,5 +673,43 @@ public static partial class SelfCheckProbe
         // the hashes above were checked apart from this code: sha256sum of these texts (2f1a9fed..., d2011d8e..., 6ee83f9a...)
         Check("golden: the last character's canonical text", CanonicalJson.Text(log.State),
               """{"GoldOnHand":23456.5,"MonstersSeen":{"12":3,"7":1},"Name":"Gold \"Ñ\" 🗡","Options":{"AutoChangeLevel":true},"Pack":[null,{"Charges":1,"ItemId":3}],"PlaySeconds":18236,"Race":"Plainfolk","Stats":[15,12,12,16,10,14],"X":8,"Y":11}""");
+    }
+}
+
+public static partial class SelfCheckProbe
+{
+    /// <summary>
+    /// A party saved for one member's change (a store sale): the member changed takes one record, a
+    /// member unchanged none, and its file is not touched; a member found unchanged and then changed is
+    /// written again, and so is one changed back. The shortcut (CharacterFiles: the bytes the log last
+    /// took) answers Unchanged only where the full merge patch would have been empty.
+    /// </summary>
+    private static void LogSkipUnchangedChecks(string scratch)
+    {
+        string saves = Directory.CreateDirectory(Path.Combine(scratch, "skip-unchanged")).FullName;
+        Mordor.Core.Storage.CharacterFiles.ForgetAll();
+        var ana = Character.Create("Ana", RaceData.All[0], Alignment.Neutral, Sex.Female, new[] { 12, 12, 12, 12, 12, 12 });
+        var bo = Character.Create("Bo", RaceData.All[0], Alignment.Neutral, Sex.Male, new[] { 12, 12, 12, 12, 12, 12 });
+        ana.Save(saves, SaveCause.Created);
+        bo.Save(saves, SaveCause.Created);
+        var folder = new SaveFolder(saves);
+        string pa = folder.CharacterFile(ana.Id!), pb = folder.CharacterFile(bo.Id!);
+        int Lines(string p) => File.ReadAllLines(p).Length;
+        byte[] boBytes = File.ReadAllBytes(pb);
+        int anaLines = Lines(pa);
+        ana.Kills += 1;
+        bool all = new Party(ana, bo).TrySaveAll(saves, SaveCause.Store);
+        Check("a party saved for one member's change: saved, that member's log one record more, the other's file the same bytes",
+              (all, Lines(pa) - anaLines, File.ReadAllBytes(pb).AsSpan().SequenceEqual(boBytes)), (true, 1, true));
+        Check("...the unchanged member saved again: Unchanged, its file still the same bytes",
+              (Mordor.Core.Storage.CharacterFiles.Save(bo, saves, SaveCause.Store), File.ReadAllBytes(pb).AsSpan().SequenceEqual(boBytes)), (AppendOutcome.Unchanged, true));
+        int boLines = Lines(pb);
+        bo.Kills += 1;
+        Check("...then changed: written, one record more", (Mordor.Core.Storage.CharacterFiles.Save(bo, saves, SaveCause.Store), Lines(pb) - boLines), (AppendOutcome.Written, 1));
+        bo.Kills -= 1;
+        Check("...and changed back: written again (not taken for the bytes of an older save)", (Mordor.Core.Storage.CharacterFiles.Save(bo, saves, SaveCause.Store), Lines(pb) - boLines), (AppendOutcome.Written, 2));
+        Mordor.Core.Storage.CharacterFiles.ForgetAll();
+        var reread = Character.Load(pb);
+        Check("...read back by the game: as last saved", reread.Kills, bo.Kills);
     }
 }
