@@ -244,6 +244,22 @@ outlined, with the reason beside it, also when another record is shown and back,
 off while any box holds one. The names of items, monsters and spells can be edited; the list shows a
 new one at once.
 
+**The Dungeon tab** (beside the five, and the page's **Dungeon** button) edits MDATA11 through
+`DungeonTable`, over the file's bytes as the other tables are. A level is drawn on the automap's grid
+as the file lays it out; a square chosen shows its features as boxes to tick (wall, door and secret
+door east and north, face north/east/south/west, extinguisher, pit, stairs up and down, teleporter,
+water, quicksand, rotator, anti-magic, rock, fog, chute, stud, rescue: `Floor`'s bits) and its room
+(`Integer [0, 200]`: a level holds 201 room records, and a room past them is refused), whose spawn
+kinds (`MonsterKind`, a box each) and lair (a monster of MDATA5 by name, or none) follow. The level's
+teleporters and chutes are listed, squares counted from 0 as the map counts them (the file keeps them
+from 1); a row chosen goes into its boxes and **Set** writes them back; **Remove** empties its record;
+**Add here** fills an empty record at the chosen square. Nothing moves: the levels, their sizes and
+their record counts are the file's, so a level whose teleporter or chute records are all used takes
+no more (the shipped file leaves empty ones; the loader drops a record with an X or Y of 0). A
+square's flags are a Currency in the file: an edit moves it by the difference, so a fraction the
+loader drops stays as it was. Dungeon edits never change the number of levels, so the game reads the
+same game (full or shareware) after them.
+
 **Save** writes every changed file whole, in place, through `GameDataTable.Save`; every byte the port
 does not read stays as it was. No backup is taken (the game folder is not the world: copy its files
 aside first to keep them). The races and guilds are one file (MDATA1): edited in one editor they are

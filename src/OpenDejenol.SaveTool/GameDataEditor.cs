@@ -77,13 +77,16 @@ public sealed class GameDataEditor : Window
     internal Button SaveButton { get; }
     internal IReadOnlyList<FieldLine> Lines => _lines;
 
-    /// <summary>A table of the game folder's files, to edit in place.</summary>
-    internal static GameDataEditor Edit(string gameDir, GameDataKind kind) => new(gameDir, readOnlyWhy: null, kind);
+    /// <summary>A table of the game folder's files, to edit in place; with <paramref name="dungeon"/>, the Dungeon tab shown first.</summary>
+    internal static GameDataEditor Edit(string gameDir, GameDataKind kind, bool dungeon = false) => new(gameDir, readOnlyWhy: null, kind, dungeon);
 
     /// <summary>A table of the game folder's files, shown read-only, <paramref name="why"/> on its banner.</summary>
-    internal static GameDataEditor View(string gameDir, GameDataKind kind, string why) => new(gameDir, readOnlyWhy: why, kind);
+    internal static GameDataEditor View(string gameDir, GameDataKind kind, string why, bool dungeon = false) => new(gameDir, readOnlyWhy: why, kind, dungeon);
 
-    private GameDataEditor(string dir, string? readOnlyWhy, GameDataKind kind)
+    /// <summary>The tab after the five tables: the dungeon (MDATA11, <see cref="DungeonPane"/>).</summary>
+    public const string DungeonTabName = "Dungeon";
+
+    private GameDataEditor(string dir, string? readOnlyWhy, GameDataKind kind, bool dungeon = false)
     {
         const string source = "game folder files";
         bool writable = readOnlyWhy == null;
@@ -100,7 +103,7 @@ public sealed class GameDataEditor : Window
         ToolApp.Dress(this);
 
         var title = ToolUi.Text((writable ? "Editing " : "Viewing ") + source, ToolPalette.Navy, bold: true, size: 14);
-        TableTabs = new TabStrip { ItemsSource = Kinds.Select(KindName).ToList(), Margin = new Thickness(0, 4, 0, 0) };
+        TableTabs = new TabStrip { ItemsSource = Kinds.Select(KindName).Append(DungeonTabName).ToList(), Margin = new Thickness(0, 4, 0, 0) };
         var head = new StackPanel { Spacing = 2, Children = { title, TableTabs } };
         var header = new Border { Background = ToolPalette.Banner, Padding = new Thickness(12, 8, 12, 0), Child = head };
 
@@ -154,7 +157,9 @@ public sealed class GameDataEditor : Window
             Child = new ScrollViewer { Content = Fields, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
         });
 
-        var body = new DockPanel { Margin = new Thickness(12, 10, 12, 0) };
+        var body = new DockPanel();
+        _tableBody = body;
+        _bodyHost = new Panel { Margin = new Thickness(12, 10, 12, 0), Children = { body } };
         DockPanel.SetDock(list, Dock.Left);
         list.Margin = new Thickness(0, 0, 12, 0);
         body.Children.Add(list);
@@ -178,12 +183,13 @@ public sealed class GameDataEditor : Window
         root.Children.Add(header);
         root.Children.Add(banner);
         root.Children.Add(foot);
-        root.Children.Add(body);
+        root.Children.Add(_bodyHost);
         Content = root;
 
         TableTabs.SelectionChanged += (_, _) =>
         {
-            if (TableTabs.SelectedIndex >= 0 && Kinds[TableTabs.SelectedIndex] != Kind) ShowTable(Kinds[TableTabs.SelectedIndex]);
+            if (TableTabs.SelectedIndex == Kinds.Length) ShowDungeon();
+            else if (TableTabs.SelectedIndex >= 0 && (Kinds[TableTabs.SelectedIndex] != Kind || ShowingDungeon)) ShowTable(Kinds[TableTabs.SelectedIndex]);
         };
         Closing += (_, e) =>
         {
@@ -192,8 +198,48 @@ public sealed class GameDataEditor : Window
             _ = AskToClose();
         };
         Kind = kind;
-        TableTabs.SelectedIndex = Array.IndexOf(Kinds, kind);
-        ShowTable(kind);
+        if (dungeon) TableTabs.SelectedIndex = Kinds.Length;
+        else
+        {
+            TableTabs.SelectedIndex = Array.IndexOf(Kinds, kind);
+            ShowTable(kind);
+        }
+    }
+
+    // ------------------------------------------------------------------ the dungeon
+
+    private readonly DockPanel _tableBody;
+    private readonly Panel _bodyHost;
+
+    /// <summary>The Dungeon tab, made the first time it is shown; null until then, or when MDATA11 could not be read.</summary>
+    internal DungeonPane? Dungeon { get; private set; }
+
+    internal bool ShowingDungeon => Dungeon?.IsVisible == true && !_tableBody.IsVisible;
+
+    /// <summary>The Dungeon tab shown in place of the tables' list and fields.</summary>
+    internal void ShowDungeon()
+    {
+        if (TableTabs.SelectedIndex != Kinds.Length) TableTabs.SelectedIndex = Kinds.Length;
+        if (Dungeon == null)
+        {
+            try
+            {
+                var table = Writable ? DungeonTable.Open(_dir) : DungeonTable.FromBytes(ReadOnly(GameFiles.DataFile(_dir, DungeonTable.File)));
+                IReadOnlyList<Monster> monsters;
+                try { monsters = MdrLoader.LoadMonsters(GameFiles.DataFile(_dir, "MDATA5.MDR")); }
+                catch { monsters = Array.Empty<Monster>(); }
+                Dungeon = new DungeonPane(table, monsters, Writable, UpdateState);
+                _bodyHost.Children.Add(Dungeon);
+            }
+            catch (Exception e)
+            {
+                Say($"{DungeonTable.File} could not be read: {e.Message}", ToolPalette.Maroon);
+                return;
+            }
+        }
+        _tableBody.IsVisible = false;
+        Dungeon.IsVisible = true;
+        UpdateState();
     }
 
     // ------------------------------------------------------------------ the tables
@@ -228,12 +274,14 @@ public sealed class GameDataEditor : Window
     private GameDataTable? Current { get; set; }
 
     /// <summary>Edits made and not saved, in any table.</summary>
-    internal bool HasEdits => _tables.Values.Any(t => t.Changed);
+    internal bool HasEdits => _tables.Values.Any(t => t.Changed) || Dungeon?.Table.Changed == true;
 
     /// <summary>The table shown: its fields' grid built from the model, its records listed, the first (or the one shown before) chosen.</summary>
     internal void ShowTable(GameDataKind kind)
     {
         Kind = kind;
+        _tableBody.IsVisible = true;
+        if (Dungeon != null) Dungeon.IsVisible = false;
         if (TableTabs.SelectedIndex != Array.IndexOf(Kinds, kind)) TableTabs.SelectedIndex = Array.IndexOf(Kinds, kind);
         try { Current = Table(kind); }
         catch (Exception e)
@@ -434,13 +482,14 @@ public sealed class GameDataEditor : Window
 
     private void UpdateState()
     {
-        SaveButton.IsEnabled = Writable && HasEdits && _pending.Count == 0;
+        SaveButton.IsEnabled = Writable && HasEdits && _pending.Count == 0 && Dungeon?.HasRefused != true;
         if (!Writable) Say("Shown read-only.");
         else if (_pending.Count > 0)
             Say($"{_pending.Count} field{(_pending.Count == 1 ? " holds a value" : "s hold values")} that cannot be saved ({string.Join(", ", Refused.Take(3))}{(_pending.Count > 3 ? ", ..." : "")}): put {(_pending.Count == 1 ? "it" : "them")} right to save.", ToolPalette.Maroon);
         else if (HasEdits)
         {
-            var files = _tables.Values.Where(x => x.Changed).Select(x => x.Layout.File).Distinct(StringComparer.OrdinalIgnoreCase);
+            var files = _tables.Values.Where(x => x.Changed).Select(x => x.Layout.File).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Concat(Dungeon?.Table.Changed == true ? new[] { DungeonTable.File } : Array.Empty<string>());
             Say($"Edits not saved yet ({string.Join(", ", files)}).", ToolPalette.Warning);
         }
         else if (StatusText.Foreground != ToolPalette.Green) Say("");
@@ -463,10 +512,29 @@ public sealed class GameDataEditor : Window
         if (!Writable) return ReadOnlyWhy ?? "Nothing here can be saved.";
         if (_pending.Count > 0)
             return $"Nothing was saved: {string.Join(", ", Refused)} {(_pending.Count == 1 ? "holds a value" : "hold values")} that cannot be saved. Put {(_pending.Count == 1 ? "it" : "them")} right first.";
+        if (Dungeon?.HasRefused == true) return "Nothing was saved: the room typed on the Dungeon tab cannot be saved. Put it right first.";
         var changed = _tables.Values.Where(t => t.Changed).GroupBy(t => t.Layout.File, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
-        if (changed.Count == 0) return null;
+        bool dungeon = Dungeon?.Table.Changed == true;
+        if (changed.Count == 0 && !dungeon) return null;
         var errors = new List<string>();
         var saved = new List<string>();
+        if (dungeon)
+        {
+            try
+            {
+                Dungeon!.Table.Save();
+                saved.Add(DungeonTable.File);
+            }
+            catch (InvalidOperationException e) when (e.Message.Contains("changed since it was read", StringComparison.Ordinal))
+            {
+                errors.Add($"{DungeonTable.File} was not saved: it has changed since this editor read it (another editor or program saved it). "
+                           + "Your edits to it are still here but are not written. Close this editor, open it again, and make them again.");
+            }
+            catch (Exception e)
+            {
+                errors.Add($"{DungeonTable.File} was not saved: {e.Message}");
+            }
+        }
         foreach (var t in changed)
         {
             string file = t.Layout.File;

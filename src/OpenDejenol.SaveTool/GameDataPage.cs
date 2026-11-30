@@ -47,6 +47,7 @@ public sealed class GameDataPage : Border
     internal TextBlock GameDirText { get; }
     internal TextBlock OpenCaption { get; }
     internal IReadOnlyDictionary<GameDataKind, Button> OpenButtons { get; }
+    internal Button DungeonButton { get; }
 
     /// <summary>The page for a 0.2 world, in a folder or a zip; null for anything else (0.1 saves, no world).</summary>
     public static GameDataPage? For(ToolWorld w) => w.Kind == WorldKind.V02 ? new GameDataPage(w) : null;
@@ -84,6 +85,11 @@ public sealed class GameDataPage : Border
             openPanel.Children.Add(b);
         }
         OpenButtons = opens;
+        DungeonButton = ToolUi.Button(GameDataEditor.DungeonTabName, () => Open(null));
+        DungeonButton.MinWidth = 80;
+        DungeonButton.Margin = new Thickness(0, 0, 6, 6);
+        DungeonButton.IsEnabled = GameDirUsable;
+        openPanel.Children.Add(DungeonButton);
 
         Child = new StackPanel { Spacing = 8, Children = { Banner, GameDirText, OpenCaption, openPanel } };
         Fill();
@@ -105,16 +111,21 @@ public sealed class GameDataPage : Border
     }
 
     /// <summary>An editor on a table of the game folder's files: to edit in place, or read-only with the banner's reason. Not shown yet; null without a usable game folder.</summary>
-    internal GameDataEditor? Editor(GameDataKind kind)
+    internal GameDataEditor? Editor(GameDataKind kind) => Editor(kind, dungeon: false);
+
+    /// <summary>An editor opened on its Dungeon tab (MDATA11).</summary>
+    internal GameDataEditor? DungeonEditor() => Editor(GameDataKind.Items, dungeon: true);
+
+    private GameDataEditor? Editor(GameDataKind kind, bool dungeon)
     {
         if (!GameDirUsable) return null;
         Fill();
-        return ReadOnlyWhy is string no ? GameDataEditor.View(GameDir!, kind, no) : GameDataEditor.Edit(GameDir!, kind);
+        return ReadOnlyWhy is string no ? GameDataEditor.View(GameDir!, kind, no, dungeon) : GameDataEditor.Edit(GameDir!, kind, dungeon);
     }
 
-    private void Open(GameDataKind kind)
+    private void Open(GameDataKind? kind)
     {
-        if (Editor(kind) is not GameDataEditor editor) return;
+        if ((kind is GameDataKind k ? Editor(k) : DungeonEditor()) is not GameDataEditor editor) return;
         if (TopLevel.GetTopLevel(this) is Window owner) editor.Show(owner);
         else editor.Show();
     }

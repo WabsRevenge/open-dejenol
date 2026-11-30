@@ -436,6 +436,9 @@ public sealed class AutomapGrid : Control
     /// </summary>
     public static string Words(long flags) => string.Join(", ", FlagWords.Where(w => (flags & (1L << w.Bit)) != 0).Select(w => w.Word));
 
+    /// <summary>Every flag the automap and the dungeon editor name, in Floor's bit order.</summary>
+    public static IReadOnlyList<(int Bit, string Word)> FlagNames => FlagWords;
+
     private static readonly (int Bit, string Word)[] FlagWords =
     {
         (Floor.WALL_EAST, "wall east"), (Floor.WALL_NORTH, "wall north"), (Floor.DOOR_EAST, "door east"), (Floor.DOOR_NORTH, "door north"),

@@ -87,9 +87,9 @@ internal static class GameDataChecks
         {
             var page = GameDataPage.For(world);
             if (page == null) { Fail("the Game data page", "none was made for a 0.2 world"); return; }
-            Check("the page: the game folder, no list, no Play on this, no name box: the five tables to edit",
+            Check("the page: the game folder, no list, no Play on this, no name box: the five tables and the dungeon to edit",
                   $"{page.GameDirText.Text} {page.OpenCaption.Text} {page.GetLogicalDescendants().OfType<TextBox>().Count()} {page.GetLogicalDescendants().OfType<ListBox>().Count()} {string.Join(",", page.GetLogicalDescendants().OfType<Button>().Select(b => b.Content))}",
-                  $"The game folder: {edits}. Edit the tables: 0 0 Items,Monsters,Spells,Races,Guilds");
+                  $"The game folder: {edits}. Edit the tables: 0 0 Items,Monsters,Spells,Races,Guilds,Dungeon");
 
             // ---- a field of each table, edited and saved, read back by the game's loader
             var plan = new (GameDataKind Kind, int Row, string Field, string Text, double Want)[]

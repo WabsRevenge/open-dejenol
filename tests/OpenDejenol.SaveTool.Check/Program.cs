@@ -30,6 +30,7 @@ try
     if (only is null or "cli") CliChecks.Run(scratch);
     if (only is null or "windows") WindowChecks.Run(scratch, shots);
     if (only is null or "gamedata") GameDataChecks.Run(scratch, shots);
+    if (only is null or "gamedata" or "dungeon") DungeonChecks.Run(scratch, shots);
     if (only is null or "editor") EditorChecks.Run(scratch);
     if (only is null or "editor-windows") EditorWindowChecks.Run(scratch, shots);
 }
