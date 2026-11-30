@@ -26,10 +26,16 @@ namespace OpenDejenol.SaveTool;
 ///
 /// <para>The game folder's files are edited and saved in place, with no backup taken (the player
 /// takes one on the Backups page). What cannot be written - the game folder of a world another program
-/// has open or open read-only, a game folder that cannot be written - is read once and
-/// shown with "Read-only" and why (<see cref="GameDataTable.FromBytes"/>, which cannot be saved).</para>
+/// has open or open read-only, a game folder that cannot be written - is read once and shown
+/// (<see cref="GameDataTable.FromBytes"/>, which cannot be saved); the Game data page says
+/// "Read-only" and why.</para>
+///
+/// <para>It is a part of the Game data page, not a window of its own (the owner's call, 2026-11-30):
+/// its six tabs, the record list and fields, and at its foot what is not saved yet, Save and Discard
+/// edits (which reads the files again). Leaving it with edits not saved asks first
+/// (<see cref="ToolMainWindow"/>'s one check).</para>
 /// </summary>
-public sealed class GameDataEditor : Window
+public sealed class GameDataEditor : DockPanel
 {
     public static readonly GameDataKind[] Kinds = { GameDataKind.Items, GameDataKind.Monsters, GameDataKind.Spells, GameDataKind.Races, GameDataKind.Guilds };
 
@@ -55,14 +61,12 @@ public sealed class GameDataEditor : Window
     /// <summary>Text typed that was refused, by table, record and field: kept in its box until put right.</summary>
     private readonly Dictionary<(GameDataKind Kind, int Row, string Field), (string Text, string Why)> _pending = new();
     private readonly List<FieldLine> _lines = new();
-    private bool _filling, _quietList, _mayClose;
+    private bool _filling, _quietList;
 
     /// <summary>The files can be saved.</summary>
     internal bool Writable { get; }
     /// <summary>Why nothing can be edited here, when nothing can.</summary>
     internal string? ReadOnlyWhy { get; }
-    internal string Source { get; }
-
     internal GameDataKind Kind { get; private set; }
     internal int Row { get; private set; } = -1;
 
@@ -71,10 +75,10 @@ public sealed class GameDataEditor : Window
     internal ListBox Records { get; }
     internal TextBlock ListHeading { get; }
     internal TextBlock Heading { get; }
-    internal TextBlock Banner { get; }
     internal Grid Fields { get; }
     internal TextBlock StatusText { get; }
     internal Button SaveButton { get; }
+    internal Button DiscardButton { get; }
     internal IReadOnlyList<FieldLine> Lines => _lines;
 
     /// <summary>A table of the game folder's files, to edit in place; with <paramref name="dungeon"/>, the Dungeon tab shown first.</summary>
@@ -88,35 +92,14 @@ public sealed class GameDataEditor : Window
 
     private GameDataEditor(string dir, string? readOnlyWhy, GameDataKind kind, bool dungeon = false)
     {
-        const string source = "game folder files";
         bool writable = readOnlyWhy == null;
         _dir = dir;
         Writable = writable;
         ReadOnlyWhy = readOnlyWhy;
-        Source = source;
-        Title = $"Game data: {source}";
-        Width = 1000;
-        Height = 680;
-        MinWidth = 760;
-        MinHeight = 420;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ToolApp.Dress(this);
 
-        var title = ToolUi.Text((writable ? "Editing " : "Viewing ") + source, ToolPalette.Navy, bold: true, size: 14);
+        // the six tabs at its head; "Read-only" and why are the page's, above it
         TableTabs = new TabStrip { ItemsSource = Kinds.Select(KindName).Append(DungeonTabName).ToList(), Margin = new Thickness(0, 4, 0, 0) };
-        var head = new StackPanel { Spacing = 2, Children = { title, TableTabs } };
-        var header = new Border { Background = ToolPalette.Banner, Padding = new Thickness(12, 8, 12, 0), Child = head };
-
-        Banner = ToolUi.Text(readOnlyWhy ?? "", ToolPalette.Warning, bold: true, wrap: true);
-        var banner = new Border
-        {
-            Padding = new Thickness(12, 6),
-            Background = ToolPalette.Well,
-            BorderBrush = ToolPalette.Warning,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = Banner,
-            IsVisible = readOnlyWhy != null,
-        };
+        var header = new Border { Padding = new Thickness(4, 0, 4, 0), Child = TableTabs };
 
         // the record list, searchable
         SearchBox = new TextBox { Background = ToolPalette.Field, Foreground = ToolPalette.Text, Watermark = "Search by name or number", Margin = new Thickness(0, 0, 0, 6) };
@@ -160,43 +143,34 @@ public sealed class GameDataEditor : Window
 
         var body = new DockPanel();
         _tableBody = body;
-        _bodyHost = new Panel { Margin = new Thickness(12, 10, 12, 0), Children = { body } };
+        _bodyHost = new Panel { Margin = new Thickness(4, 10, 4, 0), Children = { body } };
         DockPanel.SetDock(list, Dock.Left);
         list.Margin = new Thickness(0, 0, 12, 0);
         body.Children.Add(list);
         body.Children.Add(fieldsPanel);
 
-        // the foot: what is not saved yet, or refused; Save and Close
+        // the foot: what is not saved yet, or refused; Save, and Discard edits (the files read again)
         StatusText = ToolUi.Text("", ToolPalette.Muted, wrap: true);
         SaveButton = ToolUi.Button("Save", async () => await SaveAndSay());
         SaveButton.IsVisible = writable;
-        var close = ToolUi.Button("Close", () => Close());
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { SaveButton, close } };
-        var foot = new DockPanel { Margin = new Thickness(12, 8, 12, 10) };
+        DiscardButton = ToolUi.Button("Discard edits", () => Discard());
+        DiscardButton.IsVisible = writable;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { SaveButton, DiscardButton } };
+        var foot = new DockPanel { Margin = new Thickness(4, 8, 4, 4) };
         DockPanel.SetDock(buttons, Dock.Right);
         foot.Children.Add(buttons);
         foot.Children.Add(StatusText);
 
-        var root = new DockPanel();
-        DockPanel.SetDock(header, Dock.Top);
-        DockPanel.SetDock(banner, Dock.Top);
-        DockPanel.SetDock(foot, Dock.Bottom);
-        root.Children.Add(header);
-        root.Children.Add(banner);
-        root.Children.Add(foot);
-        root.Children.Add(_bodyHost);
-        Content = root;
+        SetDock(header, Dock.Top);
+        SetDock(foot, Dock.Bottom);
+        Children.Add(header);
+        Children.Add(foot);
+        Children.Add(_bodyHost);
 
         TableTabs.SelectionChanged += (_, _) =>
         {
             if (TableTabs.SelectedIndex == Kinds.Length) ShowDungeon();
             else if (TableTabs.SelectedIndex >= 0 && (Kinds[TableTabs.SelectedIndex] != Kind || ShowingDungeon)) ShowTable(Kinds[TableTabs.SelectedIndex]);
-        };
-        Closing += (_, e) =>
-        {
-            if (_mayClose || !Writable || !HasEdits) return;
-            e.Cancel = true;
-            _ = AskToClose();
         };
         Kind = kind;
         if (dungeon) TableTabs.SelectedIndex = Kinds.Length;
@@ -276,6 +250,9 @@ public sealed class GameDataEditor : Window
 
     /// <summary>Edits made and not saved, in any table.</summary>
     internal bool HasEdits => _tables.Values.Any(t => t.Changed) || Dungeon?.Table.Changed == true;
+
+    /// <summary>Anything that would be lost by leaving: edits not saved, or a refused value still in a box.</summary>
+    internal bool Unsaved => HasEdits || _pending.Count > 0 || Dungeon?.HasRefused == true;
 
     /// <summary>The table shown: its fields' grid built from the model, its records listed, the first (or the one shown before) chosen.</summary>
     internal void ShowTable(GameDataKind kind)
@@ -490,6 +467,7 @@ public sealed class GameDataEditor : Window
     private void UpdateState()
     {
         SaveButton.IsEnabled = Writable && HasEdits && _pending.Count == 0 && Dungeon?.HasRefused != true;
+        DiscardButton.IsEnabled = Writable && Unsaved;
         if (!Writable) Say("Shown read-only.");
         else if (_pending.Count > 0)
             Say($"{_pending.Count} field{(_pending.Count == 1 ? " holds a value" : "s hold values")} that cannot be saved ({string.Join(", ", Refused.Take(3))}{(_pending.Count > 3 ? ", ..." : "")}): put {(_pending.Count == 1 ? "it" : "them")} right to save.", ToolPalette.Maroon);
@@ -535,7 +513,7 @@ public sealed class GameDataEditor : Window
             catch (InvalidOperationException e) when (e.Message.Contains("changed since it was read", StringComparison.Ordinal))
             {
                 errors.Add($"{DungeonTable.File} was not saved: it has changed since this editor read it (another editor or program saved it). "
-                           + "Your edits to it are still here but are not written. Close this editor, open it again, and make them again.");
+                           + "Your edits to it are still here but are not written. Discard edits to read it again, then make them again.");
             }
             catch (Exception e)
             {
@@ -553,7 +531,7 @@ public sealed class GameDataEditor : Window
             catch (InvalidOperationException e) when (e.Message.Contains("changed since it was read", StringComparison.Ordinal))
             {
                 errors.Add($"{file} was not saved: it has changed since this editor read it (another editor or program saved it). "
-                           + "Your edits to it are still here but are not written. Close this editor, open it again, and make them again.");
+                           + "Your edits to it are still here but are not written. Discard edits to read it again, then make them again.");
             }
             catch (Exception e)
             {
@@ -573,18 +551,27 @@ public sealed class GameDataEditor : Window
 
     private async Task SaveAndSay()
     {
-        if (Save() is string why) await ToolUi.Tell(this, "Not saved", why);
+        if (Save() is string why && TopLevel.GetTopLevel(this) is Window owner) await ToolUi.Tell(owner, "Not saved", why);
     }
 
-    /// <summary>The edits not saved let go of: the window closes without asking.</summary>
-    internal void Discard() => _mayClose = true;
-
-    private async Task AskToClose()
+    /// <summary>
+    /// The edits not saved let go of: every table and the dungeon read again from the files, the refused
+    /// values with them, the tab shown kept.
+    /// </summary>
+    internal void Discard()
     {
-        if (await ToolUi.Ask(this, "Edits not saved", "The edits made here have not been saved. Close and lose them?", "Close", "Keep editing"))
+        bool dungeon = ShowingDungeon;
+        _tables.Clear();
+        _readOnlyBytes.Clear();
+        _pending.Clear();
+        if (Dungeon != null)
         {
-            _mayClose = true;
-            Close();
+            _bodyHost.Children.Remove(Dungeon);
+            Dungeon = null;
         }
+        Current = null;
+        Say("");
+        if (dungeon) ShowDungeon();
+        else ShowTable(Kind);
     }
 }

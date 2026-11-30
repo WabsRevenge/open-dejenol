@@ -87,9 +87,9 @@ internal static class GameDataChecks
         {
             var page = GameDataPage.For(world);
             if (page == null) { Fail("the Game data page", "none was made for a 0.2 world"); return; }
-            Check("the page: the game folder, no list, no Play on this, no name box: the five tables and the dungeon to edit",
-                  $"{page.GameDirText.Text} {page.OpenCaption.Text} {page.GetLogicalDescendants().OfType<TextBox>().Count()} {page.GetLogicalDescendants().OfType<ListBox>().Count()} {string.Join(",", page.GetLogicalDescendants().OfType<Button>().Select(b => b.Content))}",
-                  $"The game folder: {edits}. Edit the tables: 0 0 Items,Monsters,Spells,Races,Guilds,Dungeon");
+            Check("the page: the game folder, and the editor on it - its six tabs, Save and Discard edits; no buttons to open a window",
+                  $"{page.GameDirText.Text} | {string.Join(",", page.Shown?.TableTabs.ItemsSource?.Cast<string>() ?? Array.Empty<string>())} | {string.Join(",", page.GetLogicalDescendants().OfType<Button>().Select(b => b.Content))} | {page.Shown?.Writable}",
+                  $"The game folder: {edits}. | Items,Monsters,Spells,Races,Guilds,Dungeon | Save,Discard edits | True");
 
             // ---- a field of each table, edited and saved, read back by the game's loader
             var plan = new (GameDataKind Kind, int Row, string Field, string Text, double Want)[]
@@ -102,8 +102,10 @@ internal static class GameDataChecks
             };
             foreach (var (kind, row, field, text, want) in plan)
             {
-                var ed = page.Editor(kind);
-                if (ed == null) { Fail($"{kind}: the editor", "none was made"); continue; }
+                // the editor on the page, its tab for the table
+                var ed = page.Shown;
+                if (ed == null) { Fail($"{kind}: the editor", "none is on the page"); continue; }
+                ed.ShowTable(kind);
                 var layout = GameDataFields.For(kind);
                 string path = GameFiles.DataFile(edits, layout.File);
                 byte[] was = File.ReadAllBytes(path);
@@ -221,7 +223,8 @@ internal static class GameDataChecks
                 True("...the second is refused, saying the file changed since it read it", said?.Contains("has changed since this editor read it") == true, said);
                 Check("...the first's edit stands", MdrLoader.LoadSpells(mdata2)[0].Level.ToString(CultureInfo.InvariantCulture), "3");
                 True("...the second still has its edit, unsaved", b.HasEdits && b.StatusText.Foreground == ToolPalette.Maroon, b.StatusText.Text);
-                b.Discard();
+                Check("...Discard edits on, then pressed: its edit let go, the file read again (the first's 3), nothing left to lose",
+                      $"{b.DiscardButton.IsEnabled} {Discarded(b)} {b.Table(GameDataKind.Spells).Text(0, GameDataFields.Spells.Field("Level")!)} {b.Unsaved} {b.DiscardButton.IsEnabled}", "True True 3 False False");
             }
         }
 
@@ -233,8 +236,8 @@ internal static class GameDataChecks
             var rp = GameDataPage.For(ro)!;
             var rv = rp.Editor(GameDataKind.Monsters)!;
             Check("a world open read-only: Read-only on the banner and why; the editor read-only, an edit refused with the reason, no Save",
-                  (rp.Banner.IsVisible, rp.ReadOnlyWhy, rp.OpenCaption.Text, rv.Writable, rv.SetField("Hits", "1") == rv.ReadOnlyWhy, rv.SaveButton.IsVisible),
-                  (true, (string?)"Read-only: It was opened read-only.", (string?)"View the tables:", false, true, false));
+                  (rp.Banner.IsVisible, rp.ReadOnlyWhy, rp.Shown?.Writable, rv.Writable, rv.SetField("Hits", "1") == rv.ReadOnlyWhy, rv.SaveButton.IsVisible, rv.DiscardButton.IsVisible),
+                  (true, (string?)"Read-only: It was opened read-only.", (bool?)false, false, true, false, false));
         }
         // a game folder that cannot be written: found by trying
         string m1 = GameFiles.DataFile(edits, "MDATA1.MDR");
@@ -244,9 +247,9 @@ internal static class GameDataChecks
             using var w = ToolWorld.Open(dir, ApiChecks.Options(edits));
             var page = GameDataPage.For(w)!;
             const string cannot = "Read-only: the game folder cannot be written (MDATA1.MDR is marked read-only.)";
-            Check("a game folder that cannot be written: Read-only on the page's banner, and why", (page.Banner.IsVisible, page.BannerText.Text, page.OpenCaption.Text), (true, (string?)cannot, (string?)"View the tables:"));
+            Check("a game folder that cannot be written: Read-only on the page's banner, and why", (page.Banner.IsVisible, page.BannerText.Text, page.Shown?.Writable), (true, (string?)cannot, (bool?)false));
             var gr = page.Editor(GameDataKind.Races)!;
-            Check("...its editor: Read-only on its banner, no Save", (gr.Writable, gr.SaveButton.IsVisible, gr.Banner.Text), (false, false, (string?)cannot));
+            Check("...its editor: read-only for that reason, no Save", (gr.Writable, gr.SaveButton.IsVisible, gr.ReadOnlyWhy), (false, false, (string?)cannot));
             Check("...an edit refused, saying why", gr.SetField("BonusPoints", "3"), cannot);
         }
         finally { File.SetAttributes(m1, File.GetAttributes(m1) & ~FileAttributes.ReadOnly); }
@@ -259,7 +262,7 @@ internal static class GameDataChecks
             using var held = ToolWorld.Open(dir, ApiChecks.Options(edits));
             var hp = GameDataPage.For(held)!;
             Check("a world OpenDejenol has open: Read-only on the banner and why; the editor too, no Save",
-                  (hp.Banner.IsVisible, hp.BannerText.Text, hp.Editor(GameDataKind.Items)!.Banner.Text, hp.Editor(GameDataKind.Items)!.SaveButton.IsVisible),
+                  (hp.Banner.IsVisible, hp.BannerText.Text, hp.Shown!.ReadOnlyWhy, hp.Shown!.SaveButton.IsVisible),
                   (true, (string?)GameDataPage.HeldText, (string?)GameDataPage.HeldText, false));
         }
         finally
@@ -299,23 +302,65 @@ internal static class GameDataChecks
         Theme("Dark");
         Shot(main, "gamedata-page-dark", "Dark");
 
+        // each table on the page's own editor, in Light and Dark
+        var ed = page.Shown;
+        if (ed == null) { Fail("the Game data page's editor", "none is on the page"); main.Close(); return; }
         var rows = new Dictionary<GameDataKind, int> { [GameDataKind.Items] = 1, [GameDataKind.Monsters] = 2, [GameDataKind.Spells] = 1, [GameDataKind.Races] = 1, [GameDataKind.Guilds] = 0 };
         foreach (var kind in GameDataEditor.Kinds)
         {
-            var ed = page.Editor(kind)!;
-            ed.Show(main);
+            ed.ShowTable(kind);
             ed.ShowRecord(rows[kind]);
             if (kind == GameDataKind.Items) ed.SetField("Att", "40000");   // a refusal, to be seen
             if (kind == GameDataKind.Monsters) ed.SetField("Hits", "250"); // an edit not saved yet
+            Pump();
             string name = "gamedata-" + kind.ToString().ToLowerInvariant();
             Theme("Light");
-            Shot(ed, name + "-light", "Light");
+            Shot(main, name + "-light", "Light");
             Theme("Dark");
-            Shot(ed, name + "-dark", "Dark");
+            Shot(main, name + "-dark", "Dark");
             ed.Discard();
-            ed.Close();
         }
+        Theme("Light");
+
+        // edits not saved: kept when the world is read again; leaving the page, or closing, asks first
+        ed.ShowTable(GameDataKind.Monsters);
+        ed.ShowRecord(2);
+        ed.SetField("Hits", "251");
+        main.Fill();
+        Pump();
+        Check("edits not saved: the page kept as it is when the window is filled again (the same editor, its edit)",
+              (main.GameDataPageShown == page, page.Shown == ed, ed.HasEdits), (true, true, true));
+        var characters = main.Pages.Items[0];
+        main.Pages.SelectedItem = characters;
+        Pump();
+        var box = main.OwnedWindows.LastOrDefault();
+        Check("...another page chosen: the Game data page stays, and a box asks Save, Discard or Cancel",
+              (main.Pages.SelectedItem == tab, box?.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text == ToolMainWindow.UnsavedGameDataText),
+               string.Join(",", box?.GetLogicalDescendants().OfType<Button>().Select(b => b.Content as string) ?? Array.Empty<string>())),
+              (true, (bool?)true, "Save,Discard,Cancel"));
+        Press(box, "Cancel");
+        Check("...Cancel: still on the Game data page, the edit still there", (main.Pages.SelectedItem == tab, ed.HasEdits), (true, true));
+        main.Pages.SelectedItem = characters;
+        Pump();
+        Press(main.OwnedWindows.LastOrDefault(), "Discard");
+        Check("...Discard: on to the other page, the edit let go, the file as it was", (main.Pages.SelectedItem == characters, ed.Unsaved), (true, false));
+        main.Pages.SelectedItem = tab;
+        Pump();
+        ed.SetField("Hits", "252");
         main.Close();
+        Pump();
+        Check("closing the window with an edit not saved: the box asks, the window stays", (main.IsVisible, main.OwnedWindows.LastOrDefault()?.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text == ToolMainWindow.UnsavedGameDataText)), (true, (bool?)true));
+        Press(main.OwnedWindows.LastOrDefault(), "Discard");
+        Check("...Discard: the window closes", main.IsVisible, false);
+        Pump();
+    }
+
+    /// <summary>The button of a box pressed by its words.</summary>
+    private static void Press(Window? box, string words)
+    {
+        if (box?.GetLogicalDescendants().OfType<Button>().FirstOrDefault(b => b.Content as string == words) is Button b)
+            b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        else Fail($"the box's {words}", "there is no such box or button");
         Pump();
     }
 
@@ -337,6 +382,13 @@ internal static class GameDataChecks
     };
 
     /// <summary>A value of a record the loader made, by the field model's name (<c>Min[2]</c> an element).</summary>
+    /// <summary>Discard edits pressed on <paramref name="ed"/>; true once done.</summary>
+    private static bool Discarded(GameDataEditor ed)
+    {
+        ed.DiscardButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        return true;
+    }
+
     private static double Loaded(object record, string field)
     {
         int br = field.IndexOf('[');

@@ -85,10 +85,13 @@ internal static class DungeonChecks
         {
             var page = GameDataPage.For(world);
             if (page == null) { Fail("the Game data page", "none was made"); return; }
-            Check("the page: a Dungeon button beside the five tables, on", (page.DungeonButton.Content as string, page.DungeonButton.IsEnabled), ((string?)"Dungeon", true));
-            var ed = page.DungeonEditor();
-            if (ed?.Dungeon == null) { Fail("the Dungeon tab", ed == null ? "no editor" : "it did not open"); return; }
-            ed.Show();
+            // the page's own editor, in a window as the main window shows it, its Dungeon tab chosen
+            var ed = page.Shown;
+            ed?.ShowDungeon();
+            if (ed?.Dungeon == null) { Fail("the Dungeon tab", ed == null ? "no editor on the page" : "it did not open"); return; }
+            var host = new Window { Width = 1000, Height = 700, Content = page };
+            ToolApp.Dress(host);
+            host.Show();
             Pump();
             var d = ed.Dungeon;
             Check("...the editor opened on its Dungeon tab, after the five tables", $"{ed.TableTabs.SelectedItem} {string.Join(",", ed.TableTabs.ItemsSource!.Cast<string>())} {ed.ShowingDungeon}", "Dungeon Items,Monsters,Spells,Races,Guilds,Dungeon True");
@@ -177,27 +180,26 @@ internal static class DungeonChecks
             Check("...the game still reads it as the same game (full or shareware) as before", GameFiles.Check(game).Verdict, verdictBefore);
             d.LevelBox.SelectedItem = 1;
             d.Map.Chosen = (2, 2);
-            Shot(ed, "gamedata-dungeon-light", "Light");
-            Shot(ed, "gamedata-dungeon-dark", "Dark");
+            Shot(host, "gamedata-dungeon-light", "Light");
+            Shot(host, "gamedata-dungeon-dark", "Dark");
             ToolPalette.Apply("Light");
             ed.Discard();
-            ed.Close();
+            host.Close();
         }
 
         // ---- Read-only: a world open read-only shows the dungeon, nothing to tick, no Save
         using (var ro = ToolWorld.Open(tw.Dir, ApiChecks.Options(game, readOnly: true)))
         {
             var page = GameDataPage.For(ro)!;
-            var ed = page.DungeonEditor()!;
-            ed.Show();
+            var ed = page.Shown!;
+            ed.ShowDungeon();
             Pump();
             var d = ed.Dungeon!;
             d.Map.Chosen = (2, 2);
             Pump();
-            True("a world open read-only: the Dungeon tab with the Read-only banner, the boxes off, no Save",
-                 ed.Banner.Text?.StartsWith("Read-only") == true && !d.Features[Floor.PIT].IsEnabled && !d.Spawns[MonsterKind.Dragon].IsEnabled
-                 && !d.LairBox.IsEnabled && d.RoomBox.IsReadOnly && !ed.SaveButton.IsVisible, ed.Banner.Text);
-            ed.Close();
+            True("a world open read-only: the Dungeon tab with the page's Read-only banner, the boxes off, no Save",
+                 page.Banner.IsVisible && page.BannerText.Text?.StartsWith("Read-only") == true && !d.Features[Floor.PIT].IsEnabled && !d.Spawns[MonsterKind.Dragon].IsEnabled
+                 && !d.LairBox.IsEnabled && d.RoomBox.IsReadOnly && !ed.SaveButton.IsVisible, page.BannerText.Text);
         }
         Check("...and the file not written by it", File.ReadAllBytes(mdata11).AsSpan().SequenceEqual(expected.Bytes()), true);
     }

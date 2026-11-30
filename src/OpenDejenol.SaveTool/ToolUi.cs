@@ -50,6 +50,25 @@ internal static class ToolUi
         return w.ShowDialog(owner);
     }
 
+    /// <summary>A box of several choices, the first the default and the last the cancel; the number of the one pressed (the last when closed).</summary>
+    public static async Task<int> Choose(Window owner, string title, string text, params string[] choices)
+    {
+        var w = new Window { Title = title, Width = 460, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        ToolApp.Dress(w);
+        int chosen = choices.Length - 1;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        for (int i = 0; i < choices.Length; i++)
+        {
+            int n = i;
+            var b = new Button { Content = choices[i], IsDefault = i == 0, IsCancel = i == choices.Length - 1, MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
+            b.Click += (_, _) => { chosen = n; w.Close(); };
+            row.Children.Add(b);
+        }
+        w.Content = new StackPanel { Margin = new Thickness(16), Spacing = 14, Children = { Text(text, wrap: true), row } };
+        await w.ShowDialog(owner);
+        return chosen;
+    }
+
     /// <summary>A Yes / No box; true for Yes.</summary>
     public static Task<bool> Ask(Window owner, string title, string text, string yes = "Yes", string no = "No")
     {

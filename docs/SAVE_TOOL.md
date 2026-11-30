@@ -226,12 +226,13 @@ go of as above; nothing is read from it.
 ## Game data
 
 The **Game data** page (beside Characters, for a 0.2 world) names the game folder - the one the tool
-was given or finds, as for 0.1 saves, or the one chosen with **Game folder...** - and opens its five
-tables: **Items, Monsters, Spells, Races, Guilds**. They are edited in place in the game folder
+was given or finds, as for 0.1 saves, or the one chosen with **Game folder...** - and holds the editor
+of its files right on the page (the owner's call, 2026-11-30: no window of its own), on six tabs:
+**Items, Monsters, Spells, Races, Guilds** and **Dungeon**. They are edited in place in the game folder
 (docs/GAME_FILES.md, "Game data"); there are no copies of the game data any more (the owner's call,
 2026-11-29), so there is no list and nothing to choose.
 
-**The editor** (a window per table opened; its five tables on tabs) lists a table's records,
+**The editor** lists a table's records,
 searchable by a part of the name in any case or by the number they are known by (the `Id` of items,
 monsters and spells; the place in the table of races and guilds), and shows the record chosen as a
 grid built from the field model (`GameDataFields`): each field's label, its value, and what it may
@@ -244,7 +245,7 @@ outlined, with the reason beside it, also when another record is shown and back,
 off while any box holds one. The names of items, monsters and spells can be edited; the list shows a
 new one at once.
 
-**The Dungeon tab** (beside the five, and the page's **Dungeon** button) edits MDATA11 through
+**The Dungeon tab** (beside the five) edits MDATA11 through
 `DungeonTable`, over the file's bytes as the other tables are. A level is drawn on the automap's grid
 as the file lays it out; a square chosen shows its features as boxes to tick (wall, door and secret
 door east and north, face north/east/south/west, extinguisher, pit, stairs up and down, teleporter,
@@ -260,16 +261,20 @@ square's flags are a Currency in the file: an edit moves it by the difference, s
 loader drops stays as it was. Dungeon edits never change the number of levels, so the game reads the
 same game (full or shareware) after them.
 
-**Save** writes every changed file whole, in place, through `GameDataTable.Save`; every byte the port
+**Save** (at the page's foot, beside **Discard edits**, which lets the edits go and reads the files
+again) writes every changed file whole, in place, through `GameDataTable.Save`; every byte the port
 does not read stays as it was. No backup is taken (the game folder is not the world: copy its files
 aside first to keep them). The races and guilds are one file (MDATA1): edited in one editor they are
 saved together. A file that changed since the editor read it - saved by a second editor, or by
 another program - is not written: the editor says so in a box ("has changed since this editor read
-it ... close this editor, open it again"), and keeps the edits shown but unsaved. Closing with edits
-not saved asks first.
+it ... Discard edits to read it again"), and keeps the edits shown but unsaved. Edits not saved (or a
+refused value still in a box) are kept while the window is filled again after a change elsewhere, and
+leaving them - another page chosen, another folder or game folder opened, the tool closed - asks first:
+**Save**, **Discard** or **Cancel** ("The game data edits have not been saved. Save them, or discard
+them?", `ToolMainWindow.MayLeaveGameData`).
 
 **Read-only.** What cannot be written is read once with read access only and shown with every box
-read-only and no Save (`GameDataTable.FromBytes`); a banner on the page and on the editor says
+read-only and no Save or Discard edits (`GameDataTable.FromBytes`); a banner on the page says
 "Read-only" and why:
 
 | Case | The banner |

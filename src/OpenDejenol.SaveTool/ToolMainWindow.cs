@@ -164,6 +164,20 @@ public sealed class ToolMainWindow : Window
         listPanel.Children.Add(left);
 
         Pages = new TabControl { Margin = new Thickness(8, 4, 8, 0) };
+        // leaving the Game data page with edits not saved asks first (the one check, MayLeaveGameData)
+        Pages.SelectionChanged += async (_, e) =>
+        {
+            if (_switching || e.RemovedItems.OfType<TabItem>().FirstOrDefault() is not TabItem from || from.Content is not GameDataPage { Unsaved: true } || !Pages.Items.Contains(from)) return;
+            object? to = Pages.SelectedItem;
+            Switch(from);
+            if (await MayLeaveGameData()) Switch(to);
+        };
+        Closing += (_, e) =>
+        {
+            if (_mayClose || GameDataPageShown?.Unsaved != true) return;
+            e.Cancel = true;
+            _ = CloseAfterAsking();
+        };
         Pages.Items.Add(new TabItem { Header = "Characters", Content = new Border { Padding = new Thickness(4, 8, 4, 4), Child = listPanel } });
 
         StatusText = ToolUi.Text("", ToolPalette.Muted);
@@ -242,7 +256,7 @@ public sealed class ToolMainWindow : Window
     private async Task PickGameData()
     {
         var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The Mordor folder", AllowMultiple = false });
-        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not string path) return;
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not string path || !await MayLeaveGameData()) return;
         GameData = null;
         UseGameData(path);
         if (GameData != null) ToolGameData.Remember(path);
@@ -312,13 +326,20 @@ public sealed class ToolMainWindow : Window
         ConvertButton.IsEnabled = w != null && w.Kind is WorldKind.V01 or WorldKind.V02;
         ImportButton.IsEnabled = w != null && w.ImportRefusal() == null && GameData != null;
 
-        // the later pages, made afresh for this world; the one shown stays shown
+        // the later pages, made afresh for this world; the one shown stays shown, and a Game data page
+        // holding edits not saved is kept as it is (the same world read again after an edit elsewhere)
         string? shown = (Pages.SelectedItem as TabItem)?.Header as string;
-        while (Pages.Items.Count > 1) Pages.Items.RemoveAt(1);
-        if (w != null)
-            foreach (var make in ToolPages.Extra)
-                if (make(w) is TabItem page) Pages.Items.Add(page);
-        Pages.SelectedItem = Pages.Items.OfType<TabItem>().FirstOrDefault(t => t.Header as string == shown) ?? Pages.Items[0];
+        var keepPage = Pages.Items.OfType<TabItem>().FirstOrDefault(t => t.Content is GameDataPage { Unsaved: true } g && g.World == w);
+        _switching = true;
+        try
+        {
+            while (Pages.Items.Count > 1) Pages.Items.RemoveAt(1);
+            if (w != null)
+                foreach (var make in ToolPages.Extra)
+                    if (make(w) is TabItem page) Pages.Items.Add(keepPage != null && page.Content is GameDataPage ? keepPage : page);
+            Pages.SelectedItem = Pages.Items.OfType<TabItem>().FirstOrDefault(t => t.Header as string == shown) ?? Pages.Items[0];
+        }
+        finally { _switching = false; }
         ShowSelected();
     }
 
@@ -377,10 +398,55 @@ public sealed class ToolMainWindow : Window
 
     // ------------------------------------------------------------------ actions
 
+    // ------------------------------------------------------------------ game data edits not saved
+
+    private bool _switching, _mayClose;
+
+    /// <summary>The Game data page among the pages, if there is one.</summary>
+    internal GameDataPage? GameDataPageShown => Pages.Items.OfType<TabItem>().Select(t => t.Content).OfType<GameDataPage>().FirstOrDefault();
+
+    /// <summary>The box before game data edits not saved would be lost.</summary>
+    internal const string UnsavedGameDataText = "The game data edits have not been saved. Save them, or discard them?";
+
+    /// <summary>
+    /// The one check before game data edits not saved would be lost - leaving the Game data page, opening
+    /// another folder or game folder, closing the tool: Save (and go on if it saved), Discard (the files
+    /// read again, and go on), or Cancel. True to go on; at once when there is nothing to lose.
+    /// </summary>
+    internal async Task<bool> MayLeaveGameData()
+    {
+        if (GameDataPageShown is not { Unsaved: true, Shown: GameDataEditor ed }) return true;
+        switch (await ToolUi.Choose(this, "Game data not saved", UnsavedGameDataText, "Save", "Discard", "Cancel"))
+        {
+            case 0:
+                if (ed.Save() is string why) { await ToolUi.Tell(this, "Not saved", why); return false; }
+                return true;
+            case 1:
+                ed.Discard();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void Switch(object? to)
+    {
+        _switching = true;
+        try { Pages.SelectedItem = to; }
+        finally { _switching = false; }
+    }
+
+    private async Task CloseAfterAsking()
+    {
+        if (!await MayLeaveGameData()) return;
+        _mayClose = true;
+        Close();
+    }
+
     private async Task PickFolder()
     {
         var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Open a saves folder", AllowMultiple = false });
-        if (picked.Count > 0 && picked[0].TryGetLocalPath() is string path) OpenWorld(path);
+        if (picked.Count > 0 && picked[0].TryGetLocalPath() is string path && await MayLeaveGameData()) OpenWorld(path);
     }
 
 
