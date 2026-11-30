@@ -36,11 +36,11 @@ public static partial class WorldBackups
     /// <summary>How old the newest daily backup may get before the next start or save point takes another.</summary>
     public static readonly TimeSpan DailyEvery = TimeSpan.FromHours(24);
 
-    /// <summary>A character log this long (about 5 MB) is compacted out of schedule, after a backup (4.9).</summary>
+    /// <summary>A character log this long (1 MB) is compacted out of schedule, after a backup (4.9).</summary>
     public static long LogCapBytes { get; set; } = DefaultLogCapBytes;
 
-    /// <summary>The cap of 4.9, about 5 MB; <see cref="LogCapBytes"/> is only ever lowered by a check.</summary>
-    public const long DefaultLogCapBytes = 5L * 1024 * 1024;
+    /// <summary>The cap of 4.9, 1 MB (the owner's call, 2026-11-29; it was about 5 MB); <see cref="LogCapBytes"/> is only ever lowered by a check.</summary>
+    public const long DefaultLogCapBytes = 1L * 1024 * 1024;
 
     /// <summary>The least time between two backups the cap takes.</summary>
     public static readonly TimeSpan CapCalm = TimeSpan.FromHours(1);
@@ -108,7 +108,7 @@ public static partial class WorldBackups
     }
 
     /// <summary>
-    /// The 5 MB cap (4.9): when a log is past it, the daily sequence out of schedule - unless a daily was
+    /// The 1 MB cap (4.9): when a log is past it, the daily sequence out of schedule - unless a daily was
     /// taken or refreshed within <see cref="CapCalm"/>, which has already compacted what it could.
     /// </summary>
     public static DailyResult CheckCap(string savesDir, DateTime now)

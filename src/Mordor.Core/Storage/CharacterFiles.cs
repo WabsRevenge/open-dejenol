@@ -355,7 +355,7 @@ public static class CharacterFiles
     }
 
     /// <summary>
-    /// The 5 MB cap (docs/design/SAVES-0.2.md 4.9, 8): after the game appends to a log now past
+    /// The 1 MB cap (docs/design/SAVES-0.2.md 4.9, 8): after the game appends to a log now past
     /// <see cref="WorldBackups.LogCapBytes"/>, the daily backup's sequence out of schedule - a checked
     /// backup, then the logs compacted against it, this one through the game's own object
     /// (<see cref="WorldBackups.LoadedLog"/>). The save itself is done: a backup that cannot be made is

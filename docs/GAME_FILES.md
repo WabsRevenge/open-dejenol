@@ -378,7 +378,7 @@ a copy of the world as a folder tree, wherever the player chooses):
 - **Daily:** `daily-yyyyMMdd-HHmmss.zip` (local time), taken at the start and at each save point (back
   in town, the game ending) when the newest daily is more than 24 hours old - so a game left running
   for days still gets one. A world identical to the newest (the same world hash) is not packed again;
-  that zip's date is moved on instead, and its name never changes. The 20 newest are kept.
+  that zip's date is moved on instead, and its name never changes. The 10 newest are kept.
 - **Event:** `before-<what>-yyyyMMdd-HHmmss.zip`, before something changes the world wholesale:
   `before-delete` (a character deleted at the main menu), `before-restore` (Options' Restore, and a
   backup put back), `before-import` (Import Original Saves; until 0.2 a `before-import-<time>` folder),
@@ -393,7 +393,7 @@ a copy of the world as a folder tree, wherever the player chooses):
   the bytes in that zip is rewritten as one line naming the zip in `history` (CHARACTER_LOG.md); then
   the dailies beyond 20 are deleted. A crash before the rename leaves no backup and nothing compacted;
   after it, logs not yet compacted, done at the next backup; no record is ever lost that is not in a
-  checked zip. A log past about 5 MB runs the same sequence out of schedule, checked after each of the game's saves
+  checked zip. A log past 1 MB runs the same sequence out of schedule, checked after each of the game's saves
   (at most once an hour; the log the game has open is compacted through the game's own object).
 - **Restore** (`WorldBackups.Restore`, for the Save Tool and the main menu only): the zip checked whole
   (a damaged one changes nothing), a `before-restore` backup of the world as it is, every file of the

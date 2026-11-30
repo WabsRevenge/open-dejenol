@@ -121,7 +121,7 @@ public sealed class CharacterLog
     /// <summary>The id a log file's name says (its name without <see cref="Extension"/>).</summary>
     public static string IdOfPath(string path) => System.IO.Path.GetFileNameWithoutExtension(path);
 
-    /// <summary>The size of a log file in bytes, 0 when there is none: what the 5 MB cap is checked against (step 8).</summary>
+    /// <summary>The size of a log file in bytes, 0 when there is none: what the 1 MB cap is checked against (step 8).</summary>
     public static long SizeOf(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
 
     // ------------------------------------------------------------------ opening
@@ -260,7 +260,7 @@ public sealed class CharacterLog
     /// records before it. Through a temp file, flushed, read back and checked to replay to the same
     /// hash, then renamed over the log. A torn tail goes with it. Refused, like an append, when the
     /// file is not the length this writer left it. Step 8 calls it after a daily backup, and at the
-    /// 5 MB cap (<see cref="SizeOf"/>).
+    /// 1 MB cap (<see cref="SizeOf"/>).
     /// </summary>
     public CompactOutcome Compact(string history)
     {

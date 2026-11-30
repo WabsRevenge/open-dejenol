@@ -20,7 +20,7 @@ internal static class GameBackups
         Daily("at the start", () => WorldBackups.AtStart(savesDir, DateTime.Now));
     }
 
-    /// <summary>At a save point (back in town, the game ending; <c>ModHost.SavePointReached</c>'s moments), the saves on disk: a daily backup when one is due, or the 5 MB cap's check.</summary>
+    /// <summary>At a save point (back in town, the game ending; <c>ModHost.SavePointReached</c>'s moments), the saves on disk: a daily backup when one is due, or the 1 MB cap's check.</summary>
     public static void AtSavePoint(string savesDir) =>
         Daily("at a save point", () => WorldBackups.AtSavePoint(savesDir, DateTime.Now));
 

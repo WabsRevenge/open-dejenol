@@ -40,8 +40,8 @@ public static partial class WorldBackups
     public const string ManifestName = "manifest.json";
     public const string StampFormat = "yyyyMMdd-HHmmss";
 
-    /// <summary>The daily backups kept (8, Keep).</summary>
-    public const int KeepDaily = 20;
+    /// <summary>The daily backups kept (8, Keep): 10, the owner's call of 2026-11-29 (it was 20).</summary>
+    public const int KeepDaily = 10;
     /// <summary>The event backups kept of each kind.</summary>
     public const int KeepEachEvent = 10;
 

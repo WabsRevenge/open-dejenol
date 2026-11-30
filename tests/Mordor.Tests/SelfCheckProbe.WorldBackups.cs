@@ -10,9 +10,9 @@ public static partial class SelfCheckProbe
     /// <summary>
     /// The world's backups and the compaction after them (Mordor.Core.Storage.WorldBackups;
     /// docs/design/SAVES-0.2.md 8 and 4.9): a backup's files, manifest and hashes; damaged zips caught;
-    /// an identical world not packed twice; the 24-hour rule on an injected clock; keep 20 dailies and 10
+    /// an identical world not packed twice; the 24-hour rule on an injected clock; keep 10 dailies and 10
     /// of each event kind; a restore round trip with its event backup first and extra files removed;
-    /// the daily sequence with a crash injected after each step, losing no record; the 5 MB cap; a log
+    /// the daily sequence with a crash injected after each step, losing no record; the 1 MB cap; a log
     /// the game holds compacted through the game's own object. Only scratch folders, with character logs
     /// the checks write themselves.
     /// </summary>
@@ -313,7 +313,7 @@ public static partial class SelfCheckProbe
         string dir = CopyWorld(template, Path.Combine(scratch, "prune"));
         string b = WorldBackups.DirOf(dir);
         Directory.CreateDirectory(b);
-        for (int i = 0; i < 25; i++) File.WriteAllText(Path.Combine(b, $"daily-{BackupT0.AddDays(-i):yyyyMMdd-HHmmss}.zip"), "x");
+        for (int i = 0; i < 15; i++) File.WriteAllText(Path.Combine(b, $"daily-{BackupT0.AddDays(-i):yyyyMMdd-HHmmss}.zip"), "x");
         for (int i = 0; i < 12; i++) File.WriteAllText(Path.Combine(b, $"before-delete-{BackupT0.AddMinutes(-i):yyyyMMdd-HHmmss}.zip"), "x");
         for (int i = 0; i < 12; i++) File.WriteAllText(Path.Combine(b, $"before-restore-{BackupT0.AddMinutes(-i):yyyyMMdd-HHmmss}.zip"), "x");
         for (int i = 0; i < 3; i++) File.WriteAllText(Path.Combine(b, $"before-edit-{BackupT0.AddMinutes(-i):yyyyMMdd-HHmmss}.zip"), "x");
@@ -323,8 +323,8 @@ public static partial class SelfCheckProbe
         var gone = WorldBackups.Prune(dir);
         var left = WorldBackups.List(dir);
         Check("backups keep: 5 + 2 + 2 removed", gone.Count, 9);
-        Check("backups keep: the 20 newest dailies", string.Join(",", left.Where(x => x.IsDaily).Select(x => x.Taken).Select(t => (BackupT0 - t).Days)),
-              string.Join(",", Enumerable.Range(0, 20)));
+        Check("backups keep: the 10 newest dailies", string.Join(",", left.Where(x => x.IsDaily).Select(x => x.Taken).Select(t => (BackupT0 - t).Days)),
+              string.Join(",", Enumerable.Range(0, 10)));
         Check("backups keep: 10 of each event kind, apart",
               string.Join(" ", left.Where(x => !x.IsDaily).GroupBy(x => x.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}:{g.Min(x => x.Taken):HHmm}")),
               "before-delete:10:1155 before-edit:3:1202 before-restore:10:1155");
@@ -333,14 +333,14 @@ public static partial class SelfCheckProbe
 
         // a real daily on top: the oldest goes, the event backups stay
         var r = WorldBackups.TakeDaily(dir, BackupT0.AddDays(1));
-        Check("backups keep: a 21st daily prunes the oldest", $"{r.Pruned.Count} {Path.GetFileName(r.Pruned.Single())}", $"1 daily-{BackupT0.AddDays(-19):yyyyMMdd-HHmmss}.zip");
+        Check("backups keep: an 11th daily prunes the oldest", $"{r.Pruned.Count} {Path.GetFileName(r.Pruned.Single())}", $"1 daily-{BackupT0.AddDays(-9):yyyyMMdd-HHmmss}.zip");
         Check("backups keep: ... and no event backup", WorldBackups.List(dir).Count(x => !x.IsDaily), 23);
 
         // event backups: their own names, a second one in the same second a second later
         var e1 = WorldBackups.TakeEvent(dir, WorldBackups.Events.Delete, BackupT0.AddDays(2))!;
         var e2 = WorldBackups.TakeEvent(dir, WorldBackups.Events.Delete, BackupT0.AddDays(2))!;
         Check("backups keep: event names", $"{e1.Name} {e2.Name}", "before-delete-20261130-120400.zip before-delete-20261130-120401.zip");
-        Check("backups keep: ... still 10 of that kind, 20 dailies", $"{WorldBackups.List(dir).Count(x => x.Kind == "before-delete")} {WorldBackups.Dailies(dir).Count}", "10 20");
+        Check("backups keep: ... still 10 of that kind, 10 dailies", $"{WorldBackups.List(dir).Count(x => x.Kind == "before-delete")} {WorldBackups.Dailies(dir).Count}", "10 10");
         File.WriteAllText(Path.Combine(b, "daily-20261201-000000.zip.tmp"), "half");
         Check("backups keep: a crash's .tmp removed at the start", WorldBackups.CleanTemps(dir).Count, 1);
     }
