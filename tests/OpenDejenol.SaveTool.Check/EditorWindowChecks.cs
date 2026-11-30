@@ -279,6 +279,12 @@ internal static class EditorWindowChecks
         Check("...the guildmasters: the Nomads Mira's", world.MasterList.ItemsSource?.Cast<WorldPage.MasterRow>().First().Holder, "Mira");
         Check("...the pens", world.PenList.ItemsSource?.Cast<WorldPage.PenRow>().Single().Name, "Fixture Goblin");
         Check("...the guild log's lines", world.LogList.ItemsSource?.Cast<WorldPage.LogRow>().Count(), 3);
+        // the store offers every alignment (the game world's rules are the player's to break), and no page states a rule
+        var alignBoxes = world.GetLogicalDescendants().OfType<ComboBox>().Where(c => c.ItemsSource is IEnumerable<ItemAlignment>).ToList();
+        Check("...the store's alignments: all four; the pens': Good, Neutral, Evil",
+              string.Join(" | ", alignBoxes.Select(c => string.Join(",", ((IEnumerable<ItemAlignment>)c.ItemsSource!).Select(a => a.ToString())))),
+              $"{string.Join(",", ItemAlignments.All)} | Good,Neutral,Evil");
+        True("...no note of a shelf's or a pen's limit", !world.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text is string s && (s.Contains("A shelf holds") || s.Contains("A pen holds"))));
         world.Grid.Chosen = (2, 2);
         string[] parts = { "automap", "rooms", "store", "library", "hall", "guildmasters", "pens", "guildlog" };
         for (int i = 0; i < parts.Length; i++)

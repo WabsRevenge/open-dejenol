@@ -206,15 +206,17 @@ public sealed partial class ToolWorld
     public StoreStock? Store(out string? error) => ReadWorldFile(W(SaveFolder.StoreName), StoreCodec.Decode, () => new StoreStock(), out error);
 
     /// <summary>
-    /// How many of an item, at an alignment, are on the store's shelf: an item of MDATA3, an alignment it
-    /// can have, 0 to <see cref="StoreStock.ShelfCap"/> (a sale stops adding at 9, FRMCTYS.BAS:263).
+    /// How many of an item, at an alignment, are on the store's shelf: an item of MDATA3, any alignment,
+    /// any count from 0 (0 empties the shelf). The game world's own rules - the alignments MDATA3 gives the
+    /// item, the nine a sale stops adding at (FRMCTYS.BAS:263) - are the player's to break here; the game's
+    /// prices read a fuller shelf as nine (StoreStock.PriceOf).
     /// </summary>
     public EditResult SetStoreCount(short itemId, ItemAlignment align, int count) =>
         NeedsGameData() ?? EditWorldFile(W(SaveFolder.StoreName), StoreCodec.Decode, () => new StoreStock(), store =>
         {
-            if (GameData!.Item(itemId) is not Item it) return $"There is no item {itemId} in MDATA3.";
-            if (!ToolGameData.AllowsAlignment(it, align)) return $"{it.Name} cannot be {align} (MDATA3 allows {CharacterDraft.AlignmentsOf(it)}).";
-            if (count < 0 || count > StoreStock.ShelfCap) return $"A shelf holds 0 to {StoreStock.ShelfCap} of a kind.";
+            if (GameData!.Item(itemId) is null) return $"There is no item {itemId} in MDATA3.";
+            if (!Enum.IsDefined(align)) return $"{align} is not an alignment.";
+            if (count < 0) return "A count is 0 or more (0 empties the shelf).";
             string key = $"{itemId}:{(int)align}";
             if (count == 0) store.Shelf.Remove(key); else store.Shelf[key] = count;
             return null;
@@ -223,14 +225,20 @@ public sealed partial class ToolWorld
     /// <summary>The Confinement's pens.</summary>
     public Confinement? Pens(out string? error) => ReadWorldFile(W(SaveFolder.ConfinementName), ConfinementCodec.Decode, () => new Confinement { KeyedBy = Confinement.ByRef }, out error);
 
-    /// <summary>How many of a creature, at an alignment (G, N or E: never unaligned), are penned: a monster of MDATA5, 0 to <see cref="Confinement.ShelfCap"/>.</summary>
+    /// <summary>
+    /// How many of a creature, at an alignment, are penned: a monster of MDATA5, Good, Neutral or Evil
+    /// whatever its own, any count from 0 (0 empties the pen). The nine a sale stops adding at is the
+    /// player's to break; the game's prices read a fuller pen as nine. Unaligned is refused: the game moves
+    /// such a pen to the creature's own alignment when it loads the pens (Confinement.RepairUnaligned), so
+    /// the edit would not stay.
+    /// </summary>
     public EditResult SetPenCount(int monster, ItemAlignment align, int count) =>
         NeedsGameData() ?? EditWorldFile(W(SaveFolder.ConfinementName), ConfinementCodec.Decode, () => new Confinement { KeyedBy = Confinement.ByRef }, pens =>
         {
             if (GameData!.MonsterAt(monster) is not Monster m) return $"There is no monster {monster} in MDATA5.";
             if (pens.KeyedBy != Confinement.ByRef) return "The pens are still keyed by the creatures' Ids (an older file): let the game move them first.";
-            if (align == ItemAlignment.Unaligned || !Enum.IsDefined(align)) return "A pen is Good, Neutral or Evil: a creature is never unaligned.";
-            if (count < 0 || count > Confinement.ShelfCap) return $"A pen holds 0 to {Confinement.ShelfCap} of a kind.";
+            if (align == ItemAlignment.Unaligned || !Enum.IsDefined(align)) return "A pen is Good, Neutral or Evil: the game moves an Unaligned pen to the creature's own alignment when it loads.";
+            if (count < 0) return "A count is 0 or more (0 empties the pen).";
             string key = $"{monster}:{(int)align}";
             if (count == 0) pens.Pens.Remove(key); else pens.Pens[key] = count;
             return null;

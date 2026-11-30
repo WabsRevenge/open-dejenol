@@ -432,8 +432,13 @@ internal static class EditorChecks
         Edited("five Neutral Test Swords on the shelf", w => w.SetStoreCount(sword.Id, ItemAlignment.Neutral, 5), "world/store.bin");
         var store = StoreStock.Load(ew.Dir);
         Check("...read back by the game: five Neutral, the two Good and the dagger as they were", (store.Count(sword.Id, ItemAlignment.Neutral), store.Count(sword.Id, ItemAlignment.Good), store.Count(1, ItemAlignment.Unaligned)), (5, 2, 1));
-        Refused("ten on a shelf (9 at most)", ew, w => w.SetStoreCount(sword.Id, ItemAlignment.Good, 10), "0 to 9", data);
-        Refused("an unaligned sword in the store", ew, w => w.SetStoreCount(sword.Id, ItemAlignment.Unaligned, 1), "cannot be Unaligned", data);
+        // the game world's rules are the player's to break (docs/SAVE_TOOL.md): the nine a sale stops at, MDATA3's alignments
+        Edited("ten Good Test Swords, past the nine a sale stops adding at: saved all the same", w => w.SetStoreCount(sword.Id, ItemAlignment.Good, 10), "world/store.bin");
+        Check("...read back by the game: ten", StoreStock.Load(ew.Dir).Count(sword.Id, ItemAlignment.Good), 10);
+        Edited("an Unaligned Test Sword, which MDATA3 does not give it: saved all the same", w => w.SetStoreCount(sword.Id, ItemAlignment.Unaligned, 1), "world/store.bin");
+        Check("...read back by the game: one Unaligned", StoreStock.Load(ew.Dir).Count(sword.Id, ItemAlignment.Unaligned), 1);
+        Refused("a count below 0", ew, w => w.SetStoreCount(sword.Id, ItemAlignment.Good, -1), "0 or more", data);
+        Refused("an alignment that is none", ew, w => w.SetStoreCount(sword.Id, (ItemAlignment)7, 1), "not an alignment", data);
         Refused("an item that is not in MDATA3", ew, w => w.SetStoreCount(999, ItemAlignment.Unaligned, 1), "no item 999", data);
         Refused("the store with no game data", ew, w => w.SetStoreCount(sword.Id, ItemAlignment.Good, 1), "choose the game folder", null);
 
@@ -443,8 +448,14 @@ internal static class EditorChecks
         Edited("four Evil Fixture Bats penned", w => w.SetPenCount(bat.Ref, ItemAlignment.Evil, 4), "world/confinement.bin");
         var pens = Confinement.Load(ew.Dir, data.Monsters);
         Check("...read back by the game: four bats, the two goblins as they were", (pens.Count(bat, ItemAlignment.Evil), pens.Count(goblin, ItemAlignment.Neutral)), (4, 2));
-        Refused("an unaligned pen", ew, w => w.SetPenCount(bat.Ref, ItemAlignment.Unaligned, 1), "never unaligned", data);
-        Refused("ten in a pen", ew, w => w.SetPenCount(bat.Ref, ItemAlignment.Evil, 10), "0 to 9", data);
+        // an Unaligned pen stays refused: the game moves it to the creature's own alignment when it loads (Confinement.RepairUnaligned)
+        Refused("an unaligned pen", ew, w => w.SetPenCount(bat.Ref, ItemAlignment.Unaligned, 1), "moves an Unaligned pen", data);
+        Edited("ten Evil Fixture Bats, past the nine a sale stops adding at: saved all the same", w => w.SetPenCount(bat.Ref, ItemAlignment.Evil, 10), "world/confinement.bin");
+        Check("...read back by the game: ten", Confinement.Load(ew.Dir, data.Monsters).Count(bat, ItemAlignment.Evil), 10);
+        Edited("a Good pen of goblins (penned Neutral before): saved", w => w.SetPenCount(goblin.Ref, ItemAlignment.Good, 1), "world/confinement.bin");
+        Check("...read back by the game: one Good goblin", Confinement.Load(ew.Dir, data.Monsters).Count(goblin, ItemAlignment.Good), 1);
+        Refused("a pen count below 0", ew, w => w.SetPenCount(bat.Ref, ItemAlignment.Evil, -1), "0 or more", data);
+        Refused("a creature that is not in MDATA5", ew, w => w.SetPenCount(9999, ItemAlignment.Evil, 1), "no monster 9999", data);
 
         // the Library, the Hall, the guildmasters, the guild log
         Edited("the Library's record of the Test Sword forgotten", w => w.RemoveLibraryEntry("i:3"), "world/library.bin");

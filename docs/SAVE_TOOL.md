@@ -180,8 +180,8 @@ go of as above; nothing is read from it.
 ### Parties, World, Mods, Backups
 
 - **Parties**: each leader's remembered party. **Save party** sets a leader's members (characters of
-  this world, at most three, none twice, not the leader); **Forget party** removes it, as unticking
-  "remember" does.
+  this world, at most three, none twice, not the leader: what the parties file holds); **Forget
+  party** removes it, as unticking "remember" does.
 - **World**:
   - *Automap*: each level as a grid, north up, explored squares filled and recorded walls and doors
     drawn. **Clear square** forgets one square (explored, the flags recorded, what was worked out);
@@ -190,14 +190,17 @@ go of as above; nothing is read from it.
   - *Rooms*: each level's room records (who stands there, gold, chest). **Clear room** removes the
     record, so the room reads as never visited and the game fills it afresh when it is next entered;
     the level's tally is left as it is.
-  - *Store*: the shelves by item and alignment. **Set** a count: an item of MDATA3, an alignment it can
-    have, 0 to 9 (a sale stops adding at 9, FRMCTYS.BAS:263).
+  - *Store*: the shelves by item and alignment. **Set** a count: an item of MDATA3, any alignment (an
+    item chosen starts on the first MDATA3 gives it), any count from 0, which empties the shelf. Past
+    nine (where a sale stops adding, FRMCTYS.BAS:263) the game's prices read the shelf as nine.
   - *Library*: its records. **Forget** removes one.
   - *Hall of Records*: the twelve records. **Put back** returns one to the record a new game starts
     with (`HallRecords.Fresh`).
   - *Guildmasters*: who holds each guild, by id, by name only, or the seeded master. **Put back** gives
     the guild its seeded master again, with the guild log's line, as a deleted master's seat gets.
-  - *Pens*: the Confinement's pens. **Set** a count: a creature of MDATA5, Good, Neutral or Evil, 0 to 9.
+  - *Pens*: the Confinement's pens. **Set** a count: a creature of MDATA5, Good, Neutral or Evil (any
+    of the three, whatever the creature's own), any count from 0. Unaligned is refused: the game moves
+    such a pen to the creature's own alignment when it loads (`Confinement.RepairUnaligned`).
   - *Guild log*: its lines. **Remove line** removes one.
 - **Mods**: each `mods/<id>/` folder's files and the chosen one's text. Read only.
 - **Backups**: the zips in `backups/`, newest first, and what the chosen one holds (its files, and its

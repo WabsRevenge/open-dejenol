@@ -178,7 +178,8 @@ public sealed class WorldPage : DockPanel
         var picker = new Picker<Item>(items, i => $"{i.Name}  ({i.Id})", "search by name", 200);
         var align = EditorUi.Combo(ItemAlignments.All, a => a.ToString(), 110);
         var count = EditorUi.Box("1", 50);
-        picker.Changed += () => { if (picker.Chosen is Item it) align.ItemsSource = ItemAlignments.All.Where(a => ToolGameData.AllowsAlignment(it, a)).ToList(); align.SelectedIndex = 0; };
+        // every alignment offered; an item chosen starts on the first MDATA3 gives it
+        picker.Changed += () => { if (picker.Chosen is Item it) align.SelectedItem = ItemAlignments.All.FirstOrDefault(a => ToolGameData.AllowsAlignment(it, a)); };
         void Show()
         {
             var store = _world.Store(out string? error);
@@ -202,7 +203,6 @@ public sealed class WorldPage : DockPanel
             Children =
             {
                 EditorUi.Row(picker, align, ToolUi.Text("count"), count, set),
-                ToolUi.Text($"A shelf holds 0 to {StoreStock.ShelfCap} of an item at an alignment. The goods always for sale (floor 0) are sold whatever the count.", ToolPalette.Muted, wrap: true),
             },
         });
     }
@@ -241,7 +241,6 @@ public sealed class WorldPage : DockPanel
             Children =
             {
                 EditorUi.Row(picker, align, ToolUi.Text("count"), count, set),
-                ToolUi.Text($"A pen holds 0 to {Confinement.ShelfCap} of a creature at an alignment: Good, Neutral or Evil.", ToolPalette.Muted, wrap: true),
             },
         });
     }
