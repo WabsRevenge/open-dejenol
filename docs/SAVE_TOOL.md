@@ -104,6 +104,12 @@ as-of this record** shows the whole character after it. **Show file (`<id>.jsonl
 file manager on the log file - chosen in Explorer and Finder, its folder on Linux - to open in a text
 editor or attach to a bug report (the owner's call, 2026-11-29: it replaced a "Save for a bug report"
 zip). After a daily compaction the file is one line naming the backup that holds the older records.
+**Restore to this record...** (off on the newest record, a corrupted log, a world open read-only) puts
+this one character back as the chosen record holds it, after a box with the owner's warning (one
+character, not the world: items and guild crests can vanish, guildmasters disagree; the whole-world
+backup and restore is advised) and every field it changes. It is one record appended, detail
+`restored to record <seq>`, so the later records stay; its name, id and format stay as they are. No
+backup is taken.
 A corrupted log is shown up to the
 record before the failing one, with where and why.
 

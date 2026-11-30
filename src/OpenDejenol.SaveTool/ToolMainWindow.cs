@@ -413,6 +413,7 @@ public sealed class ToolMainWindow : Window
     {
         if (World is not ToolWorld w || Selected is not ToolCharacter c || w.History(c.Id) is not CharacterHistory h) return null;
         var win = new HistoryWindow(w, c, h, By);
+        win.Restored = () => { Fill(); StatusText.Text = $"{c.Name} restored to an earlier record."; };
         win.Show(this);
         return win;
     }

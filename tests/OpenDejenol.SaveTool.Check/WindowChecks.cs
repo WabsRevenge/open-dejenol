@@ -164,7 +164,26 @@ internal static class WindowChecks
         Check("...macOS: Finder with the file chosen", (onMac.FileName, string.Join(" ", onMac.ArgumentList)), ("open", "-R " + Path.GetFullPath(tw.LogPath("Aldric"))));
         Check("...Linux: the folder holding it", (onLinux.FileName, string.Join(" ", onLinux.ArgumentList)), ("xdg-open", Path.GetDirectoryName(Path.GetFullPath(tw.LogPath("Aldric")))));
         Check("...a file gone: said, nothing started", FileReveal.Show(Path.Combine(scratch, "gone.jsonl"))?.Contains("is not there any more"), true);
-        hw.Close();
+
+        // Restore to this record (the owner's call, 2026-11-29): the newest is the character as he is; an older one, with the owner's warning
+        hw.Records.SelectedIndex = 0;
+        Pump();
+        Check("Restore to this record: off on the newest record", hw.RestoreButton.IsEnabled, false);
+        hw.Records.SelectedIndex = 3;   // seq 1, before the Tome
+        Pump();
+        var restoring = main.World!.RestoreChanges(tw.Id("Aldric"), 1, hw.Chosen!.State, out _);
+        True("...on an older one: the owner's warning, then each change (Int back to 11), his name kept",
+             hw.RestoreButton.IsEnabled && restoring != null && hw.RestoreText(1, restoring).StartsWith(HistoryWindow.RestoreWarning + "\n\nThese changes will be applied to Aldric")
+             && restoring.Contains("Stats[Int]: 12 → 11") && !restoring.Any(l => l.StartsWith("Name", StringComparison.Ordinal)), string.Join(" | ", restoring ?? new()));
+        int aldricLines = File.ReadAllLines(tw.LogPath("Aldric")).Length;
+        var restoredTo = hw.RestoreChosen();
+        True("...restored: one record appended, detail \"restored to record 1\", the window closed", restoredTo is { Ok: true } && !hw.IsVisible
+             && File.ReadAllLines(tw.LogPath("Aldric")).Length == aldricLines + 1
+             && JsonDocument.Parse(File.ReadAllLines(tw.LogPath("Aldric"))[^1]).RootElement.GetProperty("detail").GetString() == "restored to record 1", restoredTo?.Text);
+        Check("...the replayed character as record 1 held him (Int 11)", main.World!.History(tw.Id("Aldric"))!.Records[^1].State["Stats"]?.ToText(false).StartsWith("[") == true
+              && CharacterHistory.Diff(main.World!.History(tw.Id("Aldric"))!.At(1)!.State, main.World!.History(tw.Id("Aldric"))!.Records[^1].State).All(f => f.Field is "Name" or "Id" or "Format"), true);
+        if (hw.IsVisible) hw.Close();
+        rows = main.CharacterList.ItemsSource!.Cast<ToolMainWindow.Row>().ToList();   // the list was read again after the restore
         main.CharacterList.SelectedItem = rows.First(x => x.Id == tw.Id("Gone"));
         Pump();
         var hg = main.HistorySelected();

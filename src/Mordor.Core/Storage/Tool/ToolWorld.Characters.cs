@@ -186,6 +186,48 @@ public sealed partial class ToolWorld
         return r;
     }
 
+    // ------------------------------------------------------------------ restore to a record
+
+    /// <summary>
+    /// A character put back as record <paramref name="seq"/> of its history holds it
+    /// (<paramref name="then"/>, <see cref="HistoryRecord.State"/>): one record appended, cause
+    /// <see cref="Cause"/>, detail "restored to record N", so the records after it stay in the log and
+    /// a later one can be restored in turn. Only this character changes - not the world around it (the
+    /// owner's warning, 2026-11-29). Its name, id and format stay as they are now: a rename is the Name
+    /// box's, and the name it had may be another's since. No backup is taken.
+    /// </summary>
+    public EditResult RestoreRecord(string id, long seq, JObject then)
+    {
+        if (PrepareRestore(id, seq, then, out var c, out var next) is EditResult no) return no;
+        return WriteChecked(c!, next!, $"restored to record {seq}");
+    }
+
+    /// <summary>
+    /// What <see cref="RestoreRecord"/> would change, one field a line ("Stats[Str]: 24 → 13"), for the
+    /// warning box; nothing is written. Null with the refusal it would give.
+    /// </summary>
+    public List<string>? RestoreChanges(string id, long seq, JObject then, out EditResult? refusal)
+    {
+        refusal = PrepareRestore(id, seq, then, out var c, out var next);
+        return refusal != null ? null
+            : CharacterHistory.Diff(c!.State!, next!).Select(f => $"{f.Field}: {f.Old ?? "(none)"} → {f.New ?? "(none)"}").ToList();
+    }
+
+    private EditResult? PrepareRestore(string id, long seq, JObject then, out ToolCharacter? c, out JObject? next)
+    {
+        next = null;
+        if (Refusal(id, out c) is EditResult no) return no;
+        var now = c!.State!;
+        var state = then;
+        foreach (string key in new[] { "Name", "Id", "Format" })
+            state = now[key] is JNode v ? With(state, key, v) : Without(state, key);
+        if (state.DeepEquals(now)) return EditResult.Refused("Nothing to save", $"{c.Name} is already as record {seq} holds the character.");
+        try { Character.FromSaveText(state.ToText(false), c.File); }
+        catch (Exception e) { return EditResult.Refused("Sorry!", "The game would not load the character as that record holds it: " + e.Message); }
+        next = state;
+        return null;
+    }
+
     // ------------------------------------------------------------------ delete
 
     /// <summary>
