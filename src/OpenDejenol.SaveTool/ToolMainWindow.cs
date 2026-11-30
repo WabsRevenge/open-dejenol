@@ -394,7 +394,7 @@ public sealed class ToolMainWindow : Window
         {
             Fill();
             CharacterList.SelectedItem = CharacterList.ItemsSource?.Cast<Row>().FirstOrDefault(x => x.Id == result.NewId);
-            StatusText.Text = $"Upgraded as {result.NewId}" + (result.Backup != null ? $". A backup from before it: {Path.GetFileName(result.Backup)}" : "");
+            StatusText.Text = $"Upgraded as {result.NewId}";
         }
     }
 
@@ -426,7 +426,7 @@ public sealed class ToolMainWindow : Window
         if (r is { Ok: true })
         {
             Fill();
-            StatusText.Text = $"Saved: record {r.Seq} written" + (r.Rewritten is { Total: > 0 } rw ? $", and {rw}" : "") + (r.Backup != null ? $". A backup from before it: {Path.GetFileName(r.Backup)}" : "");
+            StatusText.Text = $"Saved: record {r.Seq} written" + (r.Rewritten is { Total: > 0 } rw ? $", and {rw}" : "");
         }
     }
 
@@ -435,13 +435,13 @@ public sealed class ToolMainWindow : Window
         if (World is not ToolWorld w || Selected is not ToolCharacter c) return;
         string who = c.Name.Length > 0 ? c.Name : c.Id;
         string what = c.Status is ToolCharacterStatus.Ok or ToolCharacterStatus.NameClash
-            ? $"Delete {who} ({c.Id})?\n\nThe guilds {who} is master of get their seeded masters back, the roster keeps a blank, and a party {who} leads is forgotten, as the game's Delete does. A backup of the world is taken first."
-            : $"Delete {who} ({Path.GetFileName(c.File)})?\n\nA backup of the world is taken first.";
+            ? $"Delete {who} ({c.Id})?\n\nThe guilds {who} is master of get their seeded masters back, the roster keeps a blank, and a party {who} leads is forgotten, as the game's Delete does."
+            : $"Delete {who} ({Path.GetFileName(c.File)})?";
         if (!await ToolUi.Ask(this, "Delete Character", what, "Delete", "Cancel")) return;
         var r = w.Delete(c.Id);
         Fill();
         if (!r.Ok) await ToolUi.Tell(this, r.Title, r.Text);
-        else StatusText.Text = $"{who} deleted. A backup from before it: {Path.GetFileName(r.Backup)}";
+        else StatusText.Text = $"{who} deleted.";
     }
 
     /// <summary>

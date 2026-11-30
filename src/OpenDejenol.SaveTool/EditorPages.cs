@@ -10,8 +10,8 @@ namespace OpenDejenol.SaveTool;
 /// <summary>
 /// The editor's pages beside Characters (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The
 /// editor"): Parties, World, Mods and Backups, each made for a 0.2 world through
-/// <see cref="ToolPages.Extra"/>. Every change goes through the world (<see cref="ToolWorld"/>): an
-/// event backup, then the file written by its codec; a refusal is said on the page's verdict line.
+/// <see cref="ToolPages.Extra"/>. Every change goes through the world (<see cref="ToolWorld"/>):
+/// the file written by its codec (no backup taken); a refusal is said on the page's verdict line.
 /// </summary>
 public static class EditorPages
 {
@@ -152,7 +152,7 @@ public sealed class ModsPage : DockPanel
 /// Backups (10.2): the zips in <c>backups/</c>, newest first, and what the chosen one holds (its
 /// characters, each log replayed from the zip), and Restore: step 8's WorldBackups.Restore through
 /// ToolWorld.RestoreBackup, which takes a before-restore backup first and removes the files the
-/// backup lacks; asked twice.
+/// backup lacks; asked twice. Take backup: the game's own daily backup taken now (ToolWorld.TakeBackup).
 /// </summary>
 public sealed class BackupsPage : DockPanel
 {
@@ -166,7 +166,7 @@ public sealed class BackupsPage : DockPanel
         List = list;
         var files = world.BackupFiles();
         list.ItemsSource = files;
-        Preview = ToolUi.Text(files.Count == 0 ? "No backups yet: the tool takes one before every change, into backups/." : "", ToolPalette.Text, wrap: true);
+        Preview = ToolUi.Text(files.Count == 0 ? "No backups yet." : "", ToolPalette.Text, wrap: true);
         Preview.VerticalAlignment = VerticalAlignment.Top;
         list.SelectionChanged += (_, _) =>
         {
@@ -180,10 +180,13 @@ public sealed class BackupsPage : DockPanel
         // Restore (step 8's WorldBackups.Restore): asked twice, the world as it is kept first in a before-restore backup
         RestoreButton = ToolUi.Button("Restore...", () => Restore(world));
         RestoreButton.IsEnabled = !world.ReadOnly && files.Count > 0;
+        // Take backup: the game's own daily backup, taken now (the tool takes none of its own)
+        TakeButton = ToolUi.Button("Take backup", () => Take(world));
+        TakeButton.IsEnabled = !world.ReadOnly;
         var note = ToolUi.Text("Restore puts the world back as the chosen backup holds it, after a before-restore backup of the world as it is now. "
                                + "A backup is a zip: to look inside one without restoring it, extract it to a folder and open that.", ToolPalette.Muted, wrap: true);
         note.Margin = new Thickness(0, 8, 0, 0);
-        var bottom = new StackPanel { Spacing = 6, Children = { RestoreButton, note } };
+        var bottom = new StackPanel { Spacing = 6, Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { TakeButton, RestoreButton } }, note } };
         SetDock(bottom, Dock.Bottom);
         Children.Add(bottom);
         var side = new ScrollViewer { Content = Preview, Width = 300, Margin = new Thickness(10, 22, 0, 0) };
@@ -193,6 +196,19 @@ public sealed class BackupsPage : DockPanel
     }
 
     internal Button RestoreButton { get; }
+    internal Button TakeButton { get; }
+
+    /// <summary>A backup taken now (<see cref="ToolWorld.TakeBackup"/>), the list read again with it chosen, and what came of it said.</summary>
+    internal EditResult Take(ToolWorld world)
+    {
+        var r = world.TakeBackup();
+        var files = world.BackupFiles();
+        List.ItemsSource = files;
+        RestoreButton.IsEnabled = !world.ReadOnly && files.Count > 0;
+        if (r.Ok) List.SelectedItem = files.FirstOrDefault(f => f.Path == r.Backup);
+        Preview.Text = r.Ok ? $"Backup taken: {Path.GetFileName(r.Backup ?? "")}." : r.Text;
+        return r;
+    }
     private string? _asked;
 
     /// <summary>The chosen backup restored on the second press (the first asks), and what came of it said.</summary>

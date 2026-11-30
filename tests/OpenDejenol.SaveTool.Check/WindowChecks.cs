@@ -90,6 +90,8 @@ internal static class WindowChecks
         _shots = shots;
         Setup();
 
+        Check("the box the tool opens with, in the owner's words", ToolApp.StartWarning,
+              "This editor allows you to make changes to the world, including changes that would be contradictory or not normally allowed by the game. It is highly recommended to make a backup of the world before making any changes.");
         var tw = TestWorld.Make(Path.Combine(scratch, "window-world"));
         var main = new ToolMainWindow();
         main.OpenWorld(tw.Dir, ApiChecks.Options());

@@ -13,7 +13,7 @@ namespace OpenDejenol.SaveTool;
 /// alignment, stats and gold, guilds and levels, the pack and the bank with items picked by name from
 /// the game data, location, ailments, companions, and the raw JSON of the replayed state. Save first
 /// lists every change in a confirmation box; then it appends one record for the fields (cause "edited in
-/// Save Tool", detail the parts edited) after an event backup, and the rename as its own. A refusal
+/// Save Tool", detail the parts edited), and the rename as its own; no backup is taken. A refusal
 /// stays in the window. Closes with the last <see cref="EditResult"/>, or null.
 /// </summary>
 public sealed class CharacterEditWindow : Window

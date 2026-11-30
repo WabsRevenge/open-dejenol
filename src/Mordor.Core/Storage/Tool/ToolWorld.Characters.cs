@@ -45,7 +45,7 @@ public sealed partial class ToolWorld
     /// <summary>
     /// The editor's changes saved (10.2): each part that changed held to the game's rules
     /// (<see cref="CharacterDraft.Problems"/>), written as the game's serializer writes it, the result
-    /// loaded by the game's loader, then an event backup and one record appended - cause
+    /// loaded by the game's loader, then one record appended - cause
     /// <see cref="Cause"/>, detail the parts edited ("gold, stats"). Nothing changed is refused, and
     /// nothing is written.
     /// </summary>
@@ -63,7 +63,7 @@ public sealed partial class ToolWorld
         {
             if (!r.Ok) break;
             if (Find(carrier.Id) is not ToolCharacter fresh) continue;
-            var put = Edit(fresh, $"put down {draft.Name} (raised in Save Tool)", s => Without(s, "CarryingCharacterId"), takeBackup: false);   // the raise's backup holds the world before both
+            var put = Edit(fresh, $"put down {draft.Name} (raised in Save Tool)", s => Without(s, "CarryingCharacterId"));
             Reload();
             if (!put.Ok) return EditResult.Refused(put.Title, $"{draft.Name} was saved, but {carrier.Name} could not put the body down: {put.Text}");
         }
@@ -176,7 +176,7 @@ public sealed partial class ToolWorld
     private static string? Text(JNode? n) => n is JString s ? s.Value : n?.ToText(false);
     private static bool SameNode(JNode? a, JNode? b) => a == null ? b == null : b != null && a.DeepEquals(b);
 
-    /// <summary>The new state loaded by the game's loader once more, then the backup and the record.</summary>
+    /// <summary>The new state loaded by the game's loader once more, then the record.</summary>
     private EditResult WriteChecked(ToolCharacter c, JObject next, string detail)
     {
         try { Character.FromSaveText(next.ToText(false), c.File); }
@@ -190,7 +190,7 @@ public sealed partial class ToolWorld
 
     /// <summary>
     /// A character deleted (10.2), as the game's Delete Character does it (sub2D18, FRMMENU.BAS:174-199;
-    /// TitleWindow.OnDelete), after an event backup (<c>before-delete</c>): every guild it holds by id
+    /// TitleWindow.OnDelete), with no backup (the player takes one on the Backups page): every guild it holds by id
     /// loses its master and the seeded master takes the empty seats again (sub0565 True, which writes
     /// the guild log's line); its log removed; its roster slot blanked, not removed; its remembered
     /// party, which is the leader's, forgotten. A corrupt file or a 0.1 one is deleted the same way: its
@@ -216,9 +216,6 @@ public sealed partial class ToolWorld
         }
         catch (Exception e) { return EditResult.Refused("Sorry!", "A world file it would change does not read, so nothing was deleted: " + e.Message); }
 
-        var backup = ToolBackups.Take(Source, "delete", _options.Clock().ToLocalTime());
-        if (!backup.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was deleted: " + backup.Error);
-
         // 178-185: the guildmasters first, by id (Guildmasters.Vacate), then every empty seat seeded
         if (masters != null)
         {
@@ -237,7 +234,7 @@ public sealed partial class ToolWorld
         if (parties != null && parties.Remove(id))
             WorldFiles.Write(f.PartiesFile, PartiesCodec.Encode(parties));
         Reload();
-        return new EditResult { Ok = true, Backup = backup.Path };
+        return new EditResult { Ok = true };
     }
 
     /// <summary>A world file read from the disk now (not the snapshot): null when there is none; throws when it does not read.</summary>
@@ -250,7 +247,7 @@ public sealed partial class ToolWorld
     /// A 0.1 character's file in <c>characters/</c> made a 0.2 log in place (the owner's call,
     /// 2026-11-29): read as 0.1 reads a character and loaded by the game's loader (its race and guilds
     /// in the game data), its name - <paramref name="name"/> when given, else its own - held to the
-    /// rename box's check (<see cref="CheckName"/>). Then, after an event backup (<c>before-edit</c>), a
+    /// rename box's check (<see cref="CheckName"/>). Then a
     /// new log under a new id, whose first line has cause "converted from 0.1" and the 0.1 file's name as
     /// detail; a body it carries is carried by the id of the character of that name here, or put down.
     /// Once the new log reads back through the game's loader as the character: the first blank roster
@@ -299,8 +296,6 @@ public sealed partial class ToolWorld
             roster = ReadDisk(f.RosterFile, RosterCodec.Decode) ?? new List<string?>();
         }
         catch (Exception e) { return EditResult.Refused("Sorry!", "A world file it would change does not read, so nothing was upgraded: " + e.Message); }
-        var backup = ToolBackups.Take(Source, WorldBackups.Events.Edit, _options.Clock().ToLocalTime());
-        if (!backup.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was upgraded: " + backup.Error);
 
         string log = LogFile(newId);
         CharacterLog.Create(log, newId, CharacterFiles.ToLogNode(ch), SaveCause.ConvertedFrom01, Path.GetFileName(path), new CharacterLogOptions { By = _options.By, Clock = _options.Clock });
@@ -327,7 +322,7 @@ public sealed partial class ToolWorld
         var rewritten = check.Clean != old ? RewriteReferences(newId, old, check.Clean) : null;
         File.Delete(path);
         Reload();
-        return new EditResult { Ok = true, Backup = backup.Path, Seq = 0, NewId = newId, Rewritten = rewritten };
+        return new EditResult { Ok = true, Seq = 0, NewId = newId, Rewritten = rewritten };
     }
 
     // ------------------------------------------------------------------ the original's saves imported

@@ -69,7 +69,7 @@ public sealed class EditResult
 /// <summary>
 /// A world open in the Save Tool (docs/design/SAVES-0.2.md 10.2): a 0.2 saves folder read-write, or
 /// read-only - a zip, a 0.1 folder, a world another program has open (<c>world.lock</c>), or one asked
-/// for read-only. Every write takes an event backup first (<see cref="WorldBackups.TakeEvent"/>) and goes
+/// for read-only. No write takes a backup (the player takes one on the Backups page, <see cref="TakeBackup"/>); each goes
 /// through the game's own writers: a character's change is one record appended to its log
 /// (<see cref="CharacterLog"/>, cause <see cref="Cause"/>), a world file through
 /// <see cref="WorldFiles.Write"/> (temp, flush, the old one kept as <c>.prev</c>). While it is open
@@ -242,8 +242,7 @@ public sealed partial class ToolWorld : IDisposable
     // ------------------------------------------------------------------ edits
 
     /// <summary>
-    /// Renames a character (10.2): the name checked as <see cref="CheckName"/> checks it, an event
-    /// backup taken, and one record appended to its log - cause <see cref="Cause"/>, detail
+    /// Renames a character (10.2): the name checked as <see cref="CheckName"/> checks it, and one record appended to its log - cause <see cref="Cause"/>, detail
     /// "renamed". With <paramref name="rewriteReferences"/>, the exact matches of the old name in the
     /// Hall of Records and the Library's finders, and the guildmasters held by the id, are given the
     /// new name too. A log that is corrupted, or changed since it was listed, is not written.
@@ -274,8 +273,8 @@ public sealed partial class ToolWorld : IDisposable
         return null;
     }
 
-    /// <summary>One record appended to the character's log, after the event backup; the log read afresh first.</summary>
-    private EditResult Edit(ToolCharacter c, string detail, Func<JObject, JObject> change, bool takeBackup = true)
+    /// <summary>One record appended to the character's log, the log read afresh first. No backup is taken: the player takes one on the Backups page (the owner's call, 2026-11-29).</summary>
+    private EditResult Edit(ToolCharacter c, string detail, Func<JObject, JObject> change)
     {
         string path = Path.Combine(Source, c.File.Replace('/', Path.DirectorySeparatorChar));
         var logOptions = new CharacterLogOptions { By = _options.By, Clock = _options.Clock };
@@ -286,17 +285,6 @@ public sealed partial class ToolWorld : IDisposable
                 : "The character's log is corrupted now: " + open.Corruption);
         if (c.Log?.Hash != open.Log!.Hash || c.Log?.Seq != open.Log.Seq)
             return EditResult.Refused("Sorry!", "The character's log changed since the world was opened. Open it again, then make the change.");
-
-        // the world kept first in a before-edit event backup (docs/design/SAVES-0.2.md 8), stamped by the
-        // tool's clock in local time as every backup's name is; one that cannot be made stops the edit
-        // (not again for a record that follows an edit in the same change, whose backup already holds the world)
-        string? backup = null;
-        if (takeBackup)
-        {
-            var taken = ToolBackups.Take(Source, WorldBackups.Events.Edit, _options.Clock().ToLocalTime());
-            if (!taken.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was changed: " + taken.Error);
-            backup = taken.Path;
-        }
 
         // a torn last line is cut off by the append: its bytes are kept first, as the game keeps them (4.6)
         if (open.Torn is TornTail torn)
@@ -310,7 +298,7 @@ public sealed partial class ToolWorld : IDisposable
         var outcome = log.Append(change(log.State), Cause, detail);
         if (outcome == AppendOutcome.Refused)
             return EditResult.Refused("Sorry!", "The character's log could not be written: " + log.RefusedBecause);
-        return new EditResult { Ok = true, Backup = backup, Seq = outcome == AppendOutcome.Written ? log.Seq : null };
+        return new EditResult { Ok = true, Seq = outcome == AppendOutcome.Written ? log.Seq : null };
     }
 
     private ReferenceCount RewriteReferences(string id, string old, string name)

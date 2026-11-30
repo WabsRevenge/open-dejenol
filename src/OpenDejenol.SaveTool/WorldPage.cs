@@ -36,7 +36,7 @@ public sealed class WorldPage : DockPanel
     public WorldPage(ToolWorld world)
     {
         _world = world;
-        Verdict = EditorPages.Verdict("Every change here is written after a backup of the world, through the game's own file writers.");
+        Verdict = EditorPages.Verdict("");
         Verdict.Margin = new Thickness(0, 8, 0, 0);
         Tabs = new TabControl { TabStripPlacement = Dock.Left };
         Tabs.Items.Add(Tab("Automap", AutomapTab()));

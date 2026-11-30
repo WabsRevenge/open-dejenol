@@ -192,7 +192,7 @@ static class SavesTitleCheck
     /// The whole 0.2 saves path, end to end, on the folder the title just converted (the 0.1.8 fixture;
     /// on this file system its bob.json and Bob.json are one file, so Bob is no twin): the game
     /// closed and the world free, the Save Tool's library upgrades the 0.1 character Sa"ra (whose
-    /// name has a character names may not have) as Sara after its before-edit backup, and the other three;
+    /// name has a character names may not have) as Sara (no backup taken), and the other three;
     /// the game then starts on the folder, and lists and
     /// loads her; her save appends a record with its cause; a daily backup is taken at a save point and
     /// compacts her log to one line naming it; the game's next save goes on from there; and the tool's
@@ -214,8 +214,8 @@ static class SavesTitleCheck
             Check("... Sa\"ra is there as her 0.1 file, a v0.1 character", $"{sara.Id} {sara.Version} {sara.StatusText}", "Sara.json v0.1 v0.1");
             Check("... her own name the rules refuse: the upgrade asks a new one", tool.CheckName(sara.Id, sara.Name).Ok, false);
             var upgraded = tool.Upgrade(sara.Id, "Sara");
-            Check("... upgraded as Sara through the tool's API: a 0.2 log of one record, after a before-edit backup, her 0.1 file gone",
-                  $"{upgraded.Ok} {upgraded.Seq} {Path.GetFileName(upgraded.Backup ?? "").StartsWith("before-edit-", StringComparison.Ordinal)} {File.Exists(Path.Combine(new SaveFolder(dir).CharactersDir, "Sara.json"))}",
+            Check("... upgraded as Sara through the tool's API: a 0.2 log of one record, no backup taken (the player takes one), her 0.1 file gone",
+                  $"{upgraded.Ok} {upgraded.Seq} {upgraded.Backup == null} {File.Exists(Path.Combine(new SaveFolder(dir).CharactersDir, "Sara.json"))}",
                   "True 0 True False");
             id = upgraded.NewId ?? "";
             // the other three the start stops on, upgraded too: two with new names, kaizen with its own

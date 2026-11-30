@@ -25,7 +25,7 @@ public sealed record BackupPreview(int Files, IReadOnlyList<ToolCharacter> Chara
 // The editor's world pages (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The editor"): parties,
 // the automap, the dungeon's rooms, the store, the Library, the Hall of Records, the guildmasters, the
 // pens and the guild log, each read with its codec and written back through it (WorldFiles: temp, flush,
-// the old file kept as .prev) after an event backup; the mods' folders and the backups, read only.
+// the old file kept as .prev), with no backup taken; the mods' folders and the backups, read only.
 public sealed partial class ToolWorld
 {
     // ------------------------------------------------------------------ reading
@@ -42,7 +42,7 @@ public sealed partial class ToolWorld
     /// <summary>
     /// One world file changed: refused when the world is read-only, the file changed on disk since the
     /// world was opened, it does not read, <paramref name="change"/> refuses (its text) or changes
-    /// nothing; else the event backup, then the file written as the game writes it (WorldFiles.Write).
+    /// nothing; else the file written as the game writes it (WorldFiles.Write).
     /// </summary>
     private EditResult EditWorldFile<T>(string rel, Func<byte[], T> decode, Func<T> empty, Func<T, string?> change, Func<T, byte[]> encode)
     {
@@ -58,12 +58,10 @@ public sealed partial class ToolWorld
         if (change(obj) is string no) return EditResult.Refused("Sorry!", no);
         byte[] bytes = encode(obj);
         if (now != null && bytes.AsSpan().SequenceEqual(now)) return EditResult.Refused("Nothing to save", "Nothing was changed.");
-        var backup = ToolBackups.Take(Source, "edit", _options.Clock().ToLocalTime());
-        if (!backup.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was changed: " + backup.Error);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (!WorldFiles.Write(path, bytes)) return EditResult.Refused("Sorry!", $"{rel} is held back from writing this run.");
         Reload();
-        return new EditResult { Ok = true, Backup = backup.Path };
+        return new EditResult { Ok = true };
     }
 
     private static string W(string name) => SaveFolder.WorldName + "/" + name;
@@ -335,6 +333,25 @@ public sealed partial class ToolWorld
         if (!IsFolder) return new();
         return WorldBackups.List(Source).Select(b => new BackupFile(b.Path, b.Name,
             b.IsDaily ? WorldBackups.DailyKind : b.Kind[WorldBackups.EventPrefix.Length..], b.Taken, b.Bytes)).ToList();
+    }
+
+    /// <summary>
+    /// A backup taken now, by the player's word (the Backups page's Take backup; the tool takes none of
+    /// its own): the game's own daily backup, <see cref="WorldBackups.TakeDaily"/> - the world packed,
+    /// checked against its manifest, put in place as <c>backups/daily-&lt;stamp&gt;.zip</c> (or the newest
+    /// daily's time refreshed when the world is the same), each character log then compacted against it
+    /// and the dailies past the game's number removed - then the world read again. Refused on a world
+    /// open read-only.
+    /// </summary>
+    public EditResult TakeBackup()
+    {
+        if (ReadOnly) return EditResult.Refused("Read-only", "This world is open read-only: " + ReadOnlyReason);
+        if (!IsFolder) return EditResult.Refused("Sorry!", "Only a world in a folder has backups.");
+        WorldBackups.DailyResult r;
+        try { r = WorldBackups.TakeDaily(Source, _options.Clock().ToLocalTime()); }
+        catch (Exception e) { return EditResult.Refused("Sorry!", "No backup was taken: " + e.Message); }
+        Reload();
+        return new EditResult { Ok = true, Backup = r.Backup?.Path };
     }
 
     /// <summary>

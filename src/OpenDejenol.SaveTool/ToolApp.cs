@@ -42,6 +42,11 @@ public sealed class ToolApp : Application
         w.FontFeatures = FontFeatureCollection.Parse("-calt");
     }
 
+    /// <summary>The box the tool opens with: the editor may break the game's rules, and it takes no backup itself.</summary>
+    internal const string StartWarning =
+        "This editor allows you to make changes to the world, including changes that would be contradictory or not normally allowed by the game. "
+        + "It is highly recommended to make a backup of the world before making any changes.";
+
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -50,6 +55,8 @@ public sealed class ToolApp : Application
             desktop.MainWindow = main;
             if (StartWorld != null) main.OpenWorld(StartWorld);
             else main.ShowNoWorld();
+            // once a start, over the window as it first shows (the owner's words, 2026-11-29): no backup is taken for the player
+            main.Opened += async (_, _) => await ToolUi.Tell(main, "OpenDejenol Save Tool", StartWarning);
         }
         base.OnFrameworkInitializationCompleted();
     }

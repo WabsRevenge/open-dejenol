@@ -98,7 +98,6 @@ internal static class ApiChecks
         }
 
         // ---- the rename itself
-        long aldricBytes = new FileInfo(tw.LogPath("Aldric")).Length;
         using (var w = ToolWorld.Open(dir, Options()))
         {
             string aldric = tw.Id("Aldric");
@@ -108,17 +107,7 @@ internal static class ApiChecks
             True("Aldric renamed Aldwin", r.Ok, r.Text);
             Check("...as record seq 5", r.Seq, 5L);
             Check("...with the references rewritten", r.Rewritten, new ReferenceCount(1, 1, 1));
-            True("...after an event backup in backups/", r.Backup != null && File.Exists(r.Backup) && Path.GetFileName(r.Backup).StartsWith("before-edit-", StringComparison.Ordinal), r.Backup ?? "none");
-            if (r.Backup != null)
-                using (var zip = ZipFile.OpenRead(r.Backup))
-                {
-                    var entry = zip.GetEntry($"characters/{aldric}.jsonl");
-                    Check("...which holds Aldric's log as it was before", entry?.Length, aldricBytes);
-                    True("...and the world's files", zip.GetEntry("world/records.bin") != null && zip.GetEntry("saves-format.json") != null);
-                }
-            if (r.Backup != null)
-                Check("...a backup of the game's own (Storage.WorldBackups), checked whole against its manifest, of kind before-edit",
-                      $"{Mordor.Core.Storage.WorldBackups.Verify(r.Backup) ?? "sound"} {Mordor.Core.Storage.WorldBackups.ReadManifest(r.Backup)?.Kind}", "sound before-edit");
+            Check("...no backup taken (the player takes one on the Backups page)", (r.Backup, Directory.Exists(new SaveFolder(tw.Dir).BackupsDir) && Directory.GetFiles(new SaveFolder(tw.Dir).BackupsDir, "*.zip").Length > 0), ((string?)null, false));
             Check("the list shows the new name", w.Find(aldric)?.Name, "Aldwin");
             Check("...and six records", w.Find(aldric)?.Records, 6);
         }

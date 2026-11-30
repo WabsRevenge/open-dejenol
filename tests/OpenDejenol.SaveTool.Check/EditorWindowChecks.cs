@@ -303,7 +303,14 @@ internal static class EditorWindowChecks
         main.Pages.SelectedItem = PageOf(main, "Backups");
         Pump();
         var backups = Inner<BackupsPage>(PageOf(main, "Backups"));
-        True("Backups: the backups the edits took, the newest previewed with its characters", backups?.List.ItemsSource?.Cast<BackupFile>().Count() >= 2 && backups.Preview.Text?.Contains("Mira") == true, backups?.Preview.Text);
+        Check("Backups: none taken by the edits, Take backup on", (backups?.List.ItemsSource?.Cast<BackupFile>().Count(), backups?.Preview.Text, backups?.TakeButton.IsEnabled), ((int?)0, (string?)"No backups yet.", (bool?)true));
+        if (backups != null)
+        {
+            var tk = backups.Take(main.World!);
+            Pump();
+            True("...Take backup: the game's daily backup, listed and chosen, said", tk.Ok && backups.List.ItemsSource!.Cast<BackupFile>().Count() == 1
+                 && backups.List.SelectedItem is BackupFile { Kind: "daily" } && backups.Preview.Text?.StartsWith("Backup taken: daily-") == true, backups.Preview.Text);
+        }
         Both(main, "page-backups");
 
         // ---- Import...: the original's saves into a saves folder with no world yet, in the convert box

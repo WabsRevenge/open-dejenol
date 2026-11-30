@@ -15,8 +15,8 @@ namespace SaveToolCheck;
 /// the game's own loaders (the character by <see cref="Character.FromSaveText"/> on its replayed log,
 /// the world's files by SharedMap, DungeonState, StoreStock, Confinement, Librarian, HallRecords,
 /// Guildmasters and GuildLog's loads): the value changed and nothing else, one record with cause
-/// "edited in Save Tool" and the parts edited as its detail, the event backup taken first and holding the
-/// world as it was; the game's rules refusing what it would not have, with nothing written; held-back
+/// "edited in Save Tool" and the parts edited as its detail, no backup taken (Take backup on the Backups
+/// page is the player's); the editor's refusals refusing what it would not have, with nothing written; held-back
 /// characters, a read-only world and a lock honoured; delete (a corrupt file too), a 0.1 character upgraded, the original's saves imported, mods and backups.
 /// </summary>
 internal static class EditorChecks
@@ -73,10 +73,9 @@ internal static class EditorChecks
     private static string Changed(Dictionary<string, string> before, Dictionary<string, string> after) =>
         string.Join(" ", before.Keys.Concat(after.Keys).Distinct().Where(k => !before.TryGetValue(k, out var b) || !after.TryGetValue(k, out var a) || a != b).Order(StringComparer.Ordinal));
 
-    /// <summary>A character edit: saved, its backup checked to be the world before it, and the record's cause and detail checked.</summary>
+    /// <summary>A character edit: saved, no backup taken, and the record's cause and detail checked.</summary>
     private static bool Saved(string what, EditorWorld ew, string name, Func<ToolWorld, EditResult> edit, string detail, ToolGameData data)
     {
-        byte[] logBefore = File.ReadAllBytes(ew.LogPath(name));
         int lines = File.ReadAllLines(ew.LogPath(name)).Length;
         var zipsBefore = BackupNames(ew.Dir);
         EditResult r;
@@ -84,15 +83,7 @@ internal static class EditorChecks
         if (!True($"{what}: saved", r.Ok, r.Text)) return false;
         Check($"...one record appended", File.ReadAllLines(ew.LogPath(name)).Length, lines + 1);
         Check($"...cause \"edited in Save Tool\", detail \"{detail}\"", LastRecord(ew, name), ("edited in Save Tool", detail));
-        True("...after one event backup, a new zip (step 8 keeps the last 10 of each kind)", r.Backup != null && File.Exists(r.Backup) && !zipsBefore.Contains(Path.GetFileName(r.Backup)), r.Backup ?? "none");
-        if (r.Backup != null)
-            using (var zip = ZipFile.OpenRead(r.Backup))
-            using (var s = zip.GetEntry($"characters/{ew.Id(name)}.jsonl")!.Open())
-            {
-                var m = new MemoryStream();
-                s.CopyTo(m);
-                Check("...which holds the log as it was before the edit", Convert.ToHexString(m.ToArray()), Convert.ToHexString(logBefore));
-            }
+        Check("...no backup taken (the player takes one on the Backups page)", (r.Backup, BackupNames(ew.Dir).SetEquals(zipsBefore)), ((string?)null, true));
         return true;
     }
 
@@ -391,7 +382,7 @@ internal static class EditorChecks
             EditResult r;
             using (var w = Open(ew, data)) r = edit(w);
             if (!True(what + ": saved", r.Ok, r.Text)) return;
-            True("...after one event backup, a new zip (step 8 keeps the last 10 of each kind)", r.Backup != null && File.Exists(r.Backup) && !zipsBefore.Contains(Path.GetFileName(r.Backup)), r.Backup ?? "none");
+            Check("...no backup taken (the player takes one on the Backups page)", (r.Backup, BackupNames(ew.Dir).SetEquals(zipsBefore)), ((string?)null, true));
             Check("...only its own file written", Changed(before, WorldBytes(ew.Dir)), file);
             True("...the file before kept as .prev, as the game writes", File.Exists(Path.Combine(ew.Dir, file) + SaveFolder.PreviousSuffix));
         }
@@ -498,6 +489,19 @@ internal static class EditorChecks
         True("...and it is left where it is", File.Exists(f.LibraryFile));
         File.WriteAllBytes(f.LibraryFile, lib0);
 
+        // no edit above took a backup: the player takes one (the owner's call, 2026-11-29)
+        Check("Backups: none taken by any edit", Backups(ew.Dir), 0);
+
+        // Take backup (the Backups page's): the game's own daily backup, taken now
+        int miraLines = File.ReadAllLines(ew.LogPath("Mira")).Length;
+        EditResult taken;
+        using (var w = Open(ew, data)) taken = w.TakeBackup();
+        True("Take backup: the game's daily backup, daily-<stamp>.zip, checked whole against its manifest",
+             taken.Ok && Path.GetFileName(taken.Backup ?? "").StartsWith(WorldBackups.DailyKind + "-", StringComparison.Ordinal) && WorldBackups.Verify(taken.Backup!) == null, taken.Text);
+        True("...and the logs compacted against it, as the game's daily does (Mira's shorter now)", File.ReadAllLines(ew.LogPath("Mira")).Length < miraLines, $"{miraLines} -> {File.ReadAllLines(ew.LogPath("Mira")).Length}");
+        using (var w = ToolWorld.Open(ew.Dir, Options(readOnly: true)))
+            Check("...refused on a world open read-only", w.TakeBackup().Title, "Read-only");
+
         // mods and backups, read only
         using (var w = Open(ew, data))
         {
@@ -505,35 +509,35 @@ internal static class EditorChecks
             Check("Mods: the Kaizen folder's file", string.Join(" ", mods.Select(m => $"{m.Mod}:{m.Path}")), "Kaizen:mods/Kaizen/kaizen.json");
             Check("...its text, as the mod wrote it", w.ModFileText("mods/Kaizen/kaizen.json"), "{\"Version\":2,\"Buffs\":{}}");
             var backups = w.BackupFiles();
-            True("Backups: every backup taken, the newest first", backups.Count == Backups(ew.Dir) && backups.All(b => b.Kind == "edit") && backups[0].Taken >= backups[^1].Taken, $"{backups.Count}");
-            var p = ToolWorld.PreviewBackup(backups[^1].Path);
-            True("...a backup previewed: its characters, read from the zip", p.Error == null && p.Characters.Any(c => c.Name == "Mira" && c.StatusText == "OK"), p.Error);
+            Check("Backups: the one taken, a daily", string.Join(",", backups.Select(b => b.Kind)), WorldBackups.DailyKind);
+            var p = ToolWorld.PreviewBackup(backups[0].Path);
+            True("...previewed: its characters, read from the zip", p.Error == null && p.Characters.Any(c => c.Name == "Mira" && c.StatusText == "OK"), p.Error);
         }
 
-        // Restore (step 8's WorldBackups.Restore): the oldest backup put back whole, the world as it was kept first
+        // Restore (step 8's WorldBackups.Restore): the backup put back whole, the world as it was kept first
+        Edited("the guild log's first line removed, after the backup", w => w.RemoveGuildLogEntry(0), "world/guildlog.bin");
         var worldNow = WorldBytes(ew.Dir);
-        string oldest;
-        byte[] libraryBefore;
+        string daily = taken.Backup!;
+        byte[] guildLogThen;
+        using (var z = ZipFile.OpenRead(daily))
+        using (var s = z.GetEntry("world/guildlog.bin")!.Open())
+        {
+            var ms = new MemoryStream();
+            s.CopyTo(ms);
+            guildLogThen = ms.ToArray();
+        }
         using (var w = Open(ew, data))
         {
-            oldest = w.BackupFiles()[^1].Path;
-            using (var z = ZipFile.OpenRead(oldest))
-            using (var s = z.GetEntry("world/library.bin")!.Open())
-            {
-                var ms = new MemoryStream();
-                s.CopyTo(ms);
-                libraryBefore = ms.ToArray();
-            }
-            var restored = w.RestoreBackup(oldest);
-            True("Backups: Restore puts the oldest backup back, after a before-restore backup", restored.Ok && Path.GetFileName(restored.Backup ?? "").StartsWith("before-restore-", StringComparison.Ordinal), restored.Text);
-            Check("...the world's library as that backup held it", File.ReadAllBytes(f.LibraryFile).AsSpan().SequenceEqual(libraryBefore), true);
+            var restored = w.RestoreBackup(daily);
+            True("Backups: Restore puts the backup back, after a before-restore backup (the game's Restore)", restored.Ok && Path.GetFileName(restored.Backup ?? "").StartsWith("before-restore-", StringComparison.Ordinal), restored.Text);
+            Check("...the guild log as the backup held it", File.ReadAllBytes(f.GuildLogFile).AsSpan().SequenceEqual(guildLogThen), true);
             using (var z = ZipFile.OpenRead(restored.Backup!))
                 Check("...and the before-restore backup holds the world as it was", z.Entries.Count(e => e.FullName.StartsWith("world/", StringComparison.Ordinal)), worldNow.Count);
             var back = w.RestoreBackup(restored.Backup!);
             True("...which, restored in turn, brings the world back as it was before", back.Ok && WorldBytes(ew.Dir).OrderBy(kv => kv.Key).SequenceEqual(worldNow.OrderBy(kv => kv.Key)), back.Text);
         }
         using (var w = ToolWorld.Open(ew.Dir, Options(readOnly: true)))
-            Check("...refused on a world open read-only", w.RestoreBackup(oldest).Title, "Read-only");
+            Check("...refused on a world open read-only", w.RestoreBackup(daily).Title, "Read-only");
     }
 
     private static void DeleteAndUpgrade(string scratch, EditorWorld ew, ToolGameData data, string game)
@@ -544,8 +548,7 @@ internal static class EditorChecks
         EditResult r;
         using (var w = Open(ew, data)) r = w.Delete(mira);
         True("Mira deleted", r.Ok, r.Text);
-        True("...after a backup before-delete holding her log", r.Backup != null && Path.GetFileName(r.Backup).StartsWith("before-delete-", StringComparison.Ordinal)
-             && ZipFile.OpenRead(r.Backup).GetEntry($"characters/{mira}.jsonl") != null);
+        Check("...no backup taken", r.Backup, null);
         Check("...her log gone", File.Exists(ew.LogPath("Mira")), false);
         Check("...her roster slot blank, not removed (the game's record order)", string.Join(",", RosterCodec.Decode(File.ReadAllBytes(f.RosterFile)).Select(s => s == null ? "-" : s == ew.Id("Tobin") ? "Tobin" : s == ew.Id("Pell") ? "Pell" : s)), "-,Tobin,Pell,-");
         Check("...her party forgotten", PartiesCodec.Decode(File.ReadAllBytes(f.PartiesFile)).ContainsKey(mira), false);
@@ -553,14 +556,14 @@ internal static class EditorChecks
         Check("...the Nomads' seat seeded again, as the game's Delete does: Crashland", (gm.For(0).Name, gm.For(0).Id), (Guildmasters.Seeded[0].Name, (string?)null));
         Check("...with the guild log's line", GuildLog.All(ew.Dir).Count, logLines + 1);
 
-        // a corrupt file is deleted too: removed after a backup, nothing read from it
+        // a corrupt file is deleted too: removed, nothing read from it
         File.WriteAllText(Path.Combine(f.CharactersDir, "notes.txt"), "not a character");
         using (var w = Open(ew, data))
         {
             Check("notes.txt in characters/: corrupt", w.Find("notes.txt")?.StatusText, "Corrupt");
             r = w.Delete("notes.txt");
         }
-        True("...deleted: the file gone, after a before-delete backup", r.Ok && !File.Exists(Path.Combine(f.CharactersDir, "notes.txt")) && Path.GetFileName(r.Backup ?? "").StartsWith("before-delete-", StringComparison.Ordinal), r.Text);
+        True("...deleted: the file gone, no backup taken", r.Ok && !File.Exists(Path.Combine(f.CharactersDir, "notes.txt")) && r.Backup == null, r.Text);
 
         // Upgrade (the owner's call, 2026-11-29): a 0.1 character's file made a 0.2 log in place
         Refused("upgrading with no game data", ew, w => w.Upgrade("kaizen.json"), "choose the game folder", null);
@@ -579,8 +582,7 @@ internal static class EditorChecks
             r = w.Upgrade("kaizen.json");
             True("Old Bran upgraded", r.Ok && r.NewId != null && CharacterId.IsValid(r.NewId), r.Text);
             bran = r.NewId ?? "";
-            True("...after a before-edit backup holding his 0.1 file", Path.GetFileName(r.Backup ?? "").StartsWith("before-edit-", StringComparison.Ordinal)
-                 && ZipFile.OpenRead(r.Backup!).GetEntry("characters/kaizen.json") != null, r.Backup);
+            Check("...no backup taken", r.Backup, null);
             Check("...listed OK, a v0.2 log now, his 0.1 file gone", (w.Find(bran)?.StatusText, w.Find(bran)?.Version, w.Find("kaizen.json") == null, File.Exists(Path.Combine(f.CharactersDir, "kaizen.json"))),
                   ((string?)"OK", (string?)"v0.2", true, false));
         }

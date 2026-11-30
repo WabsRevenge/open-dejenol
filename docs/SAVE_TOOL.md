@@ -71,7 +71,7 @@ the name is the character's own. The new name always goes to the old one's **exa
 Hall of Records and the Library's finders, and to the guildmasters the character holds by its id
 (their stored name is only for display; a name-only master of the same name, someone long gone, is
 left alone). The rename is one record appended to the character's log, cause `edited in Save Tool`,
-detail `renamed`, after an event backup of the world (`backups/before-edit-<stamp>.zip`). A log that
+detail `renamed`. A log that
 changed since the world was opened is not written: open it again.
 
 **Upgrade** (a v0.1 character, the world open read-write, the game folder chosen): its 0.1 file made
@@ -79,7 +79,7 @@ a 0.2 log in place. The box asks for a new name only when its own will not do - 
 name check, a 0.1 character's own name counting as new to the world - and says, when its file is named as
 a world or bundled mod file (`kaizen.json`), that "its file was shared with the Kaizen mod's file;
 its progress may have been overwritten". The character is read as 0.1 reads one and loaded by the
-game's loader; after an event backup (`before-edit`) it is written as a new log under a new id,
+game's loader; it is written as a new log under a new id,
 whose one record has cause `converted from 0.1` and its 0.1 file's name as detail. A body it carries
 is carried by the id of the character of that name here, else put down. Once the new log reads back
 through the game's loader as the character, it takes the first blank roster slot (or one at the
@@ -122,9 +122,10 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
 
 - **The world open read-write**, its `world.lock` held by the tool. A zip, 0.1 saves, a newer
   version's world, one opened read-only and one a game has open refuse every change.
-- **An event backup first**, step 8's own (`Storage.WorldBackups.TakeEvent` through `ToolBackups`; `backups/before-edit-<stamp>.zip`;
-  `before-delete-`), checked whole against its manifest before anything is written; the last 10 of each kind kept. No backup,
-  no change.
+- **No backup is taken** by any change (the owner's call, 2026-11-29). The tool says so when it opens:
+  "This editor allows you to make changes to the world, including changes that would be contradictory
+  or not normally allowed by the game. It is highly recommended to make a backup of the world before
+  making any changes." **Take backup** on the Backups page takes one.
 - **A character's edit is one record** appended to its log by `CharacterLog` (never a rewrite), cause
   `edited in Save Tool`, detail the parts edited in this order: `stats, gold, guilds, pack, bank,
   location, ailments, companions`; the raw view's detail is `raw JSON: ` and the fields changed. A log
@@ -169,8 +170,7 @@ data does not have, a square off its level, a slot the character does not have.
 | Companions | hits and binding; let one go; add one, as the Confinement sells it (its creature's place in MDATA5 and Id, its hits, bound at 5 and its floor up to 10) | a creature not in MDATA5 |
 | Raw JSON | any field of the replayed state | not one JSON object; `Name` but by the Name box; `Id` and `Format`; what the game's loader does not take (a field of the wrong kind, a race or guild not in MDATA1); each part above that changed refused as there |
 
-**Delete...**: as the game's Delete Character (sub2D18, `TitleWindow.OnDelete`), after a `before-delete`
-backup: every guild the character holds by id loses its master and the seeded master is put back
+**Delete...**: as the game's Delete Character (sub2D18, `TitleWindow.OnDelete`): every guild the character holds by id loses its master and the seeded master is put back
 (`Guildmasters.Seed`, which writes the guild log's line); the log removed; its roster slot blanked, not
 removed; the party it leads forgotten. A party it is only a member of keeps naming it, as in the game
 (the autoload says it cannot find it). Mods are not told (the game's `CharacterDeleted`). A Corrupt
@@ -204,7 +204,11 @@ go of as above; nothing is read from it.
   - *Guild log*: its lines. **Remove line** removes one.
 - **Mods**: each `mods/<id>/` folder's files and the chosen one's text. Read only.
 - **Backups**: the zips in `backups/`, newest first, and what the chosen one holds (its files, and its
-  characters with each log replayed from the zip). **Restore...** (pressed twice) puts the world back
+  characters with each log replayed from the zip). **Take backup** takes one now, as the game takes
+  its own: step 8's daily backup (`WorldBackups.TakeDaily`, through `ToolWorld.TakeBackup`) - the world
+  packed and checked whole as `daily-<stamp>.zip` (or the newest daily's time refreshed when the world
+  is the same), each character log then compacted against it, and the dailies past the game's number
+  removed. **Restore...** (pressed twice) puts the world back
   as the chosen backup holds it, through step 8's `WorldBackups.Restore`: the zip checked whole, a
   `before-restore` backup of the world as it is, its files written and the world files it lacks
   removed; refused on a world open read-only, and for the conversion's backup of 0.1's files (not a
@@ -241,12 +245,8 @@ its box, outlined, with the reason beside it, also when another record is shown 
 list shows a new one at once.
 
 **Save** writes every changed file whole, in place, through `GameDataTable.Save`; every byte the port
-does not read stays as it was. Before it: for a copy, an event backup of the world
-(`backups/before-gamedata-edit-<stamp>.zip`); for the game folder's own files (the owner's call,
-2026-11-29), the files about to be replaced, copied as they are into
-`backups/game-data/<stamp>/` (`GameFolderBackup`; a folder, not a zip, so the Backups page and a
-restore never take it for a world; to put one back, copy it into the game folder). The line after a
-save names that folder. The races and guilds are one file (MDATA1): edited in one editor they are
+does not read stays as it was. No backup is taken (the game folder is not the world: copy its files
+aside first to keep them). The races and guilds are one file (MDATA1): edited in one editor they are
 saved together. A file that changed since the editor read it - saved by a second editor, or by
 another program - is not written: the editor says so in a box ("has changed since this editor read
 it ... close this editor, open the copy again"), and keeps the edits shown but unsaved. Closing with
@@ -316,7 +316,7 @@ later steps plug in there:
 |---|---|---|
 | 6b | characters as `characters/<id>.jsonl` | already what the tool reads and writes (`CharacterLog`); a `characters/<name>.json` file is a 0.1 character's (v0.1, for Upgrade) |
 | 7 | 0.1 to 0.2 (and in place, with a null `Destination`) | in: `BuiltInConverters`, step 7's `Converter` (new names by 0.1 file through `ConverterOptions.Renames`) |
-| 8 | event backups (and the older history from the daily backups) | every write takes step 8's own `Storage.WorldBackups.TakeEvent` (`before-edit`) directly, checked whole before the write; the history reads the records before a compaction from the daily backup its compacted line names (`CharacterHistory.WithBackups`) |
+| 8 | backups (and the older history from the daily backups) | no write takes one; the Backups page's Take backup runs step 8's own daily, `Storage.WorldBackups.TakeDaily`; the history reads the records before a compaction from the daily backup its compacted line names (`CharacterHistory.WithBackups`) |
 | 10b | the original's DATA to 0.2 and to 0.1 | in: `BuiltInConverters`, step 11's `OriginalReader` then step 7's `Converter.ConvertWorld` (first lines "imported from the original") or `V01Writer`; a DATA folder told by `WorldKind.Original` |
 | 10c | the two remedies for a corrupted log | the History window |
 | 11 | 0.2 to 0.1 and to the original | in: `BuiltInConverters`, step 7's `V02Reader` then step 11's `V01Writer` or `OriginalWriter` (the latter with `BuiltInConverters.OriginalUnverified` said, until a run of the original on a converted folder) |
@@ -357,17 +357,17 @@ a second one); the game's menu starts it.
 
 `tests/OpenDejenol.SaveTool.Check`, run by `tools/check.sh` and under `dotnet test`; it needs no game
 folder. It makes a 0.2 world with the game's own writers and checks the library (the statuses, the
-rename's refusals, uniqueness across case and NFC, the record it appends, the references, the backup,
+rename's refusals, uniqueness across case and NFC, the record it appends, the references, no backup,
 the torn tail kept, the four statuses, the lock both ways, the check's findings, the history and Show
 file), checks the editor on a world of characters made by `Character.Create` and every world file
 (each edit read back through the game's own loaders: the value changed and nothing else, one record
-with its cause and detail, the backup taken first and holding the world as it was; each of the game's
-rules refusing with nothing written; held-back characters, read-only, the lock, no game data; delete
+with its cause and detail, no backup taken; each of the editor's refusals with nothing written;
+Take backup; held-back characters, read-only, the lock, no game data; delete
 a corrupt file deleted; Upgrade with and without a new name, the shared file's warning; Import into
 a folder with no world and its refusal), the Game data page and its editors on the FixtureGame (copies the player made listed and chosen,
 one holding only MDATA3; no Make, Delete or name box; a field of each table edited, saved and read back by the game's own `MdrLoader` with every
 other byte the same; the refusals; races and guilds saved together; a save over a file saved
-meanwhile refused; the game folder's files the same from start to end but for an edit saved to them; the game folder's own files edited in place, the replaced file kept in backups/game-data/; each Read-only case with its banner; `--only gamedata` alone),
+meanwhile refused; the game folder's files the same from start to end but for an edit saved to them; the game folder's own files edited in place, no backup taken; each Read-only case with its banner; `--only gamedata` alone),
 runs odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code, drives the windows
 headless in Light and Dark (the editor's every page among them) (`--shots <folder>` saves their
 pictures), and runs the packaging

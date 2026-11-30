@@ -283,11 +283,7 @@ public sealed class GameDataPage : Border
             if (!GameDirUsable) return null;
             return GameFolderReadOnlyWhy is string no
                 ? GameDataEditor.ViewGameFolder(GameDir!, kind, no)
-                : GameDataEditor.ForGameFolder(GameDir!, kind, files =>
-                {
-                    try { return new BackupTaken(GameFolderBackup.Keep(SavesDir, files, _world.Options.Clock().ToLocalTime()), null); }
-                    catch (Exception e) { return new BackupTaken(null, e.Message); }
-                });
+                : GameDataEditor.ForGameFolder(GameDir!, kind);
         }
         if (IsZip)
         {
@@ -298,7 +294,7 @@ public sealed class GameDataPage : Border
         if (GameDataCopy.Find(SavesDir, copyName) is not GameDataCopyInfo copy) return null;
         return CopiesReadOnlyWhy is string why
             ? GameDataEditor.ViewCopy(copy, kind, why)
-            : GameDataEditor.ForCopy(copy, kind, () => ToolBackups.Take(SavesDir, "gamedata-edit", _world.Options.Clock().ToLocalTime()));
+            : GameDataEditor.ForCopy(copy, kind);
     }
 
     private void OpenSelected(GameDataKind kind)

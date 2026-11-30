@@ -150,8 +150,7 @@ internal static class GameDataChecks
                 Check($"{kind}: ...{layout.Loader} reads {text}", Loaded(LoadTable(kind, path)[row]!, field), want);
                 Check($"{kind}: ...nothing left to save", (ed.HasEdits, ed.SaveButton.IsEnabled), (false, false));
             }
-            True("a backup of the world was taken before each save", Directory.GetFiles(folder.BackupsDir, "before-gamedata-edit-*.zip").Length == plan.Length,
-                 string.Join(", ", Directory.Exists(folder.BackupsDir) ? Directory.GetFiles(folder.BackupsDir).Select(Path.GetFileName) : Array.Empty<string>()));
+            Check("no backup taken by any save (the player takes one on the Backups page)", Directory.Exists(folder.BackupsDir) ? Directory.GetFiles(folder.BackupsDir, "*", SearchOption.AllDirectories).Length : 0, 0);
 
             // ---- a name, the search
             {
@@ -266,7 +265,7 @@ internal static class GameDataChecks
 
     /// <summary>
     /// The game folder's own files edited in place (the owner's call, 2026-11-29), on a game folder of its
-    /// own: saved, read back by the game's loader, the file it replaced kept in backups/game-data/; and
+    /// own: saved, read back by the game's loader, no backup taken; and
     /// each Read-only case with its reason on the page's banner and the editor's, and no Save - a game
     /// folder that cannot be written, a world another program has open, a world in a zip.
     /// </summary>
@@ -290,13 +289,8 @@ internal static class GameDataChecks
             Check("...an edit taken", ge.SetField("Att", "55"), null);
             Check("...and saved in place", ge.Save(), null);
             Check("...the game's loader reads it back from the game folder", Loaded(MdrLoader.LoadItems(mdata3)[1], "Att"), 55.0);
-            string keptRoot = Path.Combine(backups, GameFolderBackup.FolderName);
-            var kept = Directory.Exists(keptRoot) ? Directory.GetDirectories(keptRoot) : Array.Empty<string>();
-            True("...the file it replaced kept as it was, in backups/game-data/<stamp>/",
-                 kept.Length == 1 && File.Exists(Path.Combine(kept[0], "MDATA3.MDR")) && File.ReadAllBytes(Path.Combine(kept[0], "MDATA3.MDR")).SequenceEqual(old),
-                 string.Join(", ", kept));
-            True("...the success line says where", kept.Length == 1 && ge.StatusText.Text == $"Saved MDATA3.MDR. The files it replaced are kept in {kept[0]}", ge.StatusText.Text);
-            Check("...no zip made: the Backups page and a restore never take it for a world", Directory.GetFiles(backups, "*.zip").Length, 0);
+            True("...no backup taken, the success line plain", !Directory.Exists(backups) || Directory.GetFiles(backups, "*", SearchOption.AllDirectories).Length == 0, string.Join(", ", Directory.Exists(backups) ? Directory.GetFiles(backups, "*", SearchOption.AllDirectories) : Array.Empty<string>()));
+            Check("...the success line", ge.StatusText.Text, "Saved MDATA3.MDR.");
             ge.Close();
 
             // a game folder that cannot be written: found by trying
