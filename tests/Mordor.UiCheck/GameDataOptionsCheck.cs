@@ -7,7 +7,7 @@ using Mordor.App;
 using Mordor.Core;
 
 /// <summary>
-/// The Options window (docs/GAME_FILES.md, "Game data"; docs/SAVE_TOOL.md, "Starting it"): no Game Data
+/// The Options window (docs/GAME_FILES.md, "Game data"; docs/GAME_EDITOR.md, "Starting it"): no Game Data
 /// choice (no game data copies, the owner's call, 2026-11-29), and Open game editor where File Backups
 /// stood (2026-11-30), its start caught rather than made; and a saves folder an earlier version left naming a copy
 /// (<c>[Game data] Copy=</c> in settings.ini, with the copy's folder still there) plays on the game

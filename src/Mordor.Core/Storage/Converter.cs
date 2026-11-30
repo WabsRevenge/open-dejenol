@@ -8,7 +8,7 @@ namespace Mordor.Core.Storage;
 
 /// <summary>
 /// The converter from 0.1 saves to the 0.2 world (docs/design/SAVES-0.2.md 7, 10.3), one code for the
-/// game's first start and for the Save Tool and its CLI:
+/// game's first start and for the game editor and its CLI:
 /// <list type="bullet">
 /// <item><see cref="Convert"/>: a 0.1 folder or zip into an empty folder, never over anything. The
 /// source is only read.</item>
@@ -246,7 +246,7 @@ public static partial class Converter
                 kept.Add(id);
                 c.Id = null;
                 c.Character!.Id = null;
-                w.Notes.Add(new SaveNote(SaveNoteKind.KeptAsV01, c.FileName, $"kept as the 0.1 file {SaveFolder.CharactersName}/{c.KeptAs}, for the Save Tool's Upgrade"));
+                w.Notes.Add(new SaveNote(SaveNoteKind.KeptAsV01, c.FileName, $"kept as the 0.1 file {SaveFolder.CharactersName}/{c.KeptAs}, for the game editor's Upgrade"));
             }
             report.Characters.Add(new ConvertedCharacter(c.KeptAs == null ? id : "", c.Character!.Name, c.FileName, status, why) { KeptAs = c.KeptAs });
         }
@@ -315,13 +315,13 @@ public static partial class Converter
     }
 
     /// <summary>
-    /// What the Save Tool's Upgrade says of a 0.1 file in <c>characters/</c> named <paramref name="fileName"/>
+    /// What the game editor's Upgrade says of a 0.1 file in <c>characters/</c> named <paramref name="fileName"/>
     /// (<c>kaizen.json</c>): "its file was shared with the Kaizen mod's file; its progress may have been
     /// overwritten", and the like for a world file's name; null for any other name.
     /// </summary>
     public static string? SharedWarning(string fileName) => SharedReason(Path.GetFileName(fileName));
 
-    /// <summary>What the report and the Save Tool say of a name the rules refuse (7.4).</summary>
+    /// <summary>What the report and the game editor say of a name the rules refuse (7.4).</summary>
     public static string RenameReason(NameProblem problem) => problem switch
     {
         NameProblem.TooLong => $"is longer than {NameRules.MaxLength} characters",
@@ -389,7 +389,7 @@ public static partial class Converter
         Directory.CreateDirectory(f.CharactersDir);
         foreach (var c in Converted(w))
             CharacterLog.Create(Path.Combine(f.CharactersDir, c.Id + CharacterLog.Extension), c.Id!, LogNode(c.Character!), cause, c.FileName, logOptions);
-        // the characters not converted cleanly: their 0.1 files as they are, for the Save Tool's Upgrade
+        // the characters not converted cleanly: their 0.1 files as they are, for the game editor's Upgrade
         foreach (var c in w.Characters.Where(c => c.KeptAs != null))
             SafeFile.WriteAllBytes(Path.Combine(f.CharactersDir, c.KeptAs!), w.Entries[c.FileName]);
 

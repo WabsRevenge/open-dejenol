@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <!-- Used on Windows only, as the game's (src/Mordor.App/app.manifest) -->
-  <assemblyIdentity version="1.0.0.0" name="OpenDejenol.SaveTool"/>
+  <assemblyIdentity version="1.0.0.0" name="OpenDejenol.GameEditor"/>
 
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>

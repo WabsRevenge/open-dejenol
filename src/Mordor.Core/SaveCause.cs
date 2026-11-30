@@ -2,7 +2,7 @@ namespace Mordor.Core;
 
 /// <summary>
 /// Why a character was saved: the <c>cause</c> of its log's record (docs/design/SAVES-0.2.md 4.5;
-/// docs/CHARACTER_LOG.md). Stable lower-case phrases the Save Tool groups and filters on, approved
+/// docs/CHARACTER_LOG.md). Stable lower-case phrases the game editor groups and filters on, approved
 /// by the owner on 2026-11-28, and the only ones a character save accepts
 /// (<see cref="Character.Save(string, string, string?)"/> throws on any other, and on none): a save
 /// made without saying why fails, in play and in the checks. A record's <c>detail</c> is free text
@@ -55,6 +55,8 @@ public static class SaveCause
     public const string Created = "created";
     public const string ConvertedFrom01 = "converted from 0.1";
     public const string ImportedFromOriginal = "imported from the original";
+    // stored as written since 0.2's first records; the tool, since renamed the Game Editor, shows it as
+    // "edited in Game Editor" (HistoryWindow.CauseShown) and keeps writing this phrase, so every log agrees
     public const string EditedInSaveTool = "edited in Save Tool";
     public const string Compacted = Storage.Log.CharacterLog.CompactedCause;
 

@@ -22,7 +22,7 @@ public sealed record BackupFile(string Path, string Name, string Kind, DateTime?
 /// <summary>What a backup holds, as the Backups page previews it.</summary>
 public sealed record BackupPreview(int Files, IReadOnlyList<ToolCharacter> Characters, string? Error);
 
-// The editor's world pages (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The editor"): parties,
+// The editor's world pages (docs/design/SAVES-0.2.md 10.2; docs/GAME_EDITOR.md, "The editor"): parties,
 // the automap, the dungeon's rooms, the store, the Library, the Hall of Records, the guildmasters, the
 // pens and the guild log, each read with its codec and written back through it (WorldFiles: temp, flush,
 // the old file kept as .prev), with no backup taken; the mods' folders and the backups, read only.

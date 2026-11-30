@@ -105,7 +105,7 @@ public partial class TitleWindow : Window
             // folder converted, a conversion finished, or - 0.1 files beside 0.2 saves - the start stopped (TitleWindow.Conversion). A port necessity.
             if (!await OpenSaves(loadFailed == null)) return;
             // a 0.1 character's file, a name clash or a corrupted file in characters/: the start stops,
-            // naming them, for the Save Tool to fix (the owner's call, 2026-11-29). A port necessity.
+            // naming them, for the game editor to fix (the owner's call, 2026-11-29). A port necessity.
             if (!await CharactersPlayable()) return;
             // the world is this game's while it runs: world.lock (WorldLock), refreshed every minute. A
             // second game on the same folder stops here, before it reads or writes anything else

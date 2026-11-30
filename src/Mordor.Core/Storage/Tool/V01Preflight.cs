@@ -76,7 +76,7 @@ public sealed class V01Preflight
         foreach (var n in world.Notes.Where(n => n.Kind is SaveNoteKind.CharacterInModFile or SaveNoteKind.CharacterInWorldFile))
             if (p.Characters.FirstOrDefault(c => c.FileName == n.Subject) is V01CharacterPlan c)
             {
-                c.Reasons.Add("kept as its 0.1 file in characters/, for the Save Tool's Upgrade: " + n.Text);
+                c.Reasons.Add("kept as its 0.1 file in characters/, for the game editor's Upgrade: " + n.Text);
                 if (c.Status == ToolCharacterStatus.Ok) c.Status = ToolCharacterStatus.V01;
             }
         foreach (string key in renames.Keys.Where(k => !used.Contains(k))) p.UnknownKeys.Add(key);

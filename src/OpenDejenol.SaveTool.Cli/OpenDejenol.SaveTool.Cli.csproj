@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    odj-save: the Save Tool's command line (docs/SAVE_TOOL.md; docs/design/SAVES-0.2.md 10.3) -
+    odj-save: the game editor's command line (docs/GAME_EDITOR.md; docs/design/SAVES-0.2.md 10.3) -
     convert, check, inspect, history. A console program of its own, as a Windows GUI program has no
     console to write to. Mordor.Core only: the storage code is there, shared with the game and the
-    Save Tool. Published into the game's folder beside it (tools/publish-savetool.sh).
+    game editor. Published into the game's folder beside it (tools/publish-game-editor.sh).
   -->
 
   <Import Project="..\OpenDejenol.SaveTool.Shared.props" />

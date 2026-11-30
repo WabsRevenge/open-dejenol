@@ -207,7 +207,7 @@ public static partial class SelfCheckProbe
               string.Join(",", problems.Select(p => $"{p.Name}:{p.StatusText}")),
               "Abcdefghijklmnopqrstuvwxyzabcde:v0.1,Bob:v0.1,bob:v0.1,kaizen:v0.1,Sa\"ra:v0.1,Ze​ro:v0.1");
         string box = CharacterFiles.StartProblemsText(problems) ?? "";
-        Check("Converter: ...one box names them, a hidden character by its code, and says to open the Save Tool",
+        Check("Converter: ...one box names them, a hidden character by its code, and says to open the game editor",
               $"{box.StartsWith("These characters need to be fixed before OpenDejenol can start: Abcdefghijklmnopqrstuvwxyzabcde (v0.1), ")} {box.Contains("Ze<U+200B>ro (v0.1)")} "
               + $"{box.Contains("Open the game editor to fix them, then start OpenDejenol again. OpenDejenol will close now.")}",
               "True True True");

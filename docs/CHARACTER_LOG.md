@@ -135,7 +135,8 @@ replayed to the expected hash, then renamed over the file. Nothing else rewrites
   `companion let go`, `companion named`, `joined party`, `gave`, `party changed`, `party options`,
   `exit to main menu`, `entered dungeon`, `arrival in town`, `level up`, `store`, `morgue`, `raised`,
   `body delivered`, `rescued`, `exchange`, `guild`, `raised by`, `created`, `converted from 0.1`,
-  `imported from the original`, `edited in Save Tool`, `compacted`. A save with none, or another,
+  `imported from the original`, `edited in Save Tool` (the game editor's, named before the tool was
+  renamed; History shows it as "edited in Game Editor"), `compacted`. A save with none, or another,
   throws. The detail tells saves of one cause apart: the item, the spell, who raised them, the
   service ("Bank", "Seer", "Confinement"), "by a mod", "Exit Mordor" for a session's end. A save of
   the whole party gives every member the same cause and detail, and appends only to the logs that
@@ -151,7 +152,7 @@ replayed to the expected hash, then renamed over the file. Nothing else rewrites
   name rules would not store as it is, and two whose names are the same ignoring case (crash.log and
   the journal say so). Their names stay taken for a new character. The game does not start at all
   while `characters/` holds one of them, or a 0.1 character's file: the title names them in one box,
-  for the Save Tool (docs/GAME_FILES.md, "Saves"). A torn tail does not stop it.
+  for the game editor (docs/GAME_FILES.md, "Saves"). A torn tail does not stop it.
 - **The save journal** writes no line for a character's save; its `LOAD` and `UNLOAD` lines carry the
   log's id, `seq` and hash, and a load is judged against what the journal last knew of the log.
 

@@ -62,7 +62,7 @@ public sealed class HistoryWindow : Window
             ItemTemplate = new FuncDataTemplate<HistoryRecord>((r, _) => r == null ? new TextBlock() : ToolUi.Row(Columns,
                 ToolUi.Text(r.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture), ToolPalette.Muted),
                 ToolUi.Text(r.TimeText, ToolPalette.Muted),
-                ToolUi.Text(r.Entry.Cause, r.Entry.Cause == ToolWorld.Cause ? ToolPalette.Navy : ToolPalette.Text, bold: r.Entry.Cause == ToolWorld.Cause),
+                ToolUi.Text(CauseShown(r.Entry.Cause), r.Entry.Cause == ToolWorld.Cause ? ToolPalette.Navy : ToolPalette.Text, bold: r.Entry.Cause == ToolWorld.Cause),
                 ToolUi.Text(r.Entry.Detail ?? "", ToolPalette.Text))),
         };
         Records.SelectionChanged += (_, _) => ShowChosen();
@@ -106,6 +106,13 @@ public sealed class HistoryWindow : Window
         ShowChosen();
     }
 
+    /// <summary>
+    /// A record's cause as shown: the tool's own (<see cref="ToolWorld.Cause"/>) by the tool's name now,
+    /// "edited in Game Editor"; the log keeps the stored phrase "edited in Save Tool" (SaveCause), which
+    /// every record already written carries.
+    /// </summary>
+    internal static string CauseShown(string cause) => cause == ToolWorld.Cause ? "edited in Game Editor" : cause;
+
     internal HistoryRecord? Chosen => Records.SelectedItem as HistoryRecord;
 
     private void ShowChosen()
@@ -119,7 +126,7 @@ public sealed class HistoryWindow : Window
         var e = r.Entry;
         var lines = new List<string>
         {
-            $"seq {e.Seq}, {r.TimeText} UTC, {e.Cause}{(e.Detail != null ? " (" + e.Detail + ")" : "")}"
+            $"seq {e.Seq}, {r.TimeText} UTC, {CauseShown(e.Cause)}{(e.Detail != null ? " (" + e.Detail + ")" : "")}"
             + (e.By != null ? $", written by {e.By}" : "") + (e.History != null ? $", the records before it in {e.History}" : ""),
             $"hash {e.Hash}, line {e.Line}",
             "",

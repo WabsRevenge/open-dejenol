@@ -3,7 +3,7 @@ using Mordor.Core.Storage.Log;
 namespace Mordor.Core.Storage.Tool;
 
 /// <summary>
-/// A character's state in the Save Tool's list (docs/design/SAVES-0.2.md 7.4, 10.2; the owner's words,
+/// A character's state in the game editor's list (docs/design/SAVES-0.2.md 7.4, 10.2; the owner's words,
 /// 2026-11-29), the worst first when several hold. Anything but <see cref="Ok"/> stops the game at its
 /// start (<see cref="CharacterFiles.StartProblems"/>).
 /// </summary>

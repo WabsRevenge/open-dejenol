@@ -3,7 +3,7 @@ using Mordor.Core.Storage.Log;
 
 namespace Mordor.Core.Storage.Tool;
 
-// The editor's character edits (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The editor"): the
+// The editor's character edits (docs/design/SAVES-0.2.md 10.2; docs/GAME_EDITOR.md, "The editor"): the
 // fields, the raw JSON, delete, a 0.1 character upgraded, and the original's saves imported.
 public sealed partial class ToolWorld
 {
@@ -63,7 +63,7 @@ public sealed partial class ToolWorld
         {
             if (!r.Ok) break;
             if (Find(carrier.Id) is not ToolCharacter fresh) continue;
-            var put = Edit(fresh, $"put down {draft.Name} (raised in Save Tool)", s => Without(s, "CarryingCharacterId"));
+            var put = Edit(fresh, $"put down {draft.Name} (raised in game editor)", s => Without(s, "CarryingCharacterId"));
             Reload();
             if (!put.Ok) return EditResult.Refused(put.Title, $"{draft.Name} was saved, but {carrier.Name} could not put the body down: {put.Text}");
         }

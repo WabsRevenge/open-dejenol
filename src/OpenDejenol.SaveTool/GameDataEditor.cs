@@ -12,7 +12,7 @@ using Mordor.Core.Storage.Tool;
 namespace OpenDejenol.SaveTool;
 
 /// <summary>
-/// The editor of the game folder's game data (docs/SAVE_TOOL.md, "Game data"): its five tables - items,
+/// The editor of the game folder's game data (docs/GAME_EDITOR.md, "Game data"): its five tables - items,
 /// monsters, spells, races, guilds - each a searchable list of its records and, for the record chosen,
 /// a grid of its fields built from the field model (<see cref="GameDataFields"/>): the field's label,
 /// its value, the range it may hold, and the fields that are not edited shown greyed with why.

@@ -196,7 +196,7 @@ public partial class CharacterCreationWindow : Window
 
         string saveDir = Saves.DirFor(_gameDir);
         // the same name ignoring case and normal form, against every character in characters/ - one
-        // held back for the Save Tool or with a corrupted log too (Saves.NameTaken)
+        // held back for the game editor or with a corrupted log too (Saves.NameTaken)
         if (Saves.NameTaken(saveDir, name))
         {
             await OriginalBox.Tell(this, "NAME ALREADY EXISTS!", $"Name \"{NameBox.Text}\" already exists!\nTry another.");

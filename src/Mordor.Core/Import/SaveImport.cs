@@ -6,7 +6,7 @@ namespace Mordor.Core.Import;
 /// Writes what <see cref="OriginalSaves"/> read into the port's saves folder. The safe way round:
 /// <list type="bullet">
 /// <item>the world the folder holds is kept first in a <c>backups/before-import-&lt;time&gt;.zip</c> event
-/// backup (Storage.WorldBackups), which the Save Tool can put back;</item>
+/// backup (Storage.WorldBackups), which the game editor can put back;</item>
 /// <item>a character is written only if asked for by name, and the caller asks only after the
 /// player has said so for each character whose name the port already has (<see cref="Plan"/>
 /// says which); the rest are left alone;</item>

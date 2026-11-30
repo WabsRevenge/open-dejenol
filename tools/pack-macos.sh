@@ -7,7 +7,7 @@
 # It
 #   1. publishes the program, Release, self-contained for osx-arm64 (not single-file: the mods are
 #      loaded from the mods folder beside the program, as in a Windows build - docs/MODDING.md);
-#   1b. publishes the Save Tool and odj-save into the same folder (tools/publish-savetool.sh), so
+#   1b. publishes the game editor and odj-save into the same folder (tools/publish-game-editor.sh), so
 #      they sit in Contents/MacOS beside the game and share its runtime files;
 #   2. lays it out as an app bundle: the publish folder is Contents/MacOS, the icon (made from the
 #      port's own PNGs in Assets/Icon, not the game's) is Contents/Resources/OpenDejenol.icns;
@@ -66,13 +66,13 @@ echo "== publishing (Release, osx-arm64, self-contained)"
 [ -f "$PUB/soundfont/TimGM6mb.sf2" ] && [ -f "$PUB/soundfont/GPL-2.0.txt" ] && [ -f "$PUB/soundfont/README.txt" ] \
     || die "the publish has no SoundFont (soundfont/TimGM6mb.sf2, GPL-2.0.txt, README.txt)"
 [ -f "$PUB/fonts/Liberation-LICENSE.txt" ] || die "the publish has no fonts/Liberation-LICENSE.txt"
-# the Save Tool and odj-save, published into the same folder on the game's own runtime files
-# (docs/SAVE_TOOL.md, "Packaging"); the game's menu starts the tool from Contents/MacOS
-echo "== the Save Tool and odj-save, beside the game"
-DOTNET="$DOTNET" sh "$ROOT/tools/publish-savetool.sh" osx-arm64 "$PUB" || die "the Save Tool could not be put beside the game"
+# the game editor and odj-save, published into the same folder on the game's own runtime files
+# (docs/GAME_EDITOR.md, "Packaging"); the game's menu starts the tool from Contents/MacOS
+echo "== the game editor and odj-save, beside the game"
+DOTNET="$DOTNET" sh "$ROOT/tools/publish-game-editor.sh" osx-arm64 "$PUB" || die "the game editor could not be put beside the game"
 cp -R "$PUB/." "$APP/Contents/MacOS/" || die "could not copy the publish into $APP"
-[ -x "$APP/Contents/MacOS/OpenDejenol.SaveTool" ] && [ -x "$APP/Contents/MacOS/odj-save" ] \
-    || die "the app has no Save Tool (Contents/MacOS/OpenDejenol.SaveTool and odj-save)"
+[ -x "$APP/Contents/MacOS/OpenDejenol.GameEditor" ] && [ -x "$APP/Contents/MacOS/odj-save" ] \
+    || die "the app has no game editor (Contents/MacOS/OpenDejenol.GameEditor and odj-save)"
 
 echo "== icon"
 # iconutil wants the Apple names; the port has 16 to 256 pixels, so 256@2x (512) is left out

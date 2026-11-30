@@ -15,7 +15,7 @@ using static SaveToolCheck.Checks;
 namespace SaveToolCheck;
 
 /// <summary>
-/// The game data editor's Dungeon tab (docs/SAVE_TOOL.md, "Game data"), headless, on the invented
+/// The game data editor's Dungeon tab (docs/GAME_EDITOR.md, "Game data"), headless, on the invented
 /// FixtureGame in a game folder of its own: a square's features ticked, its room changed, a room's
 /// spawn kinds and lair, a teleporter and a chute changed, one emptied and an empty slot filled again;
 /// a room the level cannot hold refused and Save off until put right; saved in place, read back by the

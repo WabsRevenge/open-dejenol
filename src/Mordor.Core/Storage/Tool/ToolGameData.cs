@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Mordor.Core.Storage.Tool;
 
 /// <summary>
-/// The game's tables as the Save Tool's editor reads them (docs/SAVE_TOOL.md, "The editor"): races and
+/// The game's tables as the game editor's editor reads them (docs/GAME_EDITOR.md, "The editor"): races and
 /// guilds (MDATA1, into the game's own <see cref="RaceData"/> and <see cref="GuildData"/>, which the
 /// game's character loader needs), spells (MDATA2), items (MDATA3), monsters (MDATA5) and the dungeon's
 /// levels (MDATA11), each read with the game's own loader (<see cref="MdrLoader"/>), from the game
@@ -77,12 +77,12 @@ public sealed class ToolGameData
     // ------------------------------------------------------------------ the tool's setting
 
     /// <summary>
-    /// Where the tool remembers the game folder chosen in it: <c>savetool.ini</c> beside the per-user
-    /// saves folder (<c>[Save Tool] GameFolder=</c>). Never in a world: the folder is this machine's.
+    /// Where the tool remembers the game folder chosen in it: <c>gameeditor.ini</c> beside the per-user
+    /// saves folder (<c>[Game Editor] GameFolder=</c>). Never in a world: the folder is this machine's.
     /// A test puts its own path here.
     /// </summary>
     public static string SettingsFile { get; set; } =
-        Path.Combine(Path.GetDirectoryName(Saves.PerUserDir) ?? Path.GetTempPath(), "savetool.ini");
+        Path.Combine(Path.GetDirectoryName(Saves.PerUserDir) ?? Path.GetTempPath(), "gameeditor.ini");
 
     /// <summary>The game folder chosen in the tool before, when it is still there; else null.</summary>
     public static string? Remembered()
@@ -91,7 +91,7 @@ public sealed class ToolGameData
         {
             if (!File.Exists(SettingsFile)) return null;
             var ini = Ini.Parse(File.ReadAllLines(SettingsFile));
-            string dir = ini.Text("Save Tool", "GameFolder");
+            string dir = ini.Text("Game Editor", "GameFolder");
             return dir.Length > 0 && Directory.Exists(dir) ? dir : null;
         }
         catch { return null; }
@@ -103,7 +103,7 @@ public sealed class ToolGameData
         try
         {
             if (Path.GetDirectoryName(SettingsFile) is { Length: > 0 } d) Directory.CreateDirectory(d);
-            SafeFile.WriteAllText(SettingsFile, string.Create(CultureInfo.InvariantCulture, $"[Save Tool]\nGameFolder={gameDir}\n"));
+            SafeFile.WriteAllText(SettingsFile, string.Create(CultureInfo.InvariantCulture, $"[game editor]\nGameFolder={gameDir}\n"));
         }
         catch { }
     }

@@ -8,7 +8,7 @@ using Mordor.Core.Storage.Tool;
 namespace Mordor.App;
 
 /// <summary>
-/// Not the original's: the game editor (the Save Tool, docs/SAVE_TOOL.md) started from the game - from
+/// Not the original's: the game editor (docs/GAME_EDITOR.md) started from the game - from
 /// Options' Open game editor, and from the start's box when a character stops the game starting
 /// (TitleWindow.CharactersPlayable), so nobody is locked out of their saves. The editor is a program of
 /// its own beside the game (<see cref="SaveToolLaunch.ToolStart"/>): started first, told to wait for this

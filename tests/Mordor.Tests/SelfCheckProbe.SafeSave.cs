@@ -246,14 +246,14 @@ public static partial class SelfCheckProbe
             Check("Bob and bob are both held back, and Ze​d: only Éowyn listed", string.Join(",", namesListed), "Éowyn");
             notices = SaveRecovery.TakeNotices();
             Check("...said in crash.log, no box at the menu (the start refuses them, owner 2026-11-29)",
-                  $"{notices.Count} {log.Count(l => l.Contains("until it is renamed in the Save Tool"))}", "0 3");
+                  $"{notices.Count} {log.Count(l => l.Contains("until it is renamed in the game editor"))}", "0 3");
             var refused = Mordor.Core.Storage.CharacterFiles.StartProblems(names);
-            Check("...the start's box names the three as name clashes, and says to open the Save Tool",
+            Check("...the start's box names the three as name clashes, and says to open the game editor",
                   Mordor.Core.Storage.CharacterFiles.StartProblemsText(refused),
                   "These characters need to be fixed before OpenDejenol can start: Bob (Name clash), bob (Name clash), Ze<U+200B>d (Name clash).\n\n"
                   + "Open the game editor to fix them, then start OpenDejenol again. OpenDejenol will close now.");
             Roster.Saved(names);
-            Check("...and crash.log not told again at the next list", log.Count(l => l.Contains("until it is renamed in the Save Tool")), 3);
+            Check("...and crash.log not told again at the next list", log.Count(l => l.Contains("until it is renamed in the game editor")), 3);
             string bobLog = LogOf(names, bob);
             string bobText = File.ReadAllText(bobLog);
             bool bobRefused = false;
@@ -335,7 +335,7 @@ public static partial class SelfCheckProbe
                 ("CharacterLog.cs", "new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)", "a character log written whole: SafeFile's temp, flush and rename, with the read back before the rename (SAVES-0.2.md 4.9)"),
                 ("CharacterLog.cs", "return new FileStream(path, mode, access, FileShare.Read)", "a character log's append: one write at the end it checked, flushed (SAVES-0.2.md 4.7)"),
                 ("WorldBackups.cs", "new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)", "a backup zip written whole: temp, flush, read back and checked against its manifest, then renamed (SAVES-0.2.md 8)"),
-                ("GameDataTable.cs", "File.WriteAllBytes(probe, Array.Empty<byte>())", "an empty probe beside the game folder's data files, deleted at once: whether the Save Tool may save them in place (not a save, never journalled)"),
+                ("GameDataTable.cs", "File.WriteAllBytes(probe, Array.Empty<byte>())", "an empty probe beside the game folder's data files, deleted at once: whether the game editor may save them in place (not a save, never journalled)"),
             };
             string core = Path.Combine(PortTree.Root, "src", "Mordor.Core");
             var writes = new System.Text.RegularExpressions.Regex(@"(?<![\w.])File\.(WriteAll\w*|AppendAll\w*|Copy|Create|Open\w*)\(|new (BinaryWriter|StreamWriter|FileStream)\(");

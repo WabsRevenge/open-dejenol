@@ -45,7 +45,7 @@ public enum NameProblem
 /// in a field of <c>String * 30</c> (MAIN.TXT:306). The rest is the port's, decided for 0.2
 /// (docs/FIDELITY.md). Character creation uses it (CharacterCreationWindow, which also swallows a
 /// typed <c>"</c> as the original does), and so do the load-time checks of characters/
-/// (Storage.CharacterFiles: a stored name it would not store as it is is held back for the Save Tool).
+/// (Storage.CharacterFiles: a stored name it would not store as it is is held back for the game editor).
 /// </summary>
 public static class NameRules
 {

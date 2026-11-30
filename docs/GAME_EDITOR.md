@@ -1,10 +1,10 @@
-| Name clash |  | the editor's Name box |# The Save Tool and odj-save
+| Name clash |  | the editor's Name box |# The game editor and odj-save
 
 OpenDejenol 0.2 keeps its saves in a new form (each character an append-only log,
 [CHARACTER_LOG.md](CHARACTER_LOG.md); the world's other files binary, [SAVE_FORMAT.md](SAVE_FORMAT.md)).
 Two programs come with the game to look after them, in the game's own folder:
 
-- **OpenDejenol Save Tool** (`OpenDejenol.SaveTool`), a window: open a world, see its characters,
+- **OpenDejenol Game Editor** (`OpenDejenol.GameEditor`), a window: open a world, see its characters,
   rename one, upgrade a 0.1 character's file, read a character's history, check the world, convert saves,
   import the original game's saves into an empty saves folder; edit it:
   a character's fields, the parties, the world's files, with the mods' files and the backups shown;
@@ -27,18 +27,18 @@ the last said plainly, each time, to be not yet tried in the original game itsel
   that stops the game starting on a character it cannot play offers **Open game editor** beside
   **Close**, so nobody is locked out (`GameEditorLaunch` in Mordor.App). The main menu has no button
   for it.
-- **On its own**: `OpenDejenol.SaveTool` beside `OpenDejenol` (Windows `OpenDejenol.SaveTool.exe`;
-  macOS inside the app, `OpenDejenol.app/Contents/MacOS/OpenDejenol.SaveTool`). With no world named it
+- **On its own**: `OpenDejenol.GameEditor` beside `OpenDejenol` (Windows `OpenDejenol.GameEditor.exe`;
+  macOS inside the app, `OpenDejenol.app/Contents/MacOS/OpenDejenol.GameEditor`). With no world named it
   opens the saves folder the game uses, when there is one.
 
-      OpenDejenol.SaveTool [--world <saves folder>] [--wait-for <process id>]
+      OpenDejenol.GameEditor [--world <saves folder>] [--wait-for <process id>]
 
   The window opens folders only: a zip (a backup, saves sent by someone) is extracted to a folder
   first (the owner's call, 2026-11-29). `odj-save` still reads zips.
 
 - **Linux AppImage**: the AppImage has one entry point, the game, which hands over on an argument:
 
-      ./OpenDejenol.Game.AppImage --save-tool [--world <saves folder>]
+      ./OpenDejenol.Game.AppImage --game-editor [--world <saves folder>]
       ./OpenDejenol.Game.AppImage --odj-save check ~/saves
 
   (`SaveToolLaunch.Dispatch` in Mordor.Core). Not yet tried on a Linux machine.
@@ -138,7 +138,8 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
   or not normally allowed by the game. It is highly recommended to make a backup of the world before
   making any changes." **Backup** on the Backups page takes one.
 - **A character's edit is one record** appended to its log by `CharacterLog` (never a rewrite), cause
-  `edited in Save Tool`, detail the parts edited in this order: `stats, gold, guilds, pack, bank,
+  `edited in Save Tool` (the phrase from before the tool was named the Game Editor, kept so every log agrees; History
+  shows it as "edited in Game Editor"), detail the parts edited in this order: `stats, gold, guilds, pack, bank,
   location, ailments, companions`; the raw view's detail is `raw JSON: ` and the fields changed. A log
   changed since the world was opened is not written (open it again).
 - **A world file's edit** goes through its codec and `WorldFiles.Write` (temp, flush, the old file kept
@@ -152,7 +153,7 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
 - **A v0.1 or Corrupt character** is not edited: Upgrade comes first, and either can be deleted. A
   Name clash is edited: its Name box is where it is put right.
 - **The game data**: items, monsters, guilds and levels are picked by name from the game's own tables,
-  read from the game folder chosen with **Game folder...** (remembered in `savetool.ini` beside the
+  read from the game folder chosen with **Game folder...** (remembered in `gameeditor.ini` beside the
   per-user saves folder, never in a world; else the folder the game would find). With none, nothing is
   edited.
 
@@ -284,7 +285,7 @@ read-only and no Save or Discard edits (`GameDataTable.FromBytes`); a banner on 
 
 | Case | The banner |
 |---|---|
-| OpenDejenol or another Save Tool has the world open (`world.lock`) | Read-only: OpenDejenol (or another Save Tool) has this world open; close it first. |
+| OpenDejenol or another game editor has the world open (`world.lock`) | Read-only: OpenDejenol (or another game editor) has this world open; close it first. |
 | the world is open read-only (asked for, or a zip, or a newer version's) | Read-only: and the world's reason |
 | the game folder cannot be written (found by trying: a file marked read-only, a file that will not open for writing, a folder that takes no new file) | Read-only: the game folder cannot be written (and why) |
 
@@ -368,7 +369,7 @@ nowhere else (win-x64, win-arm64 and linux-x64 from `tools/pack-release.sh`, osx
   `Mordor.App.csproj`, where it is set) and target framework;
 - the tool's checks hold its Avalonia packages to the game's versions, and both programs to
   Mordor.Core alone (not the game);
-- `tools/publish-savetool.sh <runtime> <game publish folder> [publish options]` publishes both with
+- `tools/publish-game-editor.sh <runtime> <game publish folder> [publish options]` publishes both with
   the game's publish options and merges them in: every file of theirs that is not their own must be
   in the game's folder already, byte for byte, and their .NET the game's, or it stops with FAIL and
   copies nothing. The package scripts run it right after publishing the game.

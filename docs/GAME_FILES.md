@@ -322,17 +322,17 @@ is written at its forty slots, an empty one `null`, as the pack is. The last goo
   name rules (below) would not store as it is or whose name another 0.2 character has ignoring case
   (both of a pair), or a corrupted log or other file that is no character, the game is refused at the
   start like a 0.1 folder (no journal, no mods, no write) and the title shows one box naming each with
-  its status in the Save Tool's words - "These characters need to be fixed before OpenDejenol can
+  its status in the game editor's words - "These characters need to be fixed before OpenDejenol can
   start: Sa"ra (v0.1), Bob (Name clash), bob (Name clash). Open the game editor to fix them, then
   start OpenDejenol again. OpenDejenol will close now." - with **Open game editor** and **Close**; Open
-  game editor starts the game editor (the Save Tool) on the world, and the game closes either way. A log with only a
+  game editor starts the game editor on the world, and the game closes either way. A log with only a
   torn last line does not stop it, nor does a hidden file (a name starting with `.`, as macOS's Finder
   leaves). The same listing as the tool's (`CharacterFiles.StartProblems`, `ToolCharacter.ListAll`).
   A name clash found while the game runs (a file copied in meanwhile) is held back, never loaded or
   written, and said in crash.log. Their names stay taken.
 - **A character copied in** from another world: a 0.2 log whose name is free here simply plays (it
   goes to the end of the roster, as one the roster has no record of); one whose name is taken is a
-  name clash, and a 0.1 file a v0.1 character (above), for the Save Tool. Copying over an existing
+  name clash, and a 0.1 file a v0.1 character (above), for the game editor. Copying over an existing
   character's own file is the player's to do. A body a character carries whose id is no character of
   this world (one carried in from another world) is not carried: the character loads carrying
   nothing, with no box. A 0.1 file at the top of the saves folder is the "both formats" refusal
@@ -383,7 +383,7 @@ docs/FIDELITY.md):
 - **Event:** `before-<what>-yyyyMMdd-HHmmss.zip`, before something changes the world wholesale:
   `before-delete` (a character deleted at the main menu), `before-restore` (Options' Restore), `before-import` (Import Original Saves; until 0.2 a `before-import-<time>` folder),
   and the kinds the converter and the iCloud Saves mod take (`before-conversion`,
-  `before-icloud-restore`). The Save Tool takes none before its changes; its Backups page's **Backup** takes a daily one, as above, when the player asks. The last 10 of each kind are kept,
+  `before-icloud-restore`). The game editor takes none before its changes; its Backups page's **Backup** takes a daily one, as above, when the player asks. The last 10 of each kind are kept,
   apart from the dailies; they never compact. One that cannot be made stops what it protects.
 - **Every zip is checked before it exists:** written as `<name>.zip.tmp`, flushed to disk, read back
   and checked against its manifest (each file's size and SHA-256, the world hash, each character log
@@ -395,9 +395,9 @@ docs/FIDELITY.md):
   after it, logs not yet compacted, done at the next backup; no record is ever lost that is not in a
   checked zip. A log past 1 MB runs the same sequence out of schedule, checked after each of the game's saves
   (at most once an hour; the log the game has open is compacted through the game's own object).
-- **Restore** (`WorldBackups.Restore`, for the Save Tool and the main menu only): the zip checked whole
+- **Restore** (`WorldBackups.Restore`, for the game editor and the main menu only): the zip checked whole
   (a damaged one changes nothing), a `before-restore` backup of the world as it is (not from the
-  Save Tool, which takes none), every file of the zip written, and only then the world files the zip lacks removed.
+  game editor, which takes none), every file of the zip written, and only then the world files the zip lacks removed.
 
 A daily backup that cannot be made is said in crash.log and the game goes on. Checked in `selfcheck`
 (the world's backups section, scratch folders only, with a crash injected after each step).
@@ -475,7 +475,7 @@ its print (`GUILDLOG.TXT`) and `dungeon.json.old` are kept there and not carried
 
 **Characters not converted cleanly stay 0.1** (7.4; the owner's call, 2026-11-29). They are not
 converted: each one's 0.1 file goes into `characters/` as it is, byte for byte (`Sara.json`; a zip's
-case twin as `bob-2.json`), for the Save Tool's Upgrade, and the start then stops on them (above).
+case twin as `bob-2.json`), for the game editor's Upgrade, and the start then stops on them (above).
 They have no id in the converted world, so the world's references to them are dropped, each said in
 the report: a roster slot left blank, a party they lead dropped and they out of the others, a body
 carried put down, a guildmaster kept as a name only (the Upgrade gives that one back by id).
@@ -568,8 +568,8 @@ original's two boxes word for word against CHARCREA.BAS.
 
 The game's own data - the races and guilds (MDATA1), the spells (MDATA2), the items (MDATA3), the
 monsters (MDATA5) and the dungeon (MDATA11) - is read from the game folder (or its `DATA`
-subfolder) alone: `GameFiles.DataFile` is the one place an MDATA path is built. The Save Tool's
-editor edits those files in place (docs/SAVE_TOOL.md, "Game data"); the game itself never writes
+subfolder) alone: `GameFiles.DataFile` is the one place an MDATA path is built. The game editor's
+editor edits those files in place (docs/GAME_EDITOR.md, "Game data"); the game itself never writes
 them.
 
 - **No copies.** For a while in 0.2's making the game data could be copied into the saves folder
@@ -617,8 +617,8 @@ setting and its folder ignored. The window checks hold that Options offers no Ga
 ## Files the port writes (`PortFiles`)
 
 The port never writes into the game folder except CHARSTAT.TXT, as the original does, and only
-when it can - and the Save Tool's game data editor, when an edit to the game folder's own files is
-saved (docs/SAVE_TOOL.md, "Game data"). Every file it writes lands somewhere writable, and each one's first place is where it
+when it can - and the game editor's game data editor, when an edit to the game folder's own files is
+saved (docs/GAME_EDITOR.md, "Game data"). Every file it writes lands somewhere writable, and each one's first place is where it
 went before, so an existing setup (`Desktop\mordor\game_files` with `Desktop\mordor\saves`) sees
 nothing move - but for the saves folder's own files, which 0.2 keeps in its tree (above). A file with a list is appended to the first place that takes it (`PortFiles.Append`:
 the folder is made if need be, a place that refuses is passed over, and nothing throws).
@@ -684,7 +684,7 @@ brackets (two copies of the game on one folder show as two ids), then:
 - A character's save writes **no line**: its log has the record, with its `seq`, time, cause and
   hash. `WRITE-FAILED` and `WRITE-REFUSED` say a character's save that could not be written, or that
   was refused (its log changed by something else, or held back); `TORN` a log's torn last line set
-  aside, and where; `HELD-BACK` a log not loaded or written (corrupted, or waiting for the Save Tool).
+  aside, and where; `HELD-BACK` a log not loaded or written (corrupted, or waiting for the game editor).
 - `WRITE`, `WRITE-FAILED`, `DELETE`, `SET-ASIDE`: every world file written through `SafeFile` - the
   marker and `world/`; not this machine's (`config/`, `logs/`, `recovery/`, the lock), nor the mods'
   (`mods/`) - with its size, short hash, the reason (the save's cause: fight won, arrival in town,
@@ -923,7 +923,7 @@ one with neither `cityw1.png` nor `CITYW1.BMP` gets the program's own city pictu
 A player who has played the original can bring the game across: **Options, Game Editor, "Import
 Original Saves..."** (from the main menu only). The game no longer offers
 it at its first start (the owner's call, 2026-11-29): bringing the original's saves into a new saves
-folder whole is the Save Tool's **Import...** ([SAVE_TOOL.md](SAVE_TOOL.md)). It reads the original's
+folder whole is the game editor's **Import...** ([GAME_EDITOR.md](GAME_EDITOR.md)). It reads the original's
 `DATA` folder - or the game's folder with `DATA` inside it, as `BasePath + "DATA\"` (gc1C74) - and
 writes the port's JSON into the saves folder in use.
 
@@ -942,7 +942,7 @@ saves" sections, `Mordor.UiCheck`'s "the Import Original Saves preview", and the
   with race, guild, hits, gold and where they are, the world files, the remembered parties, and
   what the import has to say (below).
 - Before anything is written, the world is kept in an event backup,
-  `backups\before-import-yyyyMMdd-HHmmss.zip` (Backups, above), which the Save Tool can put back. A
+  `backups\before-import-yyyyMMdd-HHmmss.zip` (Backups, above), which the game editor can put back. A
   backup that cannot be made stops the import before anything is written.
 - **Characters** are written one file each. A character whose name the saves folder already has
   is unticked in the preview, and ticking it is asked about again, by name ("Replace
@@ -1096,7 +1096,7 @@ A world can always be taken back to an older format (docs/design/SAVES-0.2.md 10
 is read into one model, `Storage.SaveWorld`, and written out from it. The readers are `V01Reader`
 (a 0.1 folder or zip) and `OriginalReader` (an original `DATA` folder, through `OriginalSaves` as
 the import reads it); the writers here are `V01Writer` (a 0.1.8 folder) and `OriginalWriter` (an
-original `DATA` folder). Nothing in the game calls them yet; the Save Tool and its `odj-save convert`
+original `DATA` folder). Nothing in the game calls them yet; the game editor and its `odj-save convert`
 will.
 
 Code: `src/Mordor.Core/Storage/V01Writer.cs`, `OriginalWriter.cs`, `OriginalReader.cs` (with
@@ -1203,7 +1203,7 @@ back to the bytes they were.
 |---|---|---|
 | ids | not carried: 0.1 refers by name | not carried: by name and record |
 | mods | their data not carried (0.1 mods start empty) | not carried; the characters' `Mods` tag dropped |
-| a 0.1 character's file in `characters/` (not yet upgraded) | not carried (it is not part of the world until the Save Tool upgrades it) | not carried |
+| a 0.1 character's file in `characters/` (not yet upgraded) | not carried (it is not part of the world until the game editor upgrades it) | not carried |
 | settings, logs, last-good, backups, the player's files | not carried (the source keeps them) | not carried |
 | a character that did not read | not written, said | not written, said |
 | a carried body | kept when it is a character of the world, by name; else put down | put down (the original keeps it by morgue-list place and puts it down at the next load, fn04CD) |
@@ -1224,7 +1224,7 @@ count. Each reader's notes say so.
 ### The manual check before the original writer is offered
 
 No test runs the original on a written folder: CI has no game, and the original checks its files
-in ways only it can show. Before the Save Tool offers "to the original", a written folder is run
+in ways only it can show. Before the game editor offers "to the original", a written folder is run
 in the original under OTVDM (private: docs/RUNNING-THE-ORIGINAL.md), from a copy, never a real
 `DATA` folder:
 

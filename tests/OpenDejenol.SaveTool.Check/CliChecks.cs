@@ -10,7 +10,7 @@ using static SaveToolCheck.Checks;
 namespace SaveToolCheck;
 
 /// <summary>
-/// odj-save (docs/SAVE_TOOL.md; docs/design/SAVES-0.2.md 10.3), run in this process through
+/// odj-save (docs/GAME_EDITOR.md; docs/design/SAVES-0.2.md 10.3), run in this process through
 /// <see cref="OdjSave.Run"/>: check on both 0.1 fixtures and on 0.2 worlds, inspect on files the codecs
 /// wrote (whole, damaged, too new), history on logs the character log wrote (whole, from a seq,
 /// corrupted), convert's preflight, its refusals and its plug, and every exit code.

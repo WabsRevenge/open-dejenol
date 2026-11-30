@@ -52,13 +52,13 @@ public static partial class WorldBackups
         public const string Conversion = "conversion";
         /// <summary>Before a backup is put back (<see cref="Restore"/>, Options' Restore).</summary>
         public const string Restore = "restore";
-        /// <summary>Before the Save Tool writes an edit.</summary>
+        /// <summary>Before the game editor writes an edit.</summary>
         public const string Edit = "edit";
         /// <summary>Before the iCloud Saves mod puts a world from iCloud in place of this one.</summary>
         public const string ICloudRestore = "icloud-restore";
         /// <summary>Before a character is deleted at the main menu.</summary>
         public const string Delete = "delete";
-        /// <summary>Before the Save Tool cuts a corrupted log back.</summary>
+        /// <summary>Before the game editor cuts a corrupted log back.</summary>
         public const string Cut = "cut";
         /// <summary>Before Options' Import Original Saves writes (it was <c>backups/before-import-&lt;stamp&gt;/</c>, a folder).</summary>
         public const string Import = "import";
@@ -518,10 +518,10 @@ public static partial class WorldBackups
     /// <summary>
     /// The world put back as the backup <paramref name="zipPath"/> has it (8, Restore): the zip checked
     /// whole (a damaged one throws and nothing changes); with <paramref name="keepFirst"/>, a <c>before-restore</c>
-    /// event backup of the world as it is (one that cannot be made throws and nothing changes; the Save Tool
+    /// event backup of the world as it is (one that cannot be made throws and nothing changes; the game editor
     /// takes none, the owner's call of 2026-11-29); every file of the zip written at
     /// its path (SafeFile); and only then the world files the zip does not have removed. For the main
-    /// menu and the Save Tool, never with a game running on the world.
+    /// menu and the game editor, never with a game running on the world.
     /// </summary>
     public static RestoreResult Restore(string savesDir, string zipPath, DateTime now, bool keepFirst = true)
     {

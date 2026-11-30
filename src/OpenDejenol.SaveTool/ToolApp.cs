@@ -8,7 +8,7 @@ using Avalonia.Themes.Fluent;
 namespace OpenDejenol.SaveTool;
 
 /// <summary>
-/// The Save Tool's application: the Fluent theme with the game's one accent (src/Mordor.App/App.axaml),
+/// The game editor's application: the Fluent theme with the game's one accent (src/Mordor.App/App.axaml),
 /// the game's icon on every window, and the main window on the world it was started on.
 /// </summary>
 public sealed class ToolApp : Application
@@ -33,7 +33,7 @@ public sealed class ToolApp : Application
     /// <summary>Every window of the tool: the game's icon, its ground, its text in the theme's ink.</summary>
     public static void Dress(Window w)
     {
-        try { w.Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenDejenol.SaveTool/Assets/opendejenol.ico"))); }
+        try { w.Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenDejenol.GameEditor/Assets/opendejenol.ico"))); }
         catch { }
         w.Background = ToolPalette.Window;
         w.Foreground = ToolPalette.Text;
@@ -56,7 +56,7 @@ public sealed class ToolApp : Application
             if (StartWorld != null) main.OpenWorld(StartWorld);
             else main.ShowNoWorld();
             // once a start, over the window as it first shows (the owner's words, 2026-11-29): no backup is taken for the player
-            main.Opened += async (_, _) => await ToolUi.Tell(main, "OpenDejenol Save Tool", StartWarning);
+            main.Opened += async (_, _) => await ToolUi.Tell(main, "OpenDejenol Game Editor", StartWarning);
         }
         base.OnFrameworkInitializationCompleted();
     }

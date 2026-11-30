@@ -7,9 +7,9 @@ using Mordor.Core.Storage.Tool;
 namespace OpenDejenol.SaveTool;
 
 /// <summary>
-/// The Save Tool's start (docs/SAVE_TOOL.md):
+/// The game editor's start (docs/GAME_EDITOR.md):
 /// <code>
-/// OpenDejenol.SaveTool [--world &lt;saves folder&gt;] [--wait-for &lt;process id&gt;]
+/// OpenDejenol.GameEditor [--world &lt;saves folder&gt;] [--wait-for &lt;process id&gt;]
 /// </code>
 /// With no world named it opens the saves folder the game uses (Saves.DirFor of the game folder the
 /// game would find), when there is one. <c>--wait-for</c> is the game's, when its main menu starts the
