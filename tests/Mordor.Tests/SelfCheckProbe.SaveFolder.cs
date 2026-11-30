@@ -57,10 +57,10 @@ public static partial class SelfCheckProbe
               f.Beside(SaveFolder.CharStatName) == Path.Combine(Path.GetDirectoryName(Path.GetFullPath(s))!, "CHARSTAT.TXT"), true);
         Check("SaveFolder: a world file's path relative to the folder, and back", $"{Rel(f.Relative("world/automap/01.bin"))} {f.Relative("world/automap/01.bin") == f.AutomapLevelFile(1)}",
               "world/automap/01.bin True");
-        Check("SaveFolder: the world is the marker and what is under characters/, world/, mods/ and gamedata/ (the iCloud mod syncs it, step 9)",
+        Check("SaveFolder: the world is the marker and what is under characters/, world/ and mods/ (the iCloud mod syncs it, step 9; no gamedata/ since the copies went)",
               string.Join(" ", new[] { "saves-format.json", "characters/k7m2q9x4h1za.jsonl", "World/automap/01.bin", "mods/Kaizen/kaizen.json", "gamedata/x/set.json",
                                        "config/settings.ini", "logs/mods.log", "0.1-files/Hob.json", "Hob.json", "world/", "world", "" }.Select(SaveFolder.InWorld)),
-              "True True True True True False False False False False False False");
+              "True True True True False False False False False False False False");
         {
             var tree = new SaveFolder(Path.Combine(Path.GetTempPath(), "mordor-savefolder-tree-" + Guid.NewGuid().ToString("N")[..8]));
             try

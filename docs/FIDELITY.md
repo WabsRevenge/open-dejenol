@@ -7416,11 +7416,11 @@ comes back on the way out. Checked by selfcheck (MusicChecks).
 
 ## Playing on edited game data (from 0.2)
 
-A player may play on an edited copy of the game data (docs/GAME_FILES.md, "Game data copies"). This
-is not a departure in the rules: the port plays whatever the data says, as the original played
-whatever MDATA files were in its folder - which is how the community's own edits, made with Wabbit's
-Editor, were played. What the port adds is only that the copy sits in the saves folder and the game
-folder's files are never written. Every rule of this document holds on a copy as on the game's own
-files; a figure this document quotes from the data (a guild's rate, an item's attack) is the shipped
-file's, and on an edited copy it is whatever the player made it. The full or the shareware is still
-decided from the game folder alone. Nothing in play says a copy is in use: the player chose it.
+A player may edit the game data in the game folder with the Save Tool (docs/GAME_FILES.md, "Game
+data"). This is not a departure in the rules: the port plays whatever the data says, as the original
+played whatever MDATA files were in its folder - which is how the community's own edits, made with
+Wabbit's Editor, were played. Every rule of this document holds on edited files as on the shipped
+ones; a figure this document quotes from the data (a guild's rate, an item's attack) is the shipped
+file's, and on edited files it is whatever the player made it. The full or the shareware is decided
+from the game folder's files, edited or not. (For a while in 0.2's making the edits went into copies
+in the saves folder instead; they are gone, 2026-11-29.)

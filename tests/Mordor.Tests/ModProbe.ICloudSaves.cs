@@ -247,11 +247,11 @@ public static partial class ModProbe
     {
         Console.WriteLine("iCloud Saves: what is synced:");
         bool Synced(string n) => (bool)IcStatic("CloudSync", "IsSynced", n)!;
-        Check("the 0.2 world is synced, at any depth: the marker, characters/, world/, mods/ and gamedata/ (docs/design/SAVES-0.2.md 9.3)",
+        Check("the 0.2 world is synced, at any depth: the marker, characters/, world/ and mods/ (docs/design/SAVES-0.2.md 9.3); not an old gamedata/ copy",
               string.Join(",", new[] { "saves-format.json", "characters/k7m2q9x4h1za.jsonl", "world/roster.bin", "world/automap/01.bin", "world/dungeon/12.bin", "world/library.bin.prev",
                                        "mods/Kaizen/kaizen.json", "gamedata/my edits/set.json" }
                   .Select(n => $"{n}={(Synced(n) ? 1 : 0)}")),
-              "saves-format.json=1,characters/k7m2q9x4h1za.jsonl=1,world/roster.bin=1,world/automap/01.bin=1,world/dungeon/12.bin=1,world/library.bin.prev=1,mods/Kaizen/kaizen.json=1,gamedata/my edits/set.json=1");
+              "saves-format.json=1,characters/k7m2q9x4h1za.jsonl=1,world/roster.bin=1,world/automap/01.bin=1,world/dungeon/12.bin=1,world/library.bin.prev=1,mods/Kaizen/kaizen.json=1,gamedata/my edits/set.json=0");
         Check("... this Mac's config/ (settings.ini, the mod's record), logs/, recovery/, backups/, exports/, 0.1-files/, the lock, 0.1's top-level files, hidden and half-written files are not",
               string.Join(",", new[] { "config/settings.ini", "config/mods/ICloudSaves/icloudsaves.json", "logs/mods.log", "logs/crash.log", "recovery/damaged/world-library-20261128-120355.bin",
                                        "backups/daily-20261128-120400.zip", "exports/GUILDLOG.TXT", "0.1-files/Aldric.json", "world.lock", "roster.json", "MDATA9.MDR",
@@ -694,7 +694,6 @@ public static partial class ModProbe
         a.Write("world/automap/03.bin", "level three");
         a.Write("world/dungeon/03.bin", "rooms three");
         a.Write("mods/Kaizen/kaizen.json", "{\"Version\":2}");
-        a.Write("gamedata/my edits/set.json", "{}");
         a.Write("config/settings.ini", "A's settings");
         a.Write("logs/mods.log", "A's log");
         a.Write("recovery/damaged/world-roster-20261128-090000.bin", "damaged");
@@ -705,7 +704,7 @@ public static partial class ModProbe
         dynamic v = IcStatic("Snapshot", "Verify", Path.Combine(cloud, "Snapshots", snap))!;
         Check("format 2, the world's files by path and nothing of this Mac's",
               $"{v.Manifest.Format} {string.Join(",", ((IEnumerable<dynamic>)v.Manifest.Files).Select(f => (string)f.Name).Order(StringComparer.Ordinal))}",
-              "2 characters/k7m2q9x4h1za.jsonl,gamedata/my edits/set.json,mods/Kaizen/kaizen.json,saves-format.json,world/automap/03.bin,world/dungeon/03.bin,world/roster.bin");
+              "2 characters/k7m2q9x4h1za.jsonl,mods/Kaizen/kaizen.json,saves-format.json,world/automap/03.bin,world/dungeon/03.bin,world/roster.bin");
         using (var z = ZipFile.OpenRead(Path.Combine(cloud, "Snapshots", snap)))
             Check("... each under world/<its path> in the zip", z.Entries.Any(e => e.FullName == "world/world/automap/03.bin") && z.Entries.Any(e => e.FullName == "world/characters/k7m2q9x4h1za.jsonl"), true);
         b.Write("config/settings.ini", "B's settings");
@@ -713,9 +712,9 @@ public static partial class ModProbe
         b.Sync.SaveState((dynamic)Activator.CreateInstance(IcType("SyncState"))!);
         var r = b.Sync.Restore(snap);
         Check("restored onto Tree-B: every file at its path, byte for byte, the folders made; B's settings untouched; the file the snapshot lacks gone (kept in the backup)",
-              $"{(bool)r.Done} {b.WorldHash() == a.WorldHash()} {b.Read("world/automap/03.bin")} {b.Read("gamedata/my edits/set.json")} {b.Read("config/settings.ini")} {File.Exists(b.At("world/stale.bin"))} "
+              $"{(bool)r.Done} {b.WorldHash() == a.WorldHash()} {b.Read("world/automap/03.bin")} {b.Read("config/settings.ini")} {File.Exists(b.At("world/stale.bin"))} "
               + $"{FakeMac.InBackup(b.Backups().Single(), "world/stale.bin")}",
-              "True True level three {} B's settings False B's own");
+              "True True level three B's settings False B's own");
         Check("... nothing of A's machine came with it", $"{File.Exists(b.At("logs/mods.log"))} {File.Exists(b.At("recovery/damaged/world-roster-20261128-090000.bin"))} {File.Exists(b.At("0.1-files/Anna.json"))}", "False False False");
         Check("... in sync both ways", $"{a.Kind()} {b.Kind()}", "InSync InSync");
 

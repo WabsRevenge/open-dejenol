@@ -224,18 +224,16 @@ public sealed class ToolMainWindow : Window
     }
 
     /// <summary>
-    /// The game's tables read for the editor from <paramref name="gameDir"/> (and the world's copy of the
-    /// game data where it has the file), and given to the world open. Says why on the header when they
+    /// The game's tables read for the editor from <paramref name="gameDir"/>, and given to the world open. Says why on the header when they
     /// cannot be read; the editor then refuses what needs them.
     /// </summary>
     internal void UseGameData(string? gameDir)
     {
         _gameDataError = null;
-        string? copy = World != null ? ToolGameData.CopyOf(World.Source, World.GameDataCopy) : null;
         if (gameDir == null) { GameData = null; _gameDataError = "no game folder chosen"; }
-        else if (GameData == null || GameData.Folder != gameDir || GameData.CopyFolder != copy)
+        else if (GameData == null || GameData.Folder != gameDir)
         {
-            try { GameData = ToolGameData.Load(gameDir, copy); }
+            try { GameData = ToolGameData.Load(gameDir); }
             catch (Exception e) { GameData = null; _gameDataError = e.Message; }
         }
         if (World != null) World.GameData = GameData;
@@ -243,7 +241,7 @@ public sealed class ToolMainWindow : Window
 
     private async Task PickGameData()
     {
-        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The Mordor folder (its MDATA files are only read)", AllowMultiple = false });
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The Mordor folder", AllowMultiple = false });
         if (picked.Count == 0 || picked[0].TryGetLocalPath() is not string path) return;
         GameData = null;
         UseGameData(path);
@@ -268,8 +266,7 @@ public sealed class ToolMainWindow : Window
             WorldText.Text = w.Source;
             KindText.Text = w.Kind switch
             {
-                WorldKind.V02 => $"A 0.2 world, last written by {(w.WrittenBy == "" ? "an unknown version" : "OpenDejenol " + w.WrittenBy)}"
-                                 + (w.GameDataCopy is { Length: > 0 } g ? $", played on the game data copy \"{g}\"" : ""),
+                WorldKind.V02 => $"A 0.2 world, last written by {(w.WrittenBy == "" ? "an unknown version" : "OpenDejenol " + w.WrittenBy)}",
                 WorldKind.V01 => "0.1 saves: read only here. Convert them to 0.2 to play them in this version.",
                 WorldKind.TooNew => $"Saves of a newer OpenDejenol ({w.WrittenBy})",
                 WorldKind.Original => "The original Mordor's saves (its DATA folder): read only here. Convert them to 0.2 (or 0.1) with the game folder chosen.",
@@ -308,7 +305,7 @@ public sealed class ToolMainWindow : Window
                               + (bad > 0 ? $", {bad} to put right before the game will start" : ", all OK");
         }
         GameDataText.Text = GameData != null
-            ? $"Game folder: {GameData.Folder}" + (GameData.CopyFolder != null ? $", with the world's copy \"{Path.GetFileName(GameData.CopyFolder)}\"" : "")
+            ? $"Game folder: {GameData.Folder}"
             : $"Game folder: none ({_gameDataError ?? "no game folder chosen"}). Choose the Mordor folder to edit characters and the world.";
         GameDataText.Foreground = GameData != null ? ToolPalette.Muted : ToolPalette.Warning;
         ShowProblems(w);

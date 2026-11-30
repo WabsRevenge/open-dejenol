@@ -94,8 +94,6 @@ public sealed partial class ToolWorld : IDisposable
     public bool HeldByOther { get; private set; }
     public int Format { get; private set; }
     public string WrittenBy { get; private set; } = "";
-    /// <summary>The copy of the game data the world was last played on (saves-format.json's GameData), or null.</summary>
-    public string? GameDataCopy { get; private set; }
     public IReadOnlyList<ToolCharacter> Characters { get; private set; } = Array.Empty<ToolCharacter>();
     /// <summary>For a 0.1 source: its reading (V01Reader), or null when it could not be read (<see cref="V01Error"/>).</summary>
     public SaveWorld? V01 { get; private set; }
@@ -173,7 +171,7 @@ public sealed partial class ToolWorld : IDisposable
 
     private void Load()
     {
-        (Format, WrittenBy, GameDataCopy) = _snapshot.Marker();
+        (Format, WrittenBy) = _snapshot.Marker();
         V01 = null;
         V01Error = null;
         if (Kind == WorldKind.V01)

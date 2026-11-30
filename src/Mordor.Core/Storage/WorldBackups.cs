@@ -6,7 +6,7 @@ namespace Mordor.Core.Storage;
 
 /// <summary>
 /// The world's backups (docs/design/SAVES-0.2.md 8): zips in <c>backups/</c> of the world - the
-/// marker, <c>characters/</c>, <c>world/</c>, <c>mods/</c> and <c>gamedata/</c>, each file at its path
+/// marker, <c>characters/</c>, <c>world/</c>, <c>mods/</c>, each file at its path
 /// relative to the saves folder with '/' between the parts - and a <c>manifest.json</c>
 /// (<see cref="BackupManifest"/>). Never this machine's files (<c>config/</c>, <c>logs/</c>,
 /// <c>recovery/</c>, the lock), nor <c>backups/</c> or <c>exports/</c>, nor a save that never finished

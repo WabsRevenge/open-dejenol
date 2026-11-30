@@ -8,7 +8,7 @@ Two programs come with the game to look after them, in the game's own folder:
   rename one, upgrade a 0.1 character's file, read a character's history, check the world, convert saves,
   import the original game's saves into an empty saves folder; edit it:
   a character's fields, the parties, the world's files, with the mods' files and the backups shown;
-  choose and edit copies of the game data.
+  edit the game data in the game folder.
 - **odj-save**, its command line: `convert`, `check`, `inspect`, `history`.
 
 **Status: steps 10a, 12 and 13 of the 0.2 saves work.** What is here: opening a world (with its
@@ -141,10 +141,9 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
 - **A v0.1 or Corrupt character** is not edited: Upgrade comes first, and either can be deleted. A
   Name clash is edited: its Name box is where it is put right.
 - **The game data**: items, monsters, guilds and levels are picked by name from the game's own tables,
-  read (only read) from the game folder chosen with **Game folder...** (remembered in `savetool.ini`
-  beside the per-user saves folder, never in a world; else the folder the game would find), and from
-  the world's copy of the game data (`gamedata/<name>/`, saves-format.json's `GameData`) where it has
-  the file. With none, nothing is edited.
+  read from the game folder chosen with **Game folder...** (remembered in `savetool.ini` beside the
+  per-user saves folder, never in a world; else the folder the game would find). With none, nothing is
+  edited.
 
 ### Characters
 
@@ -217,55 +216,44 @@ go of as above; nothing is read from it.
 
 ## Game data
 
-The **Game data** page (beside Characters, for a 0.2 world) lists the game folder's own files, then
-the copies of the game data in the world's saves folder, `S/gamedata/<name>/` (docs/GAME_FILES.md,
-"Game data copies"; design 10.2), by name, and **played on** beside the one the game plays on
-(`config/settings.ini`, `[Game data] Copy=`, as Options chooses it). A copy is a folder the player
-makes there and copies MDATA files into from the game folder; the tool neither makes nor deletes one
-(the owner's call, 2026-11-29), and the page says where they go in one line under the list. It is
-read again each time the page is shown. The game folder is the one the tool was given or finds, as
-for 0.1 saves; the page names it.
+The **Game data** page (beside Characters, for a 0.2 world) names the game folder - the one the tool
+was given or finds, as for 0.1 saves, or the one chosen with **Game folder...** - and opens its five
+tables: **Items, Monsters, Spells, Races, Guilds**. They are edited in place in the game folder
+(docs/GAME_FILES.md, "Game data"); there are no copies of the game data any more (the owner's call,
+2026-11-29), so there is no list and nothing to choose.
 
-- **Play on this**: the game plays on that copy from now on, or on the game folder's own files
-  (`GameDataCopy.Choose`), the same setting Options writes.
-- **Items, Monsters, Spells, Races, Guilds** open the editor on that table of the line chosen (for a
-  copy, on when it holds the table's file).
-
-**The editor** (a window per copy or game folder; its five tables on tabs) lists a table's records,
+**The editor** (a window per table opened; its five tables on tabs) lists a table's records,
 searchable by a part of the name in any case or by the number they are known by (the `Id` of items,
 monsters and spells; the place in the table of races and guilds), and shows the record chosen as a
 grid built from the field model (`GameDataFields`): each field's label, its value, and what it may
-hold (its stored type's range, "a number, fractions allowed" for a Single, the longest name). A
-field the model does not let be edited - the `Id`, a race's or guild's name - is greyed with its
-reason beside it. A value is checked as it is typed (`GameDataTable.SetText`): one that is taken goes
-into the file's bytes in memory; one that is refused (out of range, a fraction where a whole number
-is read, not a number, a name too long or with a character the game's files cannot keep) stays in
-its box, outlined, with the reason beside it, also when another record is shown and back, and
-**Save** is off while any box holds one. The names of items, monsters and spells can be edited; the
-list shows a new one at once.
+hold ("Integer [lo, hi]" for a whole number, "float" for a Single; a name's box takes no more
+characters than the record holds). A field the model does not let be edited - the `Id`, a race's or
+guild's name - is greyed. A value is checked as it is typed (`GameDataTable.SetText`): one that is
+taken goes into the file's bytes in memory; one that is refused (out of range, a fraction where a
+whole number is read, not a number, a character the game's files cannot keep) stays in its box,
+outlined, with the reason beside it, also when another record is shown and back, and **Save** is
+off while any box holds one. The names of items, monsters and spells can be edited; the list shows a
+new one at once.
 
 **Save** writes every changed file whole, in place, through `GameDataTable.Save`; every byte the port
 does not read stays as it was. No backup is taken (the game folder is not the world: copy its files
 aside first to keep them). The races and guilds are one file (MDATA1): edited in one editor they are
 saved together. A file that changed since the editor read it - saved by a second editor, or by
 another program - is not written: the editor says so in a box ("has changed since this editor read
-it ... close this editor, open the copy again"), and keeps the edits shown but unsaved. Closing with
-edits not saved asks first.
+it ... close this editor, open it again"), and keeps the edits shown but unsaved. Closing with edits
+not saved asks first.
 
 **Read-only.** What cannot be written is read once with read access only and shown with every box
 read-only and no Save (`GameDataTable.FromBytes`); a banner on the page and on the editor says
 "Read-only" and why:
 
-| Case | What is read-only | The banner |
-|---|---|---|
-| the world is a zip (its copies are read from it) | its copies and the game folder (no saves folder to keep the replaced files in) | Read-only: this world is a zip file. Extract it to a folder to edit its game data. |
-| OpenDejenol or another Save Tool has the world open (`world.lock`) | its copies and the game folder | Read-only: OpenDejenol (or another Save Tool) has this world open; close it first. |
-| the world was opened read-only | its copies and the game folder | Read-only: It was opened read-only. |
-| the game folder cannot be written (found by trying: a file marked read-only, a file that will not open for writing, a folder that takes no new file) | the game folder | Read-only: the game folder cannot be written (and why) |
+| Case | The banner |
+|---|---|
+| OpenDejenol or another Save Tool has the world open (`world.lock`) | Read-only: OpenDejenol (or another Save Tool) has this world open; close it first. |
+| the world is open read-only (asked for, or a zip, or a newer version's) | Read-only: and the world's reason |
+| the game folder cannot be written (found by trying: a file marked read-only, a file that will not open for writing, a folder that takes no new file) | Read-only: the game folder cannot be written (and why) |
 
-Play on this is off in a world that is read-only. The game itself never writes the game folder's
-files; the checks hold their hashes, sizes and written and created times the same from start to end
-of everything but an edit saved to them.
+The game itself never writes the game folder's files.
 
 ## odj-save
 
@@ -320,7 +308,7 @@ later steps plug in there:
 | 10b | the original's DATA to 0.2 and to 0.1 | in: `BuiltInConverters`, step 11's `OriginalReader` then step 7's `Converter.ConvertWorld` (first lines "imported from the original") or `V01Writer`; a DATA folder told by `WorldKind.Original` |
 | 10c | the two remedies for a corrupted log | the History window |
 | 11 | 0.2 to 0.1 and to the original | in: `BuiltInConverters`, step 7's `V02Reader` then step 11's `V01Writer` or `OriginalWriter` (the latter with `BuiltInConverters.OriginalUnverified` said, until a run of the original on a converted folder) |
-| 12 | game data copies (in: the Game data page, `GameDataPage` and `GameDataEditor`, added by `GameDataPages.Register` from `ToolApp`) | a page added to `ToolPages.Extra` in the tool |
+| 12 | game data (in: the Game data page, `GameDataPage` and `GameDataEditor`, added by `GameDataPages.Register` from `ToolApp`) | a page added to `ToolPages.Extra` in the tool |
 | 13 | the editor (fields, parties, world, mods, backups) | here: `ToolWorld.Characters.cs` and `ToolWorld.WorldEdits.cs`, `CharacterDraft`, `ToolGameData`; the pages in `EditorPages` (registered in `ToolPages.Extra`) |
 
 ```csharp
@@ -364,10 +352,10 @@ file), checks the editor on a world of characters made by `Character.Create` and
 with its cause and detail, no backup taken; each of the editor's refusals with nothing written;
 Backup; held-back characters, read-only, the lock, no game data; delete
 a corrupt file deleted; Upgrade with and without a new name, the shared file's warning; Import into
-a folder with no world and its refusal), the Game data page and its editors on the FixtureGame (copies the player made listed and chosen,
-one holding only MDATA3; no Make, Delete or name box; a field of each table edited, saved and read back by the game's own `MdrLoader` with every
+a folder with no world and its refusal), the Game data page and its editors on the FixtureGame in a game folder of its own (no list, Play on this
+or name box; a field of each table edited in place, saved and read back by the game's own `MdrLoader` with every
 other byte the same; the refusals; races and guilds saved together; a save over a file saved
-meanwhile refused; the game folder's files the same from start to end but for an edit saved to them; the game folder's own files edited in place, no backup taken; each Read-only case with its banner; `--only gamedata` alone),
+meanwhile refused; no backup taken; each Read-only case with its banner; the shared fixture never written; `--only gamedata` alone),
 runs odj-save on both 0.1 fixtures and on 0.2 worlds with every exit code, drives the windows
 headless in Light and Dark (the editor's every page among them) (`--shots <folder>` saves their
 pictures), and runs the packaging

@@ -79,6 +79,7 @@ public static partial class SelfCheckProbe
         File.WriteAllBytes(f.StoreFile + SafeFile.TempSuffix, new byte[] { 7 });
         Directory.CreateDirectory(f.ModDataDirectory("Kaizen"));
         File.WriteAllText(Path.Combine(f.ModDataDirectory("Kaizen"), "kaizen.json"), "{\"Version\":2}");
+        // a game data copy an earlier version left: no longer the world's (the copies went, 2026-11-29)
         Directory.CreateDirectory(Path.Combine(dir, "gamedata", "my edits"));
         File.WriteAllText(Path.Combine(dir, "gamedata", "my edits", "set.json"), "{}");
         Directory.CreateDirectory(f.ConfigDir); File.WriteAllText(f.SettingsFile, "[Port]\n");
@@ -143,7 +144,7 @@ public static partial class SelfCheckProbe
         var f = new SaveFolder(dir);
         Check("backups: the world's files, the machine's left out",
               string.Join(" ", WorldBackups.WorldFiles(dir)),
-              $"characters/Old Timer.json characters/{BackupIdA}.jsonl characters/{BackupIdB}.jsonl gamedata/my edits/set.json mods/Kaizen/kaizen.json "
+              $"characters/Old Timer.json characters/{BackupIdA}.jsonl characters/{BackupIdB}.jsonl mods/Kaizen/kaizen.json "
               + "saves-format.json world/automap/01.bin world/guildlog-before-clean.bin world/roster.bin");
         var before = WorldBackups.WorldFiles(dir).ToDictionary(r => r, r => File.ReadAllBytes(f.Relative(r)));
         var logA = CharacterLog.Open(LogPath(dir, BackupIdA)).Log!;
@@ -194,7 +195,7 @@ public static partial class SelfCheckProbe
               string.Join(" ", new[] { "saves-format.json", "characters/a.jsonl", "world/automap/01.bin", "gamedata/x/set.json", "mods/K/k.json",
                                        "config/settings.ini", "../x", "world/../x", "/world/x", "world\\x", "world/", "world", "C:/x", "manifest.json" }
                   .Select(p => WorldBackups.IsWorldPath(p) ? "y" : "n")),
-              "y y y y y n n n n n n n n n");
+              "y y y n y n n n n n n n n n");
         Check("backups: names parsed",
               string.Join(" | ", new[] { "daily-20261128-120400.zip", "before-delete-20261128-120400.zip", "before-icloud-restore-20261128-120400.zip",
                                          "daily-20261128-1204.zip", "before--20261128-120400.zip", "before-Delete-20261128-120400.zip", "saves-20261128-120400.zip", "daily-20261128-120400.zip.tmp" }

@@ -44,7 +44,7 @@ public static class WorldCheck
         var kind = s.Kind;
         var report = new CheckReport { Kind = kind };
         foreach (string n in s.NotRead) report.Problem("files", n.Split(':')[0], "could not be read: " + n);
-        var (format, by, _) = s.Marker();
+        var (format, by) = s.Marker();
         if (kind == WorldKind.TooNew) { report.Problem("format", SaveFolder.FormatName, $"Format {format} (written by {by}) is newer than this version's {SaveFormat.Current}"); return report; }
         if (kind == WorldKind.Empty) { report.Note("format", s.Source, "there is no world here"); return report; }
         if (kind == WorldKind.V01) { report.Problem("format", s.Source, "a 0.1 saves folder: check it with the game folder's data (--game) to see what the conversion would meet"); return report; }
