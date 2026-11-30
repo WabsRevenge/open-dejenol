@@ -12,21 +12,21 @@ using Mordor.Core.Storage.Tool;
 namespace OpenDejenol.SaveTool;
 
 /// <summary>
-/// The editor of a copy of the game data (docs/SAVE_TOOL.md, "Game data"): its five tables - items,
+/// The editor of the game folder's game data (docs/SAVE_TOOL.md, "Game data"): its five tables - items,
 /// monsters, spells, races, guilds - each a searchable list of its records and, for the record chosen,
 /// a grid of its fields built from the field model (<see cref="GameDataFields"/>): the field's label,
 /// its value, the range it may hold, and the fields that are not edited shown greyed with why.
 ///
 /// <para>A value is checked as it is typed (<see cref="GameDataTable.SetText"/>): one that is taken
-/// goes into the copy's bytes in memory, one that is refused stays in its box in the refusal's colour
+/// goes into the file's bytes in memory, one that is refused stays in its box in the refusal's colour
 /// with the reason beside it, and Save is off while any box holds one. Save writes each changed file
 /// whole through <see cref="GameDataTable.Save"/>, with no backup taken, and is refused for a
 /// file that has changed since the editor read it. The races and the guilds are two tables of one
 /// file (MDATA1), edited over the same bytes and saved together.</para>
 ///
-/// <para>A copy, and the game folder's own files, are edited and saved in place, with no backup taken
-/// (the player takes one on the Backups page). What cannot be written - a copy in a zip, the copies and the game
-/// folder of a world another program has open, a game folder that cannot be written - is read once and
+/// <para>The game folder's files are edited and saved in place, with no backup taken (the player
+/// takes one on the Backups page). What cannot be written - the game folder of a world another program
+/// has open or open read-only, a game folder that cannot be written - is read once and
 /// shown with "Read-only" and why (<see cref="GameDataTable.FromBytes"/>, which cannot be saved).</para>
 /// </summary>
 public sealed class GameDataEditor : Window
@@ -50,9 +50,6 @@ public sealed class GameDataEditor : Window
     }
 
     private readonly string _dir;
-    private readonly bool _isCopy;
-    /// <summary>A file's bytes by its name (MDATA1.MDR ...), for what is only shown.</summary>
-    private readonly Func<string, byte[]> _readFile;
     private readonly Dictionary<GameDataKind, GameDataTable> _tables = new();
     private readonly Dictionary<string, byte[]> _readOnlyBytes = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Text typed that was refused, by table, record and field: kept in its box until put right.</summary>
@@ -60,7 +57,7 @@ public sealed class GameDataEditor : Window
     private readonly List<FieldLine> _lines = new();
     private bool _filling, _quietList, _mayClose;
 
-    /// <summary>The copy's files can be saved: a copy, of a world open read-write.</summary>
+    /// <summary>The files can be saved.</summary>
     internal bool Writable { get; }
     /// <summary>Why nothing can be edited here, when nothing can.</summary>
     internal string? ReadOnlyWhy { get; }
@@ -80,32 +77,17 @@ public sealed class GameDataEditor : Window
     internal Button SaveButton { get; }
     internal IReadOnlyList<FieldLine> Lines => _lines;
 
-    /// <summary>A table of a copy, to edit.</summary>
-    internal static GameDataEditor ForCopy(GameDataCopyInfo copy, GameDataKind kind) =>
-        new(copy.Dir, isCopy: true, readOnlyWhy: null, null, $"the copy \"{copy.Name}\"", kind);
+    /// <summary>A table of the game folder's files, to edit in place.</summary>
+    internal static GameDataEditor Edit(string gameDir, GameDataKind kind) => new(gameDir, readOnlyWhy: null, kind);
 
-    /// <summary>A table of a copy in a folder, shown read-only, <paramref name="why"/> on its banner.</summary>
-    internal static GameDataEditor ViewCopy(GameDataCopyInfo copy, GameDataKind kind, string why) =>
-        new(copy.Dir, isCopy: true, readOnlyWhy: why, null, $"the copy \"{copy.Name}\"", kind);
+    /// <summary>A table of the game folder's files, shown read-only, <paramref name="why"/> on its banner.</summary>
+    internal static GameDataEditor View(string gameDir, GameDataKind kind, string why) => new(gameDir, readOnlyWhy: why, kind);
 
-    /// <summary>A table of a copy in a zip, shown read-only from its bytes (<paramref name="read"/>: a file's, by name).</summary>
-    internal static GameDataEditor ViewZipCopy(string name, Func<string, byte[]> read, GameDataKind kind, string why) =>
-        new(name, isCopy: true, readOnlyWhy: why, read, $"the copy \"{name}\"", kind);
-
-    /// <summary>A table of the game folder's own files, to edit in place.</summary>
-    internal static GameDataEditor ForGameFolder(string gameDir, GameDataKind kind) =>
-        new(gameDir, isCopy: false, readOnlyWhy: null, null, "game folder files", kind);
-
-    /// <summary>A table of the game folder's own files, shown read-only, <paramref name="why"/> on its banner.</summary>
-    internal static GameDataEditor ViewGameFolder(string gameDir, GameDataKind kind, string why) =>
-        new(gameDir, isCopy: false, readOnlyWhy: why, null, "game folder files", kind);
-
-    private GameDataEditor(string dir, bool isCopy, string? readOnlyWhy, Func<string, byte[]>? read, string source, GameDataKind kind)
+    private GameDataEditor(string dir, string? readOnlyWhy, GameDataKind kind)
     {
+        const string source = "game folder files";
         bool writable = readOnlyWhy == null;
         _dir = dir;
-        _isCopy = isCopy;
-        _readFile = read ?? (file => ReadOnly(isCopy ? Path.Combine(dir, file) : GameFiles.RealDataFile(dir, file)));
         Writable = writable;
         ReadOnlyWhy = readOnlyWhy;
         Source = source;
@@ -223,11 +205,11 @@ public sealed class GameDataEditor : Window
         var layout = GameDataFields.For(kind);
         var sibling = _tables.Values.FirstOrDefault(x => x.Layout.File == layout.File);
         if (sibling != null) t = sibling.Other(kind);
-        else if (Writable) t = _isCopy ? GameDataTable.Open(_dir, kind) : GameDataTable.OpenGameFolder(_dir, kind);
+        else if (Writable) t = GameDataTable.Open(_dir, kind);
         else
         {
             if (!_readOnlyBytes.TryGetValue(layout.File, out var bytes))
-                _readOnlyBytes[layout.File] = bytes = _readFile(layout.File);
+                _readOnlyBytes[layout.File] = bytes = ReadOnly(GameFiles.DataFile(_dir, layout.File));
             t = GameDataTable.FromBytes(bytes, kind);
         }
         _tables[kind] = t;
@@ -413,7 +395,7 @@ public sealed class GameDataEditor : Window
     }
 
     /// <summary>
-    /// A field of the record shown given <paramref name="text"/>, as if typed: taken into the copy's
+    /// A field of the record shown given <paramref name="text"/>, as if typed: taken into the file's
     /// bytes, or refused with why (and kept in its box until put right). Null when taken.
     /// </summary>
     internal string? SetField(string field, string text) => SetField(field, text, fromBox: false);
@@ -453,7 +435,7 @@ public sealed class GameDataEditor : Window
     private void UpdateState()
     {
         SaveButton.IsEnabled = Writable && HasEdits && _pending.Count == 0;
-        if (!Writable) Say(_isCopy ? "Shown read-only." : "The game folder's own files, shown read-only.");
+        if (!Writable) Say("Shown read-only.");
         else if (_pending.Count > 0)
             Say($"{_pending.Count} field{(_pending.Count == 1 ? " holds a value" : "s hold values")} that cannot be saved ({string.Join(", ", Refused.Take(3))}{(_pending.Count > 3 ? ", ..." : "")}): put {(_pending.Count == 1 ? "it" : "them")} right to save.", ToolPalette.Maroon);
         else if (HasEdits)
@@ -473,7 +455,7 @@ public sealed class GameDataEditor : Window
     // ------------------------------------------------------------------ saving
 
     /// <summary>
-    /// Every changed file of the copy written (<see cref="GameDataTable.Save"/>), with no backup taken.
+    /// Every changed file written (<see cref="GameDataTable.Save"/>), with no backup taken.
     /// Null when saved (or nothing to save); otherwise why not - a refused value still in a box, or a file that changed since it was read, which is left as it is.
     /// </summary>
     internal string? Save()
@@ -496,7 +478,7 @@ public sealed class GameDataEditor : Window
             catch (InvalidOperationException e) when (e.Message.Contains("changed since it was read", StringComparison.Ordinal))
             {
                 errors.Add($"{file} was not saved: it has changed since this editor read it (another editor or program saved it). "
-                           + "Your edits to it are still here but are not written. Close this editor, open the copy again, and make them again.");
+                           + "Your edits to it are still here but are not written. Close this editor, open it again, and make them again.");
             }
             catch (Exception e)
             {

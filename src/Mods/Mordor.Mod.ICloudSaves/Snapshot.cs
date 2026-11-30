@@ -111,7 +111,7 @@ public static class Snapshot
     /// A path that may be written into the saves folder on a restore (a format 2 snapshot's names): a
     /// path relative to the saves folder with '/' between its parts - none empty, none <c>.</c> or
     /// <c>..</c> (nothing climbs out), none hidden - in the synced world (<see cref="CloudSync.IsSynced"/>:
-    /// <c>saves-format.json</c>, <c>characters/</c>, <c>world/</c>, <c>mods/</c>, <c>gamedata/</c>), so a
+    /// <c>saves-format.json</c>, <c>characters/</c>, <c>world/</c>, <c>mods/</c>), so a
     /// snapshot can never carry another Mac's settings.ini, logs or record over this one's.
     ///
     /// The path must also be in Unicode normal form KC already, with no control character, no backslash

@@ -619,8 +619,8 @@ has no `mods/ICloudSaves`, and `tools/pack-release.sh` refuses one. Placed by ha
   turned off) the mod says so - at start and in its window - and makes nothing. `MORDOR_ICLOUD` names another folder
   to stand for iCloud Drive (the checks use a temporary one).
 - **What**: the world as one, never file by file (M3: nothing is merged). The world is the 0.2 saves folder's
-  (docs/design/SAVES-0.2.md 3): `saves-format.json` and everything, at any depth, under `characters/`, `world/`,
-  `mods/` and `gamedata/` - not a hidden file or one in a hidden folder, not a `*.tmp` (`CloudSync.IsSynced`, by path
+  (docs/design/SAVES-0.2.md 3): `saves-format.json` and everything, at any depth, under `characters/`, `world/`
+  and `mods/` - not a hidden file or one in a hidden folder, not a `*.tmp` (`CloudSync.IsSynced`, by path
   relative to the saves folder). This Mac's `config/` (settings.ini, and this mod's own record `icloudsaves.json` in
   `config/mods/ICloudSaves/`, its `ctx.LocalDirectory`), `logs/`, `recovery/`, `backups/`, `exports/`, `0.1-files/`
   and the lock are never synced. The mod finds the saves folder two above its `ctx.DataDirectory` (`mods/ICloudSaves/`).
@@ -1059,7 +1059,7 @@ public sealed class Entry : Mordor.Modding.IMod
   nothing loaded and no game in play - once a run, after the menu's own start-up boxes (the limitation notice, the
   welcome) and before a character marked Preload Character goes in. The menu reads its characters only when asked, so
   a mod may change the saves folder here. `MainMenuContext`: `SavesDirectory` (the root of the 0.2 layout: the world is
-  its `saves-format.json`, `characters/`, `world/`, `mods/` and `gamedata/`; `config/`, `logs/` and `recovery/` are this
+  its `saves-format.json`, `characters/`, `world/` and `mods/`; `config/`, `logs/` and `recovery/` are this
   machine's; `backups/`, `exports/` and `0.1-files/` kept apart - docs/GAME_FILES.md); `Ask(title, text, buttons...)`, the
   game's message box over the menu with a button per caption (the first the default, the last Escape's; `OriginalBox.Choose`),
   answering the index pressed or -1; and `Quit()`, ending the program at once - for a mod that changed files other

@@ -140,7 +140,7 @@ public sealed class SyncState
 /// The design is Phase M3's (docs/MOBILE_AND_CLOUD.md, "The hard part: two devices, one world"): the
 /// world is one, so the unit of sync is the whole world, never a file - nothing is merged. The world is
 /// the 0.2 saves folder's (docs/design/SAVES-0.2.md 3 and 9.3): <c>saves-format.json</c> and everything
-/// under <c>characters/</c>, <c>world/</c>, <c>mods/</c> and <c>gamedata/</c>. Every upload is a new,
+/// under <c>characters/</c>, <c>world/</c> and <c>mods/</c>. Every upload is a new,
 /// separately named snapshot (versioned; a Mac keeps its last <see cref="KeepPerDevice"/> and never
 /// deletes another Mac's), written under a name iCloud does not sync and renamed into place when whole,
 /// so a half-written one is never seen as complete. This Mac's <c>config/</c> (settings.ini, this
@@ -253,7 +253,7 @@ public sealed class CloudSync
     /// <summary>
     /// Whether a file, by its path relative to the saves folder ('/' between the parts), is part of the
     /// world that is synced (docs/design/SAVES-0.2.md 9.3): <c>saves-format.json</c>, or anything under
-    /// <c>characters/</c>, <c>world/</c>, <c>mods/</c> or <c>gamedata/</c> (<see cref="Mordor.Core.SaveFolder.InWorld"/>)
+    /// <c>characters/</c>, <c>world/</c> or <c>mods/</c> (<see cref="Mordor.Core.SaveFolder.InWorld"/>)
     /// - not a hidden file or one in a hidden folder (<c>.DS_Store</c>), and not a half-written one
     /// (<c>*.tmp</c>). Everything else - <c>config/</c> with settings.ini and this record, <c>logs/</c>,
     /// <c>recovery/</c>, <c>backups/</c>, <c>exports/</c>, <c>0.1-files/</c>, the lock - is this Mac's.

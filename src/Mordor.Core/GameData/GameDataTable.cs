@@ -5,7 +5,7 @@ using System.Text;
 namespace Mordor.Core.GameData;
 
 /// <summary>
-/// One table of a copy of the game data, held as the file's bytes and edited in place: a field is
+/// One table of the game data in the game folder, held as the file's bytes and edited in place: a field is
 /// written over its own bytes and nothing else changes, so every byte the port does not read - the
 /// fields the loaders step over, a record's tail, the records around the tables, the version and the
 /// counts - stays as it was (docs/design/SAVES-0.2.md 10.2). <see cref="MdrWriter"/> cannot do
@@ -52,7 +52,7 @@ public sealed class GameDataTable
 
     public GameDataKind Kind => Layout.Kind;
 
-    /// <summary>The file this was read from and is saved to (a copy's, or the game folder's own); null for bytes given (<see cref="FromBytes"/>).</summary>
+    /// <summary>The file this was read from and is saved to (the game folder's); null for bytes given (<see cref="FromBytes"/>).</summary>
     public string? Path { get; }
 
     /// <summary>How many records the table has, as its count says.</summary>
@@ -64,32 +64,17 @@ public sealed class GameDataTable
     /// <summary>The file's bytes as they stand, edits included (a copy).</summary>
     public byte[] Bytes() => (byte[])_bytes.Clone();
 
-    /// <summary>
-    /// The table <paramref name="kind"/> of the copy in <paramref name="copyDir"/>: a folder in a
-    /// <c>gamedata</c> folder, and not a game folder (no MORDOR.EXE, no fixture marker). The game folder's
-    /// own files are opened by <see cref="OpenGameFolder"/>.
-    /// </summary>
-    public static GameDataTable Open(string copyDir, GameDataKind kind)
-    {
-        string full = System.IO.Path.GetFullPath(copyDir).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
-        if (!string.Equals(System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(full)), SaveFolder.GameDataName, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"{copyDir} is not a copy of the game data (it is not in a {SaveFolder.GameDataName} folder).");
-        if (File.Exists(System.IO.Path.Combine(copyDir, "MORDOR.EXE")) || GameFiles.IsFixture(copyDir))
-            throw new InvalidOperationException($"{copyDir} is a game folder, not a copy of its data.");
-        var layout = GameDataFields.For(kind);
-        string path = System.IO.Path.Combine(copyDir, layout.File);
-        if (!File.Exists(path)) throw new InvalidOperationException($"The copy has no {layout.File}.");
-        return Read(layout, path);
-    }
+    /// <summary>The data files the editor edits: the ones the port reads, MORDOR.EXE aside.</summary>
+    public static readonly string[] Files = { "MDATA1.MDR", "MDATA2.MDR", "MDATA3.MDR", "MDATA5.MDR", "MDATA11.MDR" };
 
     /// <summary>
-    /// The table <paramref name="kind"/> of the game folder's own files (<see cref="GameFiles.RealDataFile"/>:
+    /// The table <paramref name="kind"/> of the game folder's files (<see cref="GameFiles.DataFile"/>:
     /// the folder, or its DATA subfolder), to edit and save in place (the owner's call, 2026-11-29).
     /// </summary>
-    public static GameDataTable OpenGameFolder(string gameDir, GameDataKind kind)
+    public static GameDataTable Open(string gameDir, GameDataKind kind)
     {
         var layout = GameDataFields.For(kind);
-        string path = GameFiles.RealDataFile(gameDir, layout.File);
+        string path = GameFiles.DataFile(gameDir, layout.File);
         if (!File.Exists(path)) throw new InvalidOperationException($"The game folder has no {layout.File}.");
         return Read(layout, path);
     }
@@ -108,9 +93,9 @@ public sealed class GameDataTable
     /// </summary>
     public static string? WriteRefusal(string gameDir)
     {
-        foreach (string name in GameDataCopy.Files)
+        foreach (string name in Files)
         {
-            string path = GameFiles.RealDataFile(gameDir, name);
+            string path = GameFiles.DataFile(gameDir, name);
             if (!File.Exists(path)) continue;
             try
             {
@@ -143,13 +128,13 @@ public sealed class GameDataTable
     }
 
     /// <summary>
-    /// Write the edits to the copy's file (SafeFile: whole, or not at all). Nothing else is written.
+    /// Write the edits to the file (SafeFile: whole, or not at all). Nothing else is written.
     /// Refused when the file has changed since it was read - saved by another table of it, say - so
     /// one save never undoes another's edits.
     /// </summary>
     public void Save()
     {
-        if (Path == null) throw new InvalidOperationException("This table was not read from a copy of the game data.");
+        if (Path == null) throw new InvalidOperationException("This table was read from bytes, not from the game folder.");
         var info = new FileInfo(Path);
         if (!info.Exists || info.Length != _file.Length || info.LastWriteTimeUtc != _file.WrittenUtc)
             throw new InvalidOperationException($"{Path} has changed since it was read; open it again to edit it.");

@@ -712,8 +712,8 @@ public sealed class MainMenuContext
 
     /// <summary>
     /// The saves folder in use, the root of the 0.2 layout (docs/design/SAVES-0.2.md 3; docs/GAME_FILES.md):
-    /// the world is its <c>saves-format.json</c>, <c>characters/</c>, <c>world/</c>, <c>mods/</c> and
-    /// <c>gamedata/</c>; <c>config/</c> (settings.ini, each mod's <see cref="IModContext.LocalDirectory"/>),
+    /// the world is its <c>saves-format.json</c>, <c>characters/</c>, <c>world/</c> and <c>mods/</c>;
+    /// <c>config/</c> (settings.ini, each mod's <see cref="IModContext.LocalDirectory"/>),
     /// <c>logs/</c> and <c>recovery/</c> are this machine's; <c>backups/</c>, <c>exports/</c> and
     /// <c>0.1-files/</c> are kept apart. A mod never writes into <c>characters/</c> or <c>world/</c>: the
     /// game alone saves them, and a mod reaches a character only through the game in memory.

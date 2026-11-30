@@ -6,17 +6,13 @@ namespace Mordor.Core.Storage.Tool;
 /// The game's tables as the Save Tool's editor reads them (docs/SAVE_TOOL.md, "The editor"): races and
 /// guilds (MDATA1, into the game's own <see cref="RaceData"/> and <see cref="GuildData"/>, which the
 /// game's character loader needs), spells (MDATA2), items (MDATA3), monsters (MDATA5) and the dungeon's
-/// levels (MDATA11), each read with the game's own loader (<see cref="MdrLoader"/>). From the game
-/// folder chosen in the tool, or, for a world played on an editable copy of the game data
-/// (saves-format.json's <c>GameData</c>, docs/design/SAVES-0.2.md 3.3), from that copy where it has
-/// the file. The files are only ever read.
+/// levels (MDATA11), each read with the game's own loader (<see cref="MdrLoader"/>), from the game
+/// folder chosen in the tool. Only read here (the Game data page's editor writes them).
 /// </summary>
 public sealed class ToolGameData
 {
     /// <summary>The game folder the tables were read from.</summary>
     public string Folder { get; }
-    /// <summary>The copy of the game data whose files were read in place of the folder's, or null.</summary>
-    public string? CopyFolder { get; }
     public IReadOnlyList<Item> Items { get; }
     public IReadOnlyList<Monster> Monsters { get; }
     public IReadOnlyList<Spell> Spells { get; }
@@ -25,10 +21,9 @@ public sealed class ToolGameData
 
     private readonly Dictionary<short, Item> _itemsById;
 
-    private ToolGameData(string folder, string? copy, List<Item> items, List<Monster> monsters, List<Spell> spells, List<Floor> floors)
+    private ToolGameData(string folder, List<Item> items, List<Monster> monsters, List<Spell> spells, List<Floor> floors)
     {
         Folder = folder;
-        CopyFolder = copy;
         Items = items;
         Monsters = monsters;
         Spells = spells;
@@ -38,15 +33,13 @@ public sealed class ToolGameData
     }
 
     /// <summary>
-    /// The tables read from <paramref name="gameDir"/> (or its DATA folder, as the game finds them), each
-    /// file from <paramref name="copyDir"/> instead when the copy has it. Throws with the file's name when
+    /// The tables read from <paramref name="gameDir"/> (or its DATA folder, as the game finds them). Throws with the file's name when
     /// one is missing or will not read. MDATA1 goes into the game's own race and guild tables.
     /// </summary>
-    public static ToolGameData Load(string gameDir, string? copyDir = null)
+    public static ToolGameData Load(string gameDir)
     {
         string From(string file)
         {
-            if (copyDir != null && File.Exists(GameFiles.DataFile(copyDir, file))) return GameFiles.DataFile(copyDir, file);
             string p = GameFiles.DataFile(gameDir, file);
             if (!File.Exists(p)) throw new FileNotFoundException($"{file} is not in {gameDir}: is it the Mordor folder?", p);
             return p;
@@ -58,21 +51,7 @@ public sealed class ToolGameData
         var spells = MdrLoader.LoadSpells(From("MDATA2.MDR"));
         var floors = MdrLoader.LoadDungeon(From("MDATA11.MDR"));
         Mdata1.LoadFrom(m1Dir); RaceData.LoadFrom(m1Dir); GuildData.LoadFrom(m1Dir);
-        bool fromCopy = copyDir != null && GameData.GameDataCopy.Files.Any(f => File.Exists(GameFiles.DataFile(copyDir, f)));
-        return new ToolGameData(gameDir, fromCopy ? copyDir : null,
-                                items, monsters, spells, floors);
-    }
-
-    /// <summary>
-    /// The copy of the game data a world names (<c>gamedata/&lt;name&gt;/</c> in it), when the world is a
-    /// folder that has it; else null, and the game folder's own files are read.
-    /// </summary>
-    public static string? CopyOf(string worldDir, string? copyName)
-    {
-        if (string.IsNullOrWhiteSpace(copyName) || !Directory.Exists(worldDir)) return null;
-        if (copyName.IndexOfAny(new[] { '/', '\\' }) >= 0 || copyName is "." or "..") return null;
-        string dir = Path.Combine(worldDir, "gamedata", copyName);
-        return Directory.Exists(dir) ? dir : null;
+        return new ToolGameData(gameDir, items, monsters, spells, floors);
     }
 
     // ------------------------------------------------------------------ look-ups

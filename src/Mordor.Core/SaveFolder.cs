@@ -26,7 +26,6 @@ namespace Mordor.Core;
 /// S/backups/                   the world's backups (Storage.WorldBackups: daily and event zips); Options' Backup starts here
 /// S/recovery/damaged/          world files that would not read, character logs' torn last lines
 /// S/exports/GUILDLOG.TXT       the guild log clean's print
-/// S/gamedata/&lt;name&gt;/          a copy of game data files the player made (GameDataCopy)
 /// S/world.lock                 present while a game has the world open (WorldLock)
 /// S/0.1-files/                 after a conversion, the files 0.1 wrote (mods' LegacyDataDirectory)
 /// </code>
@@ -77,8 +76,6 @@ public sealed class SaveFolder
     public const string RecoveryName = "recovery";
     public const string ExportsName = "exports";
     public const string LockName = "world.lock";
-    /// <summary>Copies of the game data the player made (GameDataCopy; docs/design/SAVES-0.2.md 10.2), one folder each: part of the world.</summary>
-    public const string GameDataName = "gamedata";
     /// <summary>The files 0.1 wrote, kept unchanged after a conversion (<see cref="LegacyFilesDir"/>).</summary>
     public const string LegacyFilesName = "0.1-files";
 
@@ -262,7 +259,7 @@ public sealed class SaveFolder
     /// The world's folders (docs/design/SAVES-0.2.md 3): with <see cref="FormatName"/>, what is backed up,
     /// synced, converted and edited. Everything else in the saves folder is this machine's or kept apart.
     /// </summary>
-    public static readonly IReadOnlyList<string> WorldFolders = new[] { CharactersName, WorldName, ModsName, GameDataName };
+    public static readonly IReadOnlyList<string> WorldFolders = new[] { CharactersName, WorldName, ModsName };
 
     /// <summary>
     /// Whether a path relative to the saves folder ('/' between the parts) is in the world: the marker, or
@@ -379,12 +376,6 @@ public sealed class SaveFolder
 
     /// <summary>The folder Options' Backup and Restore start in, and the import's copies go under.</summary>
     public string BackupDir => BackupsDir;
-
-    /// <summary>Where the copies of the game data are, <c>gamedata/</c> (GameDataCopy). Only named here.</summary>
-    public string GameDataDir => Path.Combine(Dir, GameDataName);
-
-    /// <summary>One copy of the game data, <c>gamedata/&lt;name&gt;/</c>; the name is GameDataCopy's to check.</summary>
-    public string GameDataCopyDir(string name) => Path.Combine(GameDataDir, name);
 
     /// <summary>Present while a game has the world open (<see cref="WorldLock"/>).</summary>
     public string LockFile => Path.Combine(Dir, LockName);

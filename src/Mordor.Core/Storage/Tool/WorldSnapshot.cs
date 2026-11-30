@@ -32,8 +32,6 @@ public sealed class WorldSnapshot
     public bool FromZip { get; }
     /// <summary>The files read, by path inside the source (forward slashes), in ordinal order.</summary>
     public SortedDictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
-    /// <summary>A zip's copies of the game data (<c>gamedata/&lt;name&gt;/&lt;file&gt;</c>), kept apart from <see cref="Files"/> and only shown; empty for a folder, whose copies are read where they are.</summary>
-    public SortedDictionary<string, byte[]> GameData { get; } = new(StringComparer.Ordinal);
     /// <summary>Every entry at the top level (files and folders), by name, ordinal order.</summary>
     public SortedSet<string> Top { get; } = new(StringComparer.Ordinal);
     /// <summary>Entries that could not be read, and why.</summary>
@@ -103,30 +101,28 @@ public sealed class WorldSnapshot
             string p = p0[root.Length..];
             if (p.Length == 0) continue;
             s.Top.Add(p.Split('/')[0]);
-            bool copy = p.StartsWith(SaveFolder.GameDataName + "/", StringComparison.Ordinal) && p.Count(c => c == '/') == 2 && !p.EndsWith('/');
-            if (!copy && (p.EndsWith('/') || !Wanted(p))) continue;
+            if (p.EndsWith('/') || !Wanted(p)) continue;
             using var st = e.Open();
             var m = new MemoryStream();
             st.CopyTo(m);
-            (copy ? s.GameData : s.Files)[p] = m.ToArray();
+            s.Files[p] = m.ToArray();
         }
         return s;
     }
 
-    /// <summary>The marker's Format and WrittenBy, and its GameData copy; (0, "", null) when there is none or it does not read.</summary>
-    public (int Format, string WrittenBy, string? GameData) Marker()
+    /// <summary>The marker's Format and WrittenBy; (0, "") when there is none or it does not read. (A GameData it names, from the game data copies of before 2026-11-29, is not read.)</summary>
+    public (int Format, string WrittenBy) Marker()
     {
-        if (!Files.TryGetValue(SaveFolder.FormatName, out var bytes)) return (0, "", null);
+        if (!Files.TryGetValue(SaveFolder.FormatName, out var bytes)) return (0, "");
         try
         {
             using var doc = JsonDocument.Parse(bytes);
             var r = doc.RootElement;
             int format = r.TryGetProperty("Format", out var f) && f.TryGetInt32(out int n) ? n : 0;
             string by = r.TryGetProperty("WrittenBy", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() ?? "" : "";
-            string? data = r.TryGetProperty("GameData", out var g) && g.ValueKind == JsonValueKind.String ? g.GetString() : null;
-            return (format, by, data);
+            return (format, by);
         }
-        catch (JsonException) { return (0, "", null); }
+        catch (JsonException) { return (0, ""); }
     }
 
     /// <summary>The original's roster, MDATA4.MDR: a folder with it at the top is the original's DATA.</summary>
@@ -137,7 +133,7 @@ public sealed class WorldSnapshot
     {
         get
         {
-            var (format, _, _) = Marker();
+            var (format, _) = Marker();
             if (format > SaveFormat.Current) return WorldKind.TooNew;
             if (format >= SaveFormat.Current) return WorldKind.V02;
             // the original's DATA holds an MDATA9.MDR too, as 0.1 does; never an MDATA4.MDR, which 0.1 does not write

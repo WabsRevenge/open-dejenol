@@ -24,6 +24,7 @@ using Mordor.Core;
 //
 //   Mordor.UiCheck <gamedir>        exit code 1 if anything failed
 //   add --body-recovery-only for the fatal-step/pickup regression alone
+//   add --gamedata-options-only for the Options window having no Game Data choice, and an old copy setting ignored (GameDataOptionsCheck)
 //   add --automap-place-only [--automap-shots <dir>] for the Automap's place and numbers alone (AutomapPlaceCheck),
 //     saving a PNG of each case into <dir>
 //   add --resize-only for Free window sizes alone (ResizeCheck: Objects & Spells, Party Information, the Store;
@@ -86,7 +87,7 @@ Environment.SetEnvironmentVariable("MORDOR_ART_CACHE", artRoot);
 string? artError = Art.Prepare(game);
 if (artError != null) { Console.WriteLine($"  FAIL  the game's art could not be read: {artError}"); return 1; }
 
-if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--saves-title-only" or "--playthrough"))
+if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--saves-title-only" or "--gamedata-options-only" or "--playthrough"))
 {
     try
     {
@@ -95,6 +96,7 @@ if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--
             : args.Contains("--themes-only") ? ThemeRegressionCheck.Run(game)
             : args.Contains("--resize-only") ? (ResizeCheck.Run(game) == 0 ? 0 : 1)
             : args.Contains("--saves-title-only") ? (SavesTitleCheck.Run(game) == 0 ? 0 : 1)
+            : args.Contains("--gamedata-options-only") ? (GameDataOptionsCheck.Run(game) == 0 ? 0 : 1)
             : args.Contains("--contrast-only") ? ContrastCheck.Run(game)
             : args.Contains("--store-exit-only") ? StoreExitCheck.Run(game)
             : args.Contains("--m1full-only") ? LegacyInstallerCheck.Run(game)
