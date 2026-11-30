@@ -40,8 +40,8 @@ public sealed record ImportedParty(string Leader, List<string> Members);
 
 /// <summary>
 /// The original game's save data - its <c>DATA</c> folder - read into the port's model. Nothing is
-/// written: every file is opened for reading only, and <see cref="SaveImport"/> does the writing,
-/// into the port's saves folder. Which file holds what (gc1C10 to gc1C44, MAIN.TXT:580-593):
+/// written: every file is opened for reading only; the converter (<see cref="Storage.OriginalReader"/>, the
+/// Game Editor's Import...) makes a 0.2 world of it. Which file holds what (gc1C10 to gc1C44, MAIN.TXT:580-593):
 /// <list type="table">
 /// <item><term>MDATA4</term><description>the characters, T5810 records (Len 2900) after a version and a count</description></item>
 /// <item><term>MDATA6</term><description>the General Store's shelves, T5755 per item table index</description></item>
@@ -102,6 +102,25 @@ public sealed class OriginalSaves
         string sub = Path.Combine(picked, "DATA");
         if (File.Exists(Path.Combine(sub, "MDATA4.MDR"))) return sub;
         return null;
+    }
+
+    /// <summary>A few lines on what the DATA folder holds, for the probes (the Game Editor's Import converts it whole).</summary>
+    public List<string> Summary()
+    {
+        var lines = new List<string> { $"Characters ({Characters.Count(c => c.Character != null)} of {CharacterCount} in MDATA4):" };
+        foreach (var ic in Characters)
+        {
+            if (ic.Character is not Character c) { lines.Add($"  {ic.Name}: not importable - {ic.Refusal}"); continue; }
+            string state = c.IsDead ? " - " + DeathStates.Name(c.CauseOfDeath) : "";
+            string where = c.DungeonLevel > 0 ? $"level {c.DungeonLevel} at {c.X + 1},{c.Y + 1}" : "in town";
+            lines.Add($"  {c.Name}: {c.Race} {c.Guild.Guild} {c.Guild.Level}, {c.CurHits}/{c.MaxHits} hits, "
+                      + $"{CharStatFile.FormatNumber(c.GoldOnHand)} gold, {where}{state}");
+        }
+        if (Parties.Count > 0)
+            lines.Add("Parties: " + string.Join("; ", Parties.Select(p => string.Join(", ", p.Members))));
+        lines.Add("Files:");
+        foreach (var f in Files) lines.Add($"  {f.Name} - {f.Holds}: {f.Status}");
+        return lines;
     }
 
     /// <summary>

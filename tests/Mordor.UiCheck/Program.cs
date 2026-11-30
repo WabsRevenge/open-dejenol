@@ -2769,49 +2769,6 @@ Console.WriteLine("\nthe game's art, read out of the game folder and shown from 
     catch (Exception ex) { Check("the art could be shown", ex.GetType().Name + ": " + ex.Message, ""); }
     finally { try { artWin?.Close(); Pump(); } catch { } }
 }
-// ---- the Import Original Saves preview (ImportWindow): an MDATA4 of one character, made here
-Console.WriteLine("\nthe Import Original Saves preview (ImportWindow, docs/GAME_FILES.md)");
-{
-    string root = Path.Combine(Path.GetTempPath(), "mordor-uicheck-import-" + Guid.NewGuid().ToString("N")[..8]);
-    try
-    {
-        Mdata1.LoadFrom(game); RaceData.LoadFrom(game); GuildData.LoadFrom(game);
-        string data = Path.Combine(root, "DATA"), saves = Path.Combine(root, "saves");
-        Directory.CreateDirectory(data);
-        void P16(byte[] b, int at, int v) => System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(b.AsSpan(at), (short)v);
-        var head = new byte[2900];
-        P16(head, 0, 3); System.Text.Encoding.ASCII.GetBytes("1.1").CopyTo(head, 2);
-        var count = new byte[2900];
-        P16(count, 0, 1);
-        var rec = new byte[2887];
-        System.Text.Encoding.ASCII.GetBytes("Ui".PadRight(30)).CopyTo(rec, 0);
-        BitConverter.GetBytes(16f * 365).CopyTo(rec, 36);
-        P16(rec, 44, 9); P16(rec, 46, 11); P16(rec, 1642, 1); P16(rec, 1662, 15); P16(rec, 1664, 15);
-        for (int i = 0; i < 6; i++) P16(rec, 56 + 2 * i, 10);
-        P16(rec, 1678, 1); P16(rec, 2417, -1);
-        for (int s = 0; s < 5; s++) P16(rec, 2062 + s * 33 + 15, -1);
-        File.WriteAllBytes(Path.Combine(data, "MDATA4.MDR"), head.Concat(count).Concat(rec).ToArray());
-        var items = MdrLoader.LoadItems(Path.Combine(game, "MDATA3.MDR"));
-        var monsters = MdrLoader.LoadMonsters(Path.Combine(game, "MDATA5.MDR"));
-        var src = Mordor.Core.Import.OriginalSaves.Read(data, items, monsters);
-        var form = ImportWindow.BuildPreview(Avalonia.Media.FontFamily.Default, src, Mordor.Core.Import.SaveImport.Plan(src, saves), data, saves);
-        form.Window.Show(); Pump();
-        Check("the preview lists the character, ticked: the saves folder has none of that name",
-              string.Join(",", form.Characters.Select(c => $"{c.Name} {c.Box.IsChecked}")), "Ui True");
-        Check("no world box: the folder holds no world file", form.World == null, true);
-        Check("laid out with something in it", form.Window.Bounds.Height > 100, true);
-        form.Import.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
-        Check("Import closes it, with the ticked name", form.Result is { } r ? string.Join(",", r.Names) + " " + r.World : "cancelled", "Ui False");
-        Mordor.Core.Import.SaveImport.Apply(src, saves, new[] { "Ui" }, false, DateTime.Now);
-        var again = ImportWindow.BuildPreview(Avalonia.Media.FontFamily.Default, src, Mordor.Core.Import.SaveImport.Plan(src, saves), data, saves);
-        again.Window.Show(); Pump();
-        Check("once imported, the name is taken: unticked to begin with", again.Characters.Single().Box.IsChecked, false);
-        again.Cancel.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
-        Check("Cancel: nothing to import", again.Result == null, true);
-    }
-    catch (Exception ex) { Check("the import preview could be shown", ex.GetType().Name + ": " + ex.Message, ""); }
-    finally { try { Directory.Delete(root, true); } catch { } }
-}
 
 // ---- the program's icon on every window (App.axaml's Window style, src/Mordor.App/Assets/Icon):
 // a window class of the game's, and a plain Window as a mod's or a dialog's is, in place of

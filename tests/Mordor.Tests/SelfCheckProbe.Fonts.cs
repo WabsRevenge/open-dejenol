@@ -152,7 +152,6 @@ public static partial class SelfCheckProbe
             ["GameFolderWindow.cs"] = "the port's own first-run window, up before there is a game folder whose Options UiFonts could read",
             ["OptionsWindow.cs"] = "the port's own Options layout; its two font labels show the chosen fonts themselves",
             ["OptionsDialogs.cs"] = "frmDirectory, the port's own dialog",
-            ["ImportWindow.cs"] = "the port's own import dialog, opened from Options and in the style of its dialogs",
             ["OriginalBox.cs"] = "MsgBox, Windows' own box",
             ["TitleWindow.axaml"] = "the main menu, drawn to its own screenshot",
             ["TitleWindow.axaml.cs"] = "the main menu, drawn to its own screenshot",

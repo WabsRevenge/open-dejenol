@@ -31,7 +31,7 @@ public static class ImportProbe
         var monsters = MdrLoader.LoadMonsters(Path.Combine(gameDir, "MDATA5.MDR"));
         var src = OriginalSaves.Read(data, items, monsters);
         Console.WriteLine($"original DATA folder: {data}");
-        foreach (string line in SaveImport.Summary(src)) Console.WriteLine(line);
+        foreach (string line in src.Summary()) Console.WriteLine(line);
 
         var byId = items.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
         foreach (var ic in src.Characters)

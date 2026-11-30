@@ -7434,5 +7434,6 @@ editor finds the world free. Backups and restore are the game editor's **Backups
 daily backup taken on the player's word, and any backup put back. The 0.2 world's automatic daily
 and event backups are untouched (docs/GAME_FILES.md, "Backups"). The same button is offered by the
 box that stops the game starting on a character it cannot play, so nobody is locked out of their
-saves. The "Last Backup" setting is no longer read or written. Import Original Saves, the port's own,
-stays in the group. Nothing of play changes.
+saves. The "Last Backup" setting is no longer read or written. Import Original Saves, the port's own, is
+gone too (the owner's call, 2026-11-30): the original's saves come in through the game editor's
+Import..., into an empty saves folder. Nothing of play changes.

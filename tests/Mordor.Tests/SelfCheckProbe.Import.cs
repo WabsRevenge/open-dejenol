@@ -11,12 +11,13 @@ using Mordor.Core.Storage;
 /// <list type="number">
 /// <item>the record layouts against offsets counted by hand from MAIN.TXT's declarations, among them
 /// GuildsJoined at 1678 in a character record, the offset seen when editing a copy of MDATA4;</item>
-/// <item>a DATA folder built byte by byte at those offsets, read back and written into a scratch
-/// saves folder, every field and file checked - this runs everywhere, the public tree too;</item>
+/// <item>a DATA folder built byte by byte at those offsets and read back, every field and file
+/// checked - this runs everywhere, the public tree too;</item>
 /// <item>every declared type against MAIN.TXT itself and every file's Len against each
 /// <c>Open ... For Random ... Len =</c> in the modules (the decompiled source);</item>
 /// <item>a real DATA folder, when MORDOR_ORIGINAL_DATA names one: sizes, an import end to end,
-/// value plausibility, each character loaded and saved again unchanged. Skipped, not failed,
+/// value plausibility, the Game Editor's Import (the converter) end to end, each character loaded
+/// and saved again unchanged. Skipped, not failed,
 /// without one; the original's data is never in the tree.</item>
 /// </list>
 /// </summary>
@@ -98,11 +99,11 @@ public static partial class SelfCheckProbe
 
     private static void SyntheticImportChecks(string dir)
     {
-        Console.WriteLine("\nimporting: a DATA folder built byte by byte at those offsets, read back and written into a scratch saves folder");
+        Console.WriteLine("\nimporting: a DATA folder built byte by byte at those offsets, read back");
         var items = MdrLoader.LoadItems(Path.Combine(dir, "MDATA3.MDR"));
         var monsters = MdrLoader.LoadMonsters(Path.Combine(dir, "MDATA5.MDR"));
         string root = Path.Combine(Path.GetTempPath(), "mordor-selfcheck-import-" + Environment.ProcessId);
-        string data = Path.Combine(root, "DATA"), saves = Path.Combine(root, "saves");
+        string data = Path.Combine(root, "DATA");
         try
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
@@ -299,48 +300,6 @@ public static partial class SelfCheckProbe
             Check("MDATA14: the first record is record 1, the stamp overwritten (sub0595)", src.Hall == null ? "none" : $"{src.Hall.For(HallRecords.Kind.Strength).Value} {src.Hall.For(HallRecords.Kind.Strength).Holder} {src.Hall.For(HallRecords.Kind.Thieving).Value}",
                   "25 Synth 11");
 
-            // ---- write it: into an empty saves folder, then again over itself
-            var plan = SaveImport.Plan(src, saves);
-            Check("the plan: both characters new, eight world files", $"{plan.Characters.Count(c => !c.Exists)} {plan.World.Count}", "2 8");
-            var res = SaveImport.Apply(src, saves, new[] { "Synth", "Second" }, world: true, new DateTime(2026, 10, 25, 12, 0, 0));
-            Check("nothing to back up in an empty folder", res.Backup ?? "none", "none");
-            string LogNamed(string name) => new SaveFolder(saves).CharacterFile(WorldIds.IdOf(WorldIds.Index(saves), name)!);
-            string Rel(string file) => "characters/" + Path.GetFileName(file);
-            Check("written: the characters (their logs), Synth's party and the world",
-                  string.Join(" ", res.Written), $"{Rel(LogNamed("Synth"))} {Rel(LogNamed("Second"))} world/parties.bin world/automap world/dungeon world/store.bin world/library.bin world/records.bin world/guildmasters.bin world/confinement.bin world/guildlog.bin");
-            Check("the roster in record order", string.Join(",", Roster.Records(saves)), "Synth,Second");
-            string json1 = File.ReadAllText(LogNamed("Synth"));
-            var loaded = Character.Load(LogNamed("Synth"));
-            loaded.Save(saves, SaveCause.ImportedFromOriginal);
-            Check("Synth loads in the port's Character code and saves again unchanged: no record added",
-                  $"{File.ReadAllText(LogNamed("Synth")) == json1} {json1.Split('\n').Length} {json1.Contains("\"cause\":\"imported from the original\"")}", "True 2 True");
-            Check("... with its companion and its carry", $"{loaded.Companions[1]?.Name} {loaded.CarryingCompanion}", "Rex 1");
-            var said = new List<string>();
-            Party.LoadFor(Character.Load(LogNamed("Synth")), saves, said.Add);
-            Check("the party file reads with its leader (Party.LoadFor: Second is in town, Synth below)",
-                  string.Join(" | ", said), Party.AutoloadPrefix + "\"Second\" is not here anymore!");
-            Check("the guild log reads in the port's format (GuildLog.All)", string.Join(" | ", GuildLog.All(saves).Select(e => e.Text)), "\"Synth\" joined our guild. | \"Second\" died on level 1.");
-            Check("the pens load keyed by Ref (Confinement.Load)", Confinement.Load(saves, monsters).Entries.Select(e => $"{e.Ref}:{(int)e.Align}={e.Count}").FirstOrDefault(), $"{mon}:2=2");
-            Check("the dungeon keeps the deepest level from MDATA8", DungeonState.Load(saves).DeepestReached, 4);
-            Check("the Library loads with no creature record left to settle", Librarian.Store.Load(saves, monsters).ForMonster(mon).Known, (short)4);
-
-            var plan2 = SaveImport.Plan(src, saves);
-            Check("a second import: both names now taken", plan2.Characters.Count(c => c.Exists), 2);
-            var second = Character.Load(LogNamed("Second"));
-            second.Kills = 99;
-            second.Save(saves, SaveCause.EditedInSaveTool);
-            var res2 = SaveImport.Apply(src, saves, new[] { "Synth" }, world: false, new DateTime(2026, 10, 25, 12, 0, 0));
-            var kept = res2.Backup == null ? null : Mordor.Core.Storage.WorldBackups.ReadManifest(res2.Backup);
-            Check("... backed up first, into a checked backups/before-import-<time>.zip, the world at its paths",
-                  $"{Path.GetFileName(res2.Backup)} {Path.GetFileName(Path.GetDirectoryName(res2.Backup))} {(res2.Backup == null ? "none" : Mordor.Core.Storage.WorldBackups.Verify(res2.Backup) ?? "sound")} "
-                  + $"{kept?.Kind} {kept?.Files.Any(x => x.Path == Rel(LogNamed("Second")))} {kept?.Files.Any(x => x.Path == "world/roster.bin")}",
-                  "before-import-20261025-120000.zip backups sound before-import True True");
-            using (var zip = System.IO.Compression.ZipFile.OpenRead(res2.Backup!))
-            using (var r = new StreamReader(zip.GetEntry(Rel(LogNamed("Second")))!.Open()))
-                Check("... holding the character as it was before the import (its log's last record)", r.ReadToEnd().TrimEnd().Split('\n')[^1].Contains("\"Kills\":99"), true);
-            Check("... only the character confirmed is written; the other kept as it was", $"{string.Join(" ", res2.Written)} {Character.Load(LogNamed("Second")).Kills}", $"{Rel(LogNamed("Synth"))} world/parties.bin 99");
-            var res3 = SaveImport.Apply(src, saves, Array.Empty<string>(), world: false, new DateTime(2026, 10, 25, 12, 0, 0));
-            Check("... a second backup in the same second goes beside the first, a second on", Path.GetFileName(res3.Backup), "before-import-20261025-120001.zip");
             Check("the DATA folder is untouched", Directory.GetFiles(data).Length, 10);
         }
         catch (Exception ex)
@@ -470,7 +429,7 @@ public static partial class SelfCheckProbe
         try { src = OriginalSaves.Read(data, items, monsters); }
         catch (Exception ex) { Check("the real DATA folder reads", ex.Message, "no exception"); return; }
         Console.WriteLine($"  {src.Characters.Count} characters, {src.Files.Count(f => f.Status.StartsWith("read"))} of {src.Files.Count} files read");
-        foreach (string l in SaveImport.Summary(src)) Console.WriteLine("    " + l);
+        foreach (string l in src.Summary()) Console.WriteLine("    " + l);
         foreach (var n in src.Notes) Console.WriteLine("    note: " + n);
         Check("nothing refused", src.Notes.Count(n => n.Kind == NoteKind.Refused), 0);
         Check("no value left unexplained (no warnings)", src.Notes.Count(n => n.Kind == NoteKind.Warning), 0);
@@ -511,28 +470,41 @@ public static partial class SelfCheckProbe
         if (src.GuildLog != null)
             Check("MDATA9: every entry's guild in MDATA1 and its day a date", src.GuildLog.All(e => e.Guild >= 0 && e.Guild < GuildData.All.Count && e.Day > 30000 && e.Day < 80000), true);
 
-        // end to end into a scratch saves folder; each character loads and saves again unchanged
+        // end to end into a scratch saves folder through the Game Editor's Import (the original-to-0.2 converter,
+        // a name 0.2 cannot hold given a new one); each character loads and saves again unchanged
         string root = Path.Combine(Path.GetTempPath(), "mordor-selfcheck-realimport-" + Environment.ProcessId);
         try
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
             string saves = Path.Combine(root, "saves");
-            var res = SaveImport.Apply(src, saves, src.Characters.Where(c => c.Character != null).Select(c => c.Name), world: true, DateTime.Now);
-            var notClean = new List<string>();
-            foreach (var ic in src.Characters.Where(c => c.Character != null))
+            var converter = Mordor.Core.Storage.Tool.WorldConverters.Find(Mordor.Core.Storage.Tool.SaveForms.Original, Mordor.Core.Storage.Tool.SaveForms.V02)!;
+            Mordor.Core.Storage.Tool.ConvertOutcome Run(IReadOnlyDictionary<string, string> renames) => converter.Convert(new Mordor.Core.Storage.Tool.ConvertRequest
             {
+                From = Mordor.Core.Storage.Tool.SaveForms.Original, To = Mordor.Core.Storage.Tool.SaveForms.V02, Source = data, Destination = saves, GameDir = dir, Renames = renames, By = "selfcheck",
+            });
+            var res = Run(new Dictionary<string, string>());
+            if (res.Status == Mordor.Core.Storage.Tool.ConvertStatus.RenamesNeeded)
+            {
+                if (Directory.Exists(saves)) Directory.Delete(saves, true);
+                int n = 0;
+                res = Run(res.Renames.ToDictionary(r => r.Key, r => "Renamed" + ++n));
+            }
+            Check("the original's saves converted to a 0.2 world (the Game Editor's Import)", res.Status.ToString(), "Done");
+            var notClean = new List<string>();
+            foreach (string file in Directory.GetFiles(new SaveFolder(saves).CharactersDir, "*" + Mordor.Core.Storage.Log.CharacterLog.Extension))
+            {
+                string name = Path.GetFileName(file);
                 try
                 {
-                    string file = new SaveFolder(saves).CharacterFile(WorldIds.IdOf(WorldIds.Index(saves), ic.Name)!);
                     string was = File.ReadAllText(file);
                     var c = Character.Load(file);
                     c.Save(saves, SaveCause.ImportedFromOriginal);
-                    if (File.ReadAllText(file) != was) notClean.Add(ic.Name + " (saved differently)");
+                    if (File.ReadAllText(file) != was) notClean.Add(name + " (saved differently)");
                 }
-                catch (Exception ex) { notClean.Add($"{ic.Name} ({ex.Message})"); }
+                catch (Exception ex) { notClean.Add($"{name} ({ex.Message})"); }
             }
-            Check($"each of the {src.Characters.Count(c => c.Character != null)} characters loads in the port and saves again unchanged", notClean.Count == 0 ? "all" : string.Join(", ", notClean), "all");
-            Check("the roster in the original's record order", string.Join(",", Roster.Records(saves)), string.Join(",", src.Characters.Where(c => c.Character != null).Select(c => c.Name)));
+            Check($"each of the {Directory.GetFiles(new SaveFolder(saves).CharactersDir, "*" + Mordor.Core.Storage.Log.CharacterLog.Extension).Length} characters written loads in the port and saves again unchanged, none missing ({src.Characters.Count(c => c.Character != null)} read)", notClean.Count == 0 ? "all" : string.Join(", ", notClean), "all");
+            Check("...as many characters as were read", Directory.GetFiles(new SaveFolder(saves).CharactersDir, "*" + Mordor.Core.Storage.Log.CharacterLog.Extension).Length, src.Characters.Count(c => c.Character != null));
             if (src.GuildLog != null) Check("the guild log reads back in the port's format, every entry", GuildLog.All(saves).Count, src.GuildLog.Count);
             if (src.Dungeon != null) Check("the rooms read back", DungeonState.Load(saves).Rooms.Count, src.Dungeon.Rooms.Count);
             if (src.Store != null) Check("the shelves read back", StoreStock.Load(saves).Shelf.Count, src.Store.Shelf.Count);
@@ -540,7 +512,6 @@ public static partial class SelfCheckProbe
             if (src.Library != null) Check("the Library reads back", Librarian.Store.Load(saves, monsters).Entries.Count, src.Library.Entries.Count);
             if (src.Guildmasters != null) Check("the guildmasters read back, none appointed over them", Guildmasters.Load(saves).Held.Count, src.Guildmasters.Held.Count);
             if (src.Hall != null) Check("the Hall of Records reads back", HallRecords.Load(saves).Records.Count, src.Hall.Records.Count);
-            Console.WriteLine($"  written: {string.Join(" ", res.Written)}");
         }
         catch (Exception ex) { Check("the real import ran end to end", ex.GetType().Name + ": " + ex.Message, "no exception"); }
         finally { try { Directory.Delete(root, true); } catch { } }

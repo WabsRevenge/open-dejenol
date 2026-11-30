@@ -381,7 +381,7 @@ docs/FIDELITY.md):
   for days still gets one. A world identical to the newest (the same world hash) is not packed again;
   that zip's date is moved on instead, and its name never changes. The 10 newest are kept.
 - **Event:** `before-<what>-yyyyMMdd-HHmmss.zip`, before something changes the world wholesale:
-  `before-delete` (a character deleted at the main menu), `before-restore` (Options' Restore), `before-import` (Import Original Saves; until 0.2 a `before-import-<time>` folder),
+  `before-delete` (a character deleted at the main menu), `before-restore` (Options' Restore), `before-import` (the game's Import Original Saves, removed in 0.2; until 0.2 a `before-import-<time>` folder),
   and the kinds the converter and the iCloud Saves mod take (`before-conversion`,
   `before-icloud-restore`). The game editor takes none before its changes; its Backups page's **Backup** takes a daily one, as above, when the player asks. The last 10 of each kind are kept,
   apart from the dailies; they never compact. One that cannot be made stops what it protects.
@@ -920,39 +920,20 @@ one with neither `cityw1.png` nor `CITYW1.BMP` gets the program's own city pictu
 
 ## Importing the original's saves
 
-A player who has played the original can bring the game across: **Options, Game Editor, "Import
-Original Saves..."** (from the main menu only). The game no longer offers
-it at its first start (the owner's call, 2026-11-29): bringing the original's saves into a new saves
-folder whole is the game editor's **Import...** ([GAME_EDITOR.md](GAME_EDITOR.md)). It reads the original's
-`DATA` folder - or the game's folder with `DATA` inside it, as `BasePath + "DATA\"` (gc1C74) - and
-writes the port's JSON into the saves folder in use.
+A player who has played the original brings the game across with the game editor's **Import...**
+([GAME_EDITOR.md](GAME_EDITOR.md)), into an empty saves folder: the original's saves, whole, become a
+0.2 world (the converter, `Storage.OriginalReader`; each character's first record "imported from the
+original"). It reads the original's `DATA` folder - or the game's folder with `DATA` inside it, as
+`BasePath + "DATA\"` (gc1C74) - and only reads it: the original's files are opened read-only and
+never written. The game itself no longer imports (the owner's call, 2026-11-30): Options' "Import
+Original Saves...", which merged chosen characters into a world already in play, is gone, and so is
+the offer at the first start (2026-11-29).
 
 Code: `src/Mordor.Core/Import/VbLayout.cs` (the record types and each file's `Len`),
 `src/Mordor.Core/Import/OriginalSaves.cs` (reading, field by field into the port's model),
-`src/Mordor.Core/Import/SaveImport.cs` (the plan, the backup, the writing), `src/Mordor.App/ImportWindow.cs`
-(the folder picker, the preview, the questions). Checks: `selfcheck`'s "importing the original's
-saves" sections, `Mordor.UiCheck`'s "the Import Original Saves preview", and the probe
+`src/Mordor.Core/Storage/OriginalReader.cs` (the 0.2 world made of it). Checks: `selfcheck`'s
+"importing the original's saves" sections, the game editor's conversion checks, and the probe
 `Mordor.Tools <game> import [datadir]`, which prints every character and note.
-
-### The safe way round
-
-- The original's files are only read (opened read-only, never written; the checks compare their
-  sizes and times before and after).
-- Nothing is written until the preview's **Import**. The preview lists every character by name
-  with race, guild, hits, gold and where they are, the world files, the remembered parties, and
-  what the import has to say (below).
-- Before anything is written, the world is kept in an event backup,
-  `backups\before-import-yyyyMMdd-HHmmss.zip` (Backups, above), which the game editor can put back. A
-  backup that cannot be made stops the import before anything is written.
-- **Characters** are written one file each. A character whose name the saves folder already has
-  is unticked in the preview, and ticking it is asked about again, by name ("Replace
-  Character?", No the default), before that one file is replaced. The rest are left alone. New
-  characters go into `roster.json` in the original's record order.
-- **The shared world** - automap, rooms, store, Library, Hall of Records, guildmasters, pens, guild
-  log - is one tick box, ticked only when the saves folder has none of those files yet: importing
-  it replaces the port's (the backup keeps them). A fresh saves folder is therefore the simplest
-  case: everything is new and ticked.
-- A remembered party (MDATA12) is written as `party-<leader>.json` when its leader is imported.
 
 ### Which file holds what
 

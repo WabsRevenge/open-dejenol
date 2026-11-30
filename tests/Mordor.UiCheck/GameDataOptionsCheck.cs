@@ -63,10 +63,10 @@ static class GameDataOptionsCheck
             // the Game Editor group where File Backups stood (the owner's call, 2026-11-30): Open game editor, no Backup or Restore
             var captions = open.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
             var buttons = open.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string ?? "").ToList();
-            Check("Options: a Game Editor group with Open game editor and Import Original Saves..., no File Backups, Backup, Restore or last backup",
+            Check("Options: a Game Editor group with Open game editor alone (no Import Original Saves...: the editor's Import), no File Backups, Backup, Restore or last backup",
                   $"{captions.Contains("Game Editor")} {buttons.Contains("Open game editor")} {buttons.Contains("Import Original Saves...")} "
                   + $"{captions.Contains("File Backups")} {buttons.Contains("Backup")} {buttons.Contains("Restore")} {captions.Any(t => t.StartsWith("Last Backup"))}",
-                  "True True True False False False False");
+                  "True True False False False False False");
             Check("... Open game editor on at the main menu", open.OpenEditorButton?.IsEnabled, true);
             open.Close(); Pump();
             open = new OptionsWindow(new GameOptions(), game, inGame: true);

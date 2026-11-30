@@ -60,7 +60,7 @@ public static partial class WorldBackups
         public const string Delete = "delete";
         /// <summary>Before the game editor cuts a corrupted log back.</summary>
         public const string Cut = "cut";
-        /// <summary>Before Options' Import Original Saves writes (it was <c>backups/before-import-&lt;stamp&gt;/</c>, a folder).</summary>
+        /// <summary>Before the game's Import Original Saves wrote (removed in 0.2; it was <c>backups/before-import-&lt;stamp&gt;/</c>, a folder): a world may still hold one.</summary>
         public const string Import = "import";
     }
 

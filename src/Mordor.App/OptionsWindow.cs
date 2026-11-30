@@ -46,7 +46,7 @@ public sealed class OptionsWindow : Window
     /// <param name="inGame">
     /// <c>gv1B52</c>, a character in play: Form_Load then disables No 3-D, both font "..." buttons,
     /// Default, Backup and Restore (FRMOPTIO.BAS:330-338), so all of these work from the main menu only;
-    /// the port's Open game editor and Import Original Saves, which stand where Backup and Restore did, too.
+    /// the port's Open game editor, which stands where Backup and Restore did, too.
     /// </param>
     public OptionsWindow(GameOptions options, string gameDir, bool inGame = false)
     {
@@ -346,7 +346,8 @@ public sealed class OptionsWindow : Window
     /// <summary>
     /// Not the original's: the Game Editor group, where the original's File Backups (lblBackup,
     /// cmdCommand(1) Backup and cmdCommand(2) Restore, FRMOPTIO.BAS:259-281, 416-420) stood (the
-    /// owner's call, 2026-11-30: backups and restore are on the game editor's Backups page). Open game
+    /// owner's call, 2026-11-30: backups and restore are on the game editor's Backups page, and the
+    /// original's saves come in through its Import...). Open game
     /// editor asks, starts the game editor on this world and closes the game, so the
     /// editor finds the world free (<see cref="GameEditorLaunch"/>); the title does the closing
     /// (<see cref="OpenedEditor"/>). From the main menu only, as Backup and Restore were.
@@ -368,16 +369,7 @@ public sealed class OptionsWindow : Window
             Close();
         };
         OpenEditorButton = open;
-        // the port's own (docs/GAME_FILES.md, "Importing the original's saves"): from the main menu only
-        var import = new Button
-        {
-            Content = "Import Original Saves...",
-            IsEnabled = !_inGame,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-        };
-        import.Click += async (_, _) => await ImportWindow.Run(this, _gameDir, SavesDir);
-        return new StackPanel { Spacing = 6, Children = { open, import } };
+        return new StackPanel { Spacing = 6, Children = { open } };
     }
 
     /// <summary>The Open game editor button.</summary>
