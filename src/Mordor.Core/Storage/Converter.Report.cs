@@ -69,9 +69,9 @@ public enum ConvertedStatus
 {
     /// <summary>Converted, and playable.</summary>
     Ok,
-    /// <summary>Its name breaks the name rules or is another's ignoring case: not converted, its 0.1 file kept in <c>characters/</c> for the Save Tool's Upgrade (or, for the tool's conversions into a new folder, a new name asked for).</summary>
+    /// <summary>Its name breaks the name rules or is another's ignoring case: not converted, its 0.1 file kept in <c>characters/</c> for the game editor's Upgrade (or, for the tool's conversions into a new folder, a new name asked for).</summary>
     NeedsRename,
-    /// <summary>Its 0.1 file was a world or mod file's too: not converted, its 0.1 file kept in <c>characters/</c> for the Save Tool's Upgrade.</summary>
+    /// <summary>Its 0.1 file was a world or mod file's too: not converted, its 0.1 file kept in <c>characters/</c> for the game editor's Upgrade.</summary>
     SharedFile,
 }
 
@@ -151,7 +151,7 @@ public sealed class ConversionReport
         if (Kept.Any())
         {
             Line();
-            Line("Kept as their 0.1 files in characters/ (upgrade them in the OpenDejenol Save Tool):");
+            Line("Kept as their 0.1 files in characters/ (upgrade them in the OpenDejenol Game Editor):");
             foreach (var c in Kept) Line($"  {Quote(c.Name)} (from {c.FileName}, kept as {SaveFolder.CharactersName}/{c.KeptAs}): {string.Join("; ", c.Reasons)}");
         }
         else if (NeedRename.Any())

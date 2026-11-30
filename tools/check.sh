@@ -115,7 +115,7 @@ echo "== the mod system: loader, default answers, the Quality of Life mod (docs/
 if "$TESTS_EXE" "$GAME" mods; then MODS=0; else MODS=1; fi
 
 echo
-echo "== the Save Tool and odj-save: library, command line, windows headless, packaging (docs/SAVE_TOOL.md) =="
+echo "== the game editor and odj-save: library, command line, windows headless, packaging (docs/GAME_EDITOR.md) =="
 # OpenDejenol.SaveTool and OpenDejenol.SaveTool.Cli, built with their checks (tests/OpenDejenol.SaveTool.Check),
 # which need no game folder: their worlds are made in scratch folders by the game's own writers, the
 # 0.1 saves are the permanent fixtures, the races and guilds the invented FixtureGame's
@@ -123,10 +123,10 @@ ST_BUILD=$("$DOTNET" build -c Release "$SAVETOOL_PROJ" 2>&1)
 ST_RC=$?
 echo "$ST_BUILD" | grep -E " error |Build succeeded" | head -5
 if [ "$ST_RC" -ne 0 ]; then
-    echo "  FAIL  the Save Tool and its checks did not build (exit $ST_RC)"
+    echo "  FAIL  the game editor and its checks did not build (exit $ST_RC)"
     SAVETOOL=1
 elif timeout 300 "$SAVETOOL_EXE" "$GAME"; then SAVETOOL=0; else
-    [ $? -eq 124 ] && echo "  FAIL  the Save Tool's checks ran past 300 s and were stopped"
+    [ $? -eq 124 ] && echo "  FAIL  the game editor's checks ran past 300 s and were stopped"
     SAVETOOL=1
 fi
 

@@ -32,7 +32,7 @@ public sealed class SuiteTests(ITestOutputHelper output)
     [Fact(DisplayName = "windows: the headless window checks (Mordor.UiCheck)")]
     public void Windows() => Run("Mordor.UiCheck", null);
 
-    [Fact(DisplayName = "savetool: the Save Tool, odj-save and their packaging (OpenDejenol.SaveTool.Check); needs no game folder")]
+    [Fact(DisplayName = "savetool: the game editor, odj-save and their packaging (OpenDejenol.SaveTool.Check); needs no game folder")]
     public void SaveTool() => Run("OpenDejenol.SaveTool.Check", null, needsGame: false);
 
     /// <summary>The longest a suite may take before it is stopped and failed.</summary>

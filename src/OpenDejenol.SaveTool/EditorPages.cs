@@ -8,7 +8,7 @@ using Mordor.Core.Storage.Tool;
 namespace OpenDejenol.SaveTool;
 
 /// <summary>
-/// The editor's pages beside Characters (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The
+/// The editor's pages beside Characters (docs/design/SAVES-0.2.md 10.2; docs/GAME_EDITOR.md, "The
 /// editor"): Parties, World, Mods and Backups, each made for a 0.2 world through
 /// <see cref="ToolPages.Extra"/>. Every change goes through the world (<see cref="ToolWorld"/>):
 /// the file written by its codec (no backup taken); a refusal is said on the page's verdict line.

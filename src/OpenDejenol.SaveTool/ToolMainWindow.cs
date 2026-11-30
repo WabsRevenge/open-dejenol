@@ -20,7 +20,7 @@ public static class ToolPages
 }
 
 /// <summary>
-/// The Save Tool's window (docs/SAVE_TOOL.md): the world open and what it is, a banner when it is
+/// The game editor's window (docs/GAME_EDITOR.md): the world open and what it is, a banner when it is
 /// read-only and why, and its characters - id, name, version, status, records, last saved - with
 /// Upgrade, Delete and History, and a double-click to edit; Convert and Import for the whole world; and what
 /// the check finds in it, above the list, whenever it is read.
@@ -32,7 +32,7 @@ public sealed class ToolMainWindow : Window
         new(120), new(1, GridUnitType.Star), new(60), new(100), new(70), new(160),
     };
 
-    internal string By => "Save Tool " + ToolInfo.Version;
+    internal string By => "Game Editor " + ToolInfo.Version;
 
     public ToolWorld? World { get; private set; }
 
@@ -78,7 +78,7 @@ public sealed class ToolMainWindow : Window
 
     public ToolMainWindow()
     {
-        Title = "OpenDejenol Save Tool";
+        Title = "OpenDejenol Game Editor";
         Width = 940;
         Height = 600;
         MinWidth = 640;

@@ -1,17 +1,17 @@
 #!/bin/sh
-# Publish the Save Tool and odj-save into the game's publish folder, sharing its runtime files
-# (docs/SAVE_TOOL.md, "Packaging"; docs/RELEASING.md). tools/pack-release.sh runs it for win-x64,
+# Publish the game editor and odj-save into the game's publish folder, sharing its runtime files
+# (docs/GAME_EDITOR.md, "Packaging"; docs/RELEASING.md). tools/pack-release.sh runs it for win-x64,
 # win-arm64 and linux-x64, tools/pack-macos.sh for osx-arm64, each right after publishing the game.
 #
-#   sh tools/publish-savetool.sh <runtime> <game publish folder> [publish options...]
+#   sh tools/publish-game-editor.sh <runtime> <game publish folder> [publish options...]
 #       publishes src/OpenDejenol.SaveTool and src/OpenDejenol.SaveTool.Cli for <runtime>, Release,
 #       self-contained, not single-file, with the same publish options the game was published with
 #       (so Mordor.Core is the same build), into a scratch folder; then merges them in (below)
-#   sh tools/publish-savetool.sh --merge <tool publish folder> <game publish folder>
+#   sh tools/publish-game-editor.sh --merge <tool publish folder> <game publish folder>
 #       the merge alone, on two folders already published (what the tool's checks run)
 #
 # The merge is the check that the three programs share one .NET and one Avalonia: every file the
-# tool's publish has that is not the tool's own (OpenDejenol.SaveTool.* and odj-save.*) must be in
+# tool's publish has that is not the tool's own (OpenDejenol.GameEditor.* and odj-save.*) must be in
 # the game's folder already, byte for byte - the runtime, Avalonia, SkiaSharp, Mordor.Core. A file
 # that differs, or one the game does not ship, stops it with FAIL and nothing is copied: change the
 # tool's packages to the game's (src/Mordor.App/Mordor.App.csproj), not the other way round. Then the
@@ -24,8 +24,8 @@ die() { echo "  FAIL  $*"; exit 1; }
 # the tool's own files, at the top of its publish
 own() {
     case "$1" in
-        OpenDejenol.SaveTool|OpenDejenol.SaveTool.exe|OpenDejenol.SaveTool.dll|OpenDejenol.SaveTool.pdb) return 0 ;;
-        OpenDejenol.SaveTool.deps.json|OpenDejenol.SaveTool.runtimeconfig.json) return 0 ;;
+        OpenDejenol.GameEditor|OpenDejenol.GameEditor.exe|OpenDejenol.GameEditor.dll|OpenDejenol.GameEditor.pdb) return 0 ;;
+        OpenDejenol.GameEditor.deps.json|OpenDejenol.GameEditor.runtimeconfig.json) return 0 ;;
         odj-save|odj-save.exe|odj-save.dll|odj-save.pdb|odj-save.deps.json|odj-save.runtimeconfig.json) return 0 ;;
     esac
     return 1
@@ -52,7 +52,7 @@ merge() {
     done
     echo "  ok    the tool's $shared shared files are the game's, byte for byte"
     want=$(frameworks "$GAME_RC")
-    for p in OpenDejenol.SaveTool odj-save; do
+    for p in OpenDejenol.GameEditor odj-save; do
         [ -f "$TOOL/$p.runtimeconfig.json" ] || die "no $p.runtimeconfig.json in the tool's publish"
         got=$(frameworks "$TOOL/$p.runtimeconfig.json")
         [ "$got" = "$want" ] || die "$p runs on $got and the game on $want"
@@ -65,7 +65,7 @@ merge() {
             copied=$((copied + 1))
         fi
     done
-    for p in OpenDejenol.SaveTool odj-save; do
+    for p in OpenDejenol.GameEditor odj-save; do
         [ -f "$GAME/$p.dll" ] && [ -f "$GAME/$p.deps.json" ] && { [ -f "$GAME/$p" ] || [ -f "$GAME/$p.exe" ]; } \
             || die "$p is not whole in $GAME after the copy (its program, dll and deps.json)"
     done
@@ -87,12 +87,12 @@ built_for() {
 }
 
 if [ "${1:-}" = "--merge" ]; then
-    [ $# -eq 3 ] || { echo "usage: sh tools/publish-savetool.sh --merge <tool publish folder> <game publish folder>"; exit 2; }
+    [ $# -eq 3 ] || { echo "usage: sh tools/publish-game-editor.sh --merge <tool publish folder> <game publish folder>"; exit 2; }
     merge "$2" "$3"
     exit 0
 fi
 
-[ $# -ge 2 ] || { echo "usage: sh tools/publish-savetool.sh <runtime> <game publish folder> [publish options...]"; exit 2; }
+[ $# -ge 2 ] || { echo "usage: sh tools/publish-game-editor.sh <runtime> <game publish folder> [publish options...]"; exit 2; }
 RID=$1; GAME_PUB=$2; shift 2
 case "$RID" in win-x64|win-arm64|linux-x64|osx-arm64) ;; *) die "the game ships for win-x64, win-arm64, linux-x64 and osx-arm64, not $RID" ;; esac
 
@@ -107,7 +107,7 @@ if [ -z "${DOTNET:-}" ]; then
 fi
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else echo "$1"; fi; }
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/publish-savetool.XXXXXX") || die "no scratch folder"
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/publish-game-editor.XXXXXX") || die "no scratch folder"
 trap 'rm -rf "$WORK"' EXIT INT TERM
 for proj in src/OpenDejenol.SaveTool/OpenDejenol.SaveTool.csproj src/OpenDejenol.SaveTool.Cli/OpenDejenol.SaveTool.Cli.csproj; do
     echo "== publishing $(basename "$proj" .csproj) (Release, $RID, self-contained)"
@@ -120,5 +120,5 @@ for proj in src/OpenDejenol.SaveTool/OpenDejenol.SaveTool.csproj src/OpenDejenol
 done
 merge "$WORK/tool" "$GAME_PUB"
 case "$RID" in win-*) X=.exe ;; *) X= ;; esac
-for p in OpenDejenol.SaveTool odj-save; do built_for "$RID" "$GAME_PUB/$p$X"; done
-echo "  ok    OpenDejenol.SaveTool$X and odj-save$X are built for $RID"
+for p in OpenDejenol.GameEditor odj-save; do built_for "$RID" "$GAME_PUB/$p$X"; done
+echo "  ok    OpenDejenol.GameEditor$X and odj-save$X are built for $RID"

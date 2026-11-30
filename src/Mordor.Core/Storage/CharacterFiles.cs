@@ -4,7 +4,7 @@ using Mordor.Core.Storage.Log;
 
 namespace Mordor.Core.Storage;
 
-/// <summary>A character's file that cannot be played: its log is corrupted, or its name clashes (it waits for a new name in the Save Tool's editor).</summary>
+/// <summary>A character's file that cannot be played: its log is corrupted, or its name clashes (it waits for a new name in the game editor's editor).</summary>
 public class CharacterHeldBackException : IOException
 {
     public CharacterHeldBackException(string message) : base(message) { }
@@ -17,7 +17,7 @@ public enum CharacterFileStatus
     Ok,
     /// <summary>The log is corrupted (4.6): not loaded, not written.</summary>
     Corrupt,
-    /// <summary>The name breaks the name rules, or is another character's ignoring case: not loaded or written until renamed in the Save Tool.</summary>
+    /// <summary>The name breaks the name rules, or is another character's ignoring case: not loaded or written until renamed in the game editor.</summary>
     NameClash,
 }
 
@@ -49,7 +49,7 @@ public sealed record CharacterFileEntry(string File, string Id, string? Name, Ch
 /// crash.log and the journal. Their names stay taken.</item>
 /// <item><b>The start</b> (<see cref="StartProblems"/>): the game does not start while
 /// <c>characters/</c> holds a 0.1 file, a name clash or a corrupted file (the owner's call,
-/// 2026-11-29); the title says which, and to open the Save Tool.</item>
+/// 2026-11-29); the title says which, and to open the game editor.</item>
 /// </list>
 /// The log of a character is the only place its name is kept.
 /// </summary>
@@ -247,10 +247,10 @@ public static class CharacterFiles
         var log = OpenLog(path);
         lock (Gate)
             if (Held.TryGetValue(log.Id, out var held))
-                throw new CharacterHeldBackException($"{path}: {held.Why}; it is not loaded or written until it is seen to in the Save Tool");
+                throw new CharacterHeldBackException($"{path}: {held.Why}; it is not loaded or written until it is seen to in the game editor");
         var c = FromState(log.State, log.Id, log.Path);
         if (RenameReason(c.Name) is string bad)
-            throw new CharacterHeldBackException($"{path}: {bad}; it is not loaded or written until it is seen to in the Save Tool");
+            throw new CharacterHeldBackException($"{path}: {bad}; it is not loaded or written until it is seen to in the game editor");
         c.SavedLog = log;
         return c;
     }
@@ -311,7 +311,7 @@ public static class CharacterFiles
         if (SafeFile.IsRefused(path)) throw new UnauthorizedAccessException($"{path} is in a saves folder this version does not write into");
         lock (Gate)
             if (Held.TryGetValue(id, out var held))
-                throw Refused(c, path, $"{held.Why}; it is not written until it is seen to in the Save Tool");
+                throw Refused(c, path, $"{held.Why}; it is not written until it is seen to in the game editor");
         c.Mods = Saves.ModTag?.Invoke();
         var node = ToLogNode(c);
 
@@ -487,7 +487,7 @@ public static class CharacterFiles
         foreach (var e in found.Where(e => e.Status == CharacterFileStatus.NameClash))
         {
             lock (Gate) if (!Told.Add("held|" + e.Id + "|" + e.Why)) continue;
-            SaveRecovery.Log?.Invoke($"character {e.Name ?? e.Id} ({e.File}) {e.Why}: not loaded or written until it is renamed in the Save Tool");
+            SaveRecovery.Log?.Invoke($"character {e.Name ?? e.Id} ({e.File}) {e.Why}: not loaded or written until it is renamed in the game editor");
             SaveJournal.HeldBack(e.File, e.Why ?? e.Status.ToString());
         }
     }
@@ -498,7 +498,7 @@ public static class CharacterFiles
     /// What stops the game at its start (the owner's call, 2026-11-29): every file of <c>characters/</c>
     /// that is not a character the game may play - a 0.1 file, a 0.2 character whose name clashes (the
     /// name rules, or another's ignoring case), a corrupted log or a file that is no character - listed
-    /// as the Save Tool lists them (<see cref="Tool.ToolCharacter.ListAll(IEnumerable{KeyValuePair{string, byte[]}})"/>).
+    /// as the game editor lists them (<see cref="Tool.ToolCharacter.ListAll(IEnumerable{KeyValuePair{string, byte[]}})"/>).
     /// A log with only a torn last line is not among them: the game sets that line aside. A file held
     /// by something else for the moment is said in crash.log and left out. Reads only.
     /// </summary>
@@ -527,7 +527,7 @@ public static class CharacterFiles
 
     /// <summary>
     /// The title's one box for <see cref="StartProblems"/>: each character by name (its file's name
-    /// when it has none, anything invisible in a name spelt out) with its status in the Save Tool's
+    /// when it has none, anything invisible in a name spelt out) with its status in the game editor's
     /// words, and to open the game editor. Null when there are none.
     /// </summary>
     public static string? StartProblemsText(IReadOnlyList<Tool.ToolCharacter> problems)

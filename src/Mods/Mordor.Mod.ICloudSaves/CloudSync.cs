@@ -217,9 +217,9 @@ public sealed class CloudSync
     /// <summary>
     /// The game's converter from 0.1 (Mordor.Core.Storage.Converter, the saves redesign's step 7) run on a
     /// 0.1 snapshot: its files put in a scratch folder of their own, converted into a second one exactly
-    /// as the Save Tool converts into an empty folder - every character given an id and a one-line log,
+    /// as the game editor converts into an empty folder - every character given an id and a one-line log,
     /// the world's files binary, the result read back and compared before it is done; a name the rules
-    /// refuse stays its 0.1 file in characters/, for the Save Tool's Upgrade, as at the title - and the 0.2 world's files
+    /// refuse stays its 0.1 file in characters/, for the game editor's Upgrade, as at the title - and the 0.2 world's files
     /// (those a backup holds) answered by path. The scratch folders are removed after. Throws when the
     /// conversion does not finish; the restore then changes nothing.
     /// </summary>
@@ -792,7 +792,7 @@ public sealed class CloudSync
     /// (docs/design/SAVES-0.2.md 8; Mordor.Core.Storage.WorldBackups), <c>backups/before-icloud-restore-yyyyMMdd-HHmmss.zip</c>
     /// in the saves folder - the world's files and a manifest of their sizes and SHA-256, written as
     /// <c>.tmp</c>, read back and checked whole before it is in place - kept with the game's other
-    /// backups (the last 10 of its kind), which the Save Tool lists and can put back. Any failure throws,
+    /// backups (the last 10 of its kind), which the game editor lists and can put back. Any failure throws,
     /// and the restore does not go on. Returns the zip, or "" when the world held nothing to keep.
     /// This is the one place that makes it, and <see cref="RollBack"/> the one that reads it back.
     /// </summary>

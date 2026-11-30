@@ -18,8 +18,8 @@ class Program
         Exception? velopack = null;
         try { Velopack.VelopackApp.Build().Run(); }
         catch (Exception ex) { velopack = ex; }
-        // --save-tool and --odj-save: the Save Tool or odj-save, beside the game, in its place
-        // (docs/SAVE_TOOL.md). A Linux AppImage has the game as its one entry point, so this is how
+        // --game-editor and --odj-save: the game editor or odj-save, beside the game, in its place
+        // (docs/GAME_EDITOR.md). A Linux AppImage has the game as its one entry point, so this is how
         // the tool is started from it, and how the game starts it with a mount of its own.
         if (Mordor.Core.Storage.Tool.SaveToolLaunch.Dispatch(args, AppContext.BaseDirectory) is int tool)
         {

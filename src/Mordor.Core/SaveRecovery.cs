@@ -5,7 +5,7 @@ namespace Mordor.Core;
 /// <see cref="SafeFile"/> is: the original has no such file to lose.
 ///
 /// A character's save is its log (Storage.CharacterFiles): a corrupted one, and one that waits for
-/// the Save Tool, is never loaded or written, and the player is told at the main menu
+/// the game editor, is never loaded or written, and the player is told at the main menu
 /// (<see cref="TakeNotices"/>), as of a world file set aside (Storage.WorldFiles, <see cref="Tell"/>).
 /// The last good copies this class kept of each character before the logs (<c>recovery/last-good</c>)
 /// are retired: a crash costs at most the record being written, and a torn one is set aside in

@@ -12,8 +12,8 @@
 #   then, for each runtime - win-x64, win-arm64, then linux-x64:
 #   2. publishes the program, Release, self-contained for that runtime (not single-file: the mods
 #      are loaded from the mods folder beside the program), into <output folder>/publish/<runtime>;
-#   2b. publishes the Save Tool and odj-save into the same folder, on the game's own runtime
-#      files (tools/publish-savetool.sh, which refuses any shared file that is not the game's);
+#   2b. publishes the game editor and odj-save into the same folder, on the game's own runtime
+#      files (tools/publish-game-editor.sh, which refuses any shared file that is not the game's);
 #   3. checks the publish: the program (OpenDejenol.exe, or OpenDejenol on Linux) built for that
 #      processor, the SoundFont and the fonts' licence beside it, each bundled mod's dll and
 #      mod.json, LICENSE.txt, no file of the game's and no path of the builder's user folder;
@@ -122,17 +122,17 @@ pack_one() {
     [ "$PUB_RC" -eq 0 ] || die "the $RID publish failed (exit $PUB_RC)"
     if echo "$PUB_OUT" | grep -q -E ": warning "; then die "the $RID publish has warnings"; fi
 
-    # 2b. the Save Tool and odj-save, published into the game's folder on the game's own runtime
-    # files, with the game's publish options (docs/SAVE_TOOL.md, "Packaging"): the script refuses a
+    # 2b. the game editor and odj-save, published into the game's folder on the game's own runtime
+    # files, with the game's publish options (docs/GAME_EDITOR.md, "Packaging"): the script refuses a
     # shared file that is not the game's byte for byte, or one the game does not ship
-    echo "== the Save Tool and odj-save, beside the game ($RID)"
-    DOTNET="$DOTNET" sh "$ROOT/tools/publish-savetool.sh" "$RID" "$PUB" -p:ContinuousIntegrationBuild=true -p:DebugType=embedded \
-        || die "the Save Tool could not be put beside the game in the $RID publish"
+    echo "== the game editor and odj-save, beside the game ($RID)"
+    DOTNET="$DOTNET" sh "$ROOT/tools/publish-game-editor.sh" "$RID" "$PUB" -p:ContinuousIntegrationBuild=true -p:DebugType=embedded \
+        || die "the game editor could not be put beside the game in the $RID publish"
 
     # 3. what the publish holds
     [ -f "$PUB/$EXE" ] || die "no $EXE in the $RID publish"
     case "$RID" in linux-*) TX= ;; *) TX=.exe ;; esac
-    [ -f "$PUB/OpenDejenol.SaveTool$TX" ] && [ -f "$PUB/odj-save$TX" ] || die "the Save Tool is not in the $RID publish (OpenDejenol.SaveTool$TX, odj-save$TX)"
+    [ -f "$PUB/OpenDejenol.GameEditor$TX" ] && [ -f "$PUB/odj-save$TX" ] || die "the game editor is not in the $RID publish (OpenDejenol.GameEditor$TX, odj-save$TX)"
     [ -f "$PUB/LICENSE.txt" ] || die "no LICENSE.txt in the $RID publish"
     for m in $MODS; do
         folder=${m%%:*}; dll=${m#*:}

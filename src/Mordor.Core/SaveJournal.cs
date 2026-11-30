@@ -206,7 +206,7 @@ public static class SaveJournal
         catch { }
     }
 
-    /// <summary>A character file that is not loaded or written: a corrupted log, or one that waits for the Save Tool (Storage.CharacterFiles).</summary>
+    /// <summary>A character file that is not loaded or written: a corrupted log, or one that waits for the game editor (Storage.CharacterFiles).</summary>
     public static void HeldBack(string path, string why)
     {
         if (_folder == null) return;

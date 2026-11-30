@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Mordor.Core.Storage.Tool;
 
-/// <summary>What a saves folder or a zip holds, as the Save Tool tells it (docs/design/SAVES-0.2.md 7.1).</summary>
+/// <summary>What a saves folder or a zip holds, as the game editor tells it (docs/design/SAVES-0.2.md 7.1).</summary>
 public enum WorldKind
 {
     /// <summary>Nothing there, or nothing the game wrote.</summary>

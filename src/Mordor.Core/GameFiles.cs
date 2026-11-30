@@ -92,7 +92,7 @@ public static class GameFiles
 
     /// <summary>
     /// A game data file in the game folder, or its DATA subfolder: the one place an MDATA path is
-    /// built, for play, for the Save Tool and for what the folder is (<see cref="Check"/>: the full game
+    /// built, for play, for the game editor and for what the folder is (<see cref="Check"/>: the full game
     /// or the shareware).
     /// </summary>
     public static string DataFile(string gameDir, string fileName)

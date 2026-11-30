@@ -1,7 +1,7 @@
 
 namespace Mordor.Core.Storage.Tool;
 
-// The places where the Save Tool's later pieces plug in (docs/SAVE_TOOL.md, "Plug points";
+// The places where the game editor's later pieces plug in (docs/GAME_EDITOR.md, "Plug points";
 // docs/design/SAVES-0.2.md 10, 13). Each is an interface and a registry that a later step fills:
 // the tool and the CLI ask the registry, and say plainly when this build has nothing there yet.
 //

@@ -10,7 +10,7 @@ using static SaveToolCheck.Checks;
 namespace SaveToolCheck;
 
 /// <summary>
-/// The editor's windows in Avalonia's headless platform (docs/SAVE_TOOL.md, "The editor"): the main
+/// The editor's windows in Avalonia's headless platform (docs/GAME_EDITOR.md, "The editor"): the main
 /// window with the game data chosen and the new pages (Parties, World, Mods, Backups); the character
 /// editor's every page, a save made through it and a refusal shown in it; the World page's every part;
 /// the upgrade box on a 0.1 character, with and without a name to ask; Import... bringing the
@@ -44,7 +44,7 @@ internal static class EditorWindowChecks
         _shots = shots;
         string game = Game(scratch);
         var ew = EditorWorld.Make(Path.Combine(scratch, "editor-window-world"), game);
-        var options = new ToolOptions { By = "Save Tool test", GameDir = game, Clock = () => new DateTime(2026, 11, 28, 14, 0, 0, DateTimeKind.Utc) };
+        var options = new ToolOptions { By = "Game Editor test", GameDir = game, Clock = () => new DateTime(2026, 11, 28, 14, 0, 0, DateTimeKind.Utc) };
 
         var main = new ToolMainWindow();
         main.OpenWorld(ew.Dir, options);
@@ -340,7 +340,7 @@ internal static class EditorWindowChecks
         main.OpenWorld(empty, options);
         Pump();
         Check("an empty saves folder opened, the game folder chosen: Import... on", (main.World?.Kind, main.ImportButton.IsEnabled), ((WorldKind?)WorldKind.Empty, true));
-        var imp = new ConvertDialog(main.World!, "Save Tool test", importFrom: data);
+        var imp = new ConvertDialog(main.World!, "Game Editor test", importFrom: data);
         imp.Show(main);
         Pump();
         True("the import box: ready, into this folder, Import on", imp.ConvertButton.IsEnabled && (imp.ConvertButton.Content as string) == "Import" && imp.Destination.Text == empty && imp.Verdict.Text?.StartsWith("Ready to import") == true, imp.Verdict.Text);

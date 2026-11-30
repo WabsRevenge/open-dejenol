@@ -14,7 +14,7 @@ namespace Mordor.Core;
 /// A lock is <b>stale</b>, and taken over, when it names this machine and its process is gone (or is
 /// another program that took the id since), or when it has not been refreshed for
 /// <see cref="StaleAfter"/> (a game killed on another machine sharing the folder). A lock that will not
-/// read is stale too: it can only be a write cut short. The Save Tool (a later step) opens a locked
+/// read is stale too: it can only be a write cut short. The game editor (a later step) opens a locked
 /// world read-only.
 /// </summary>
 public sealed class WorldLock : IDisposable

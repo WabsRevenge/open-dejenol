@@ -9,11 +9,11 @@ using Mordor.Core.Storage.Tool;
 namespace OpenDejenol.SaveTool;
 
 /// <summary>
-/// Edit a character (docs/design/SAVES-0.2.md 10.2; docs/SAVE_TOOL.md, "The editor"): name, race,
+/// Edit a character (docs/design/SAVES-0.2.md 10.2; docs/GAME_EDITOR.md, "The editor"): name, race,
 /// alignment, stats and gold, guilds and levels, the pack and the bank with items picked by name from
 /// the game data, location, ailments, companions, and the raw JSON of the replayed state. Save first
 /// lists every change in a confirmation box; then it appends one record for the fields (cause "edited in
-/// Save Tool", detail the parts edited), and the rename as its own; no backup is taken. A refusal
+/// game editor", detail the parts edited), and the rename as its own; no backup is taken. A refusal
 /// stays in the window. Closes with the last <see cref="EditResult"/>, or null.
 /// </summary>
 public sealed class CharacterEditWindow : Window

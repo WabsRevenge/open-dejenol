@@ -209,7 +209,7 @@ static class SavesTitleCheck
     /// <summary>
     /// The whole 0.2 saves path, end to end, on the folder the title just converted (the 0.1.8 fixture;
     /// on this file system its bob.json and Bob.json are one file, so Bob is no twin): the game
-    /// closed and the world free, the Save Tool's library upgrades the 0.1 character Sa"ra (whose
+    /// closed and the world free, the game editor's library upgrades the 0.1 character Sa"ra (whose
     /// name has a character names may not have) as Sara (no backup taken), and the other three;
     /// the game then starts on the folder, and lists and
     /// loads her; her save appends a record with its cause; a daily backup is taken at a save point and
@@ -220,12 +220,12 @@ static class SavesTitleCheck
     static void EndToEnd(string dir, List<Window> opened)
     {
         CharacterFiles.ForgetAll();
-        // the game has closed; the Save Tool is a program of its own, which writes there
+        // the game has closed; the game editor is a program of its own, which writes there
         SafeFile.ClearRefused();
         string id;
-        using (var tool = Mordor.Core.Storage.Tool.ToolWorld.Open(dir, new Mordor.Core.Storage.Tool.ToolOptions { By = "Save Tool check" }))
+        using (var tool = Mordor.Core.Storage.Tool.ToolWorld.Open(dir, new Mordor.Core.Storage.Tool.ToolOptions { By = "Game Editor check" }))
         {
-            Check("end to end: the Save Tool opens the world the title converted, read-write (the game has let it go)", $"{tool.Kind} {tool.ReadOnly}", "V02 False");
+            Check("end to end: the game editor opens the world the title converted, read-write (the game has let it go)", $"{tool.Kind} {tool.ReadOnly}", "V02 False");
             tool.GameData = Mordor.Core.Storage.Tool.ToolGameData.Load(TitleWindow.GameDir);
             var sara = tool.Characters.FirstOrDefault(c => c.Name == "Sa\"ra");
             if (sara == null) { Fail("end to end: no Sa\"ra among the tool's characters"); return; }

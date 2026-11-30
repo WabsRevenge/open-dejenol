@@ -3,23 +3,23 @@ using System.Diagnostics;
 namespace Mordor.Core.Storage.Tool;
 
 /// <summary>
-/// How the game starts the Save Tool, and how its one entry point hands over to it (docs/SAVE_TOOL.md,
+/// How the game starts the game editor, and how its one entry point hands over to it (docs/GAME_EDITOR.md,
 /// "Starting it"; docs/design/SAVES-0.2.md 10.4). The tool and <c>odj-save</c> are published into the
 /// game's own folder (macOS: the app's <c>Contents/MacOS</c>), so they are found beside the game's
 /// program. A Linux AppImage has one entry point, the game: started as <c>OpenDejenol.Game.AppImage
-/// --save-tool</c> (or <c>--odj-save ...</c>) the game runs the tool beside it in its own mount and
+/// --game-editor</c> (or <c>--odj-save ...</c>) the game runs the tool beside it in its own mount and
 /// waits for it (<see cref="Dispatch"/>); and the game starts the tool through the AppImage the same
 /// way, so the tool keeps a mount of its own when the game has closed.
 /// </summary>
 public static class SaveToolLaunch
 {
-    /// <summary>The game's argument that starts the Save Tool in its place.</summary>
-    public const string ToolArgument = "--save-tool";
+    /// <summary>The game's argument that starts the game editor in its place.</summary>
+    public const string ToolArgument = "--game-editor";
     /// <summary>The game's argument that runs <c>odj-save</c> in its place, with the arguments after it.</summary>
     public const string CliArgument = "--odj-save";
 
     /// <summary>The tool's program name, without .exe.</summary>
-    public const string ToolName = "OpenDejenol.SaveTool";
+    public const string ToolName = "OpenDejenol.GameEditor";
     /// <summary>The CLI's program name, without .exe.</summary>
     public const string CliName = "odj-save";
 

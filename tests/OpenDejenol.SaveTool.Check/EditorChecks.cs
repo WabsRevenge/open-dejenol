@@ -10,7 +10,7 @@ using static SaveToolCheck.Checks;
 namespace SaveToolCheck;
 
 /// <summary>
-/// The editor's library (docs/SAVE_TOOL.md, "The editor") on a 0.2 world made by the game's writers
+/// The editor's library (docs/GAME_EDITOR.md, "The editor") on a 0.2 world made by the game's writers
 /// (<see cref="EditorWorld"/>), with the FixtureGame's tables: each edit saved, then read back through
 /// the game's own loaders (the character by <see cref="Character.FromSaveText"/> on its replayed log,
 /// the world's files by SharedMap, DungeonState, StoreStock, Confinement, Librarian, HallRecords,
@@ -26,7 +26,7 @@ internal static class EditorChecks
     /// <summary>The options; the backups (step 8's) go a second on from the clock's when a name is taken, so their names never meet.</summary>
     public static ToolOptions Options(bool readOnly = false) => new()
     {
-        By = "Save Tool test",
+        By = "Game Editor test",
         Clock = () => Now,
         ReadOnly = readOnly,
     };
@@ -149,7 +149,7 @@ internal static class EditorChecks
             Check("...read back: Strength 13, 99 in the bank", (after.Stats[0], after.GoldInBank.ToDecimal()), (13, 99m));
             Check("...and nothing else changed", Diff(beforeState, afterState), "GoldInBank Stats");
         }
-        // the game world's rules are the player's to break (docs/SAVE_TOOL.md): a race's range is no refusal
+        // the game world's rules are the player's to break (docs/GAME_EDITOR.md): a race's range is no refusal
         if (Saved("Strength 24 and Wisdom 4 for a Plainfolk (5 to 23): outside the race's range, saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Stats[0] = 24; d.Stats[2] = 4; return w.SaveCharacter(d); }, "stats", data))
             Check("...read back: Strength 24, Wisdom 4", (Reread(ew, "Mira").Ch.Stats[0], Reread(ew, "Mira").Ch.Stats[2]), (24, 4));
         Saved("...and put back (13, 11)", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.Stats[0] = 13; d.Stats[2] = 11; return w.SaveCharacter(d); }, "stats", data);
@@ -282,7 +282,7 @@ internal static class EditorChecks
             var (m, mState, _) = Reread(ew, "Mira");
             Check("...Mira put the body down: one record in her log, no CarryingCharacterId",
                   (File.ReadAllLines(ew.LogPath("Mira")).Length, LastRecord(ew, "Mira").Detail, mState["CarryingCharacterId"] == null),
-                  (miraLines + 1, "put down Tobin (raised in Save Tool)", true));
+                  (miraLines + 1, "put down Tobin (raised in game editor)", true));
         }
 
         // ---- companions
@@ -423,7 +423,7 @@ internal static class EditorChecks
         Edited("five Neutral Test Swords on the shelf", w => w.SetStoreCount(sword.Id, ItemAlignment.Neutral, 5), "world/store.bin");
         var store = StoreStock.Load(ew.Dir);
         Check("...read back by the game: five Neutral, the two Good and the dagger as they were", (store.Count(sword.Id, ItemAlignment.Neutral), store.Count(sword.Id, ItemAlignment.Good), store.Count(1, ItemAlignment.Unaligned)), (5, 2, 1));
-        // the game world's rules are the player's to break (docs/SAVE_TOOL.md): the nine a sale stops at, MDATA3's alignments
+        // the game world's rules are the player's to break (docs/GAME_EDITOR.md): the nine a sale stops at, MDATA3's alignments
         Edited("ten Good Test Swords, past the nine a sale stops adding at: saved all the same", w => w.SetStoreCount(sword.Id, ItemAlignment.Good, 10), "world/store.bin");
         Check("...read back by the game: ten", StoreStock.Load(ew.Dir).Count(sword.Id, ItemAlignment.Good), 10);
         Edited("an Unaligned Test Sword, which MDATA3 does not give it: saved all the same", w => w.SetStoreCount(sword.Id, ItemAlignment.Unaligned, 1), "world/store.bin");
@@ -619,11 +619,11 @@ internal static class EditorChecks
         {
             w.GameData = data;
             Check("a saves folder with only a marker and settings: Import allowed", w.ImportRefusal(), null);
-            var needed = w.ImportOriginal(data0, new Dictionary<string, string>(), "Save Tool test");
+            var needed = w.ImportOriginal(data0, new Dictionary<string, string>(), "Game Editor test");
             True("...the original's Bob and bob (and any other name the world cannot hold) need new names first: nothing written", needed.Status == ConvertStatus.RenamesNeeded && needed.Renames.Count >= 2
                  && !Directory.Exists(Path.Combine(fresh, SaveFolder.CharactersName)) && !Directory.Exists(Path.Combine(fresh, ToolWorld.ImportStagingName)), string.Join("; ", needed.Renames.Select(n => n.Key)));
             var renames = needed.Renames.Select((n, i) => (n.Key, Name: $"Imported{i}")).ToDictionary(x => x.Key, x => x.Name);
-            var done = w.ImportOriginal(data0, renames, "Save Tool test");
+            var done = w.ImportOriginal(data0, renames, "Game Editor test");
             Check("...each given one: imported", (done.Status, done.Error), (ConvertStatus.Done, (string?)null));
             Check("...the world's characters listed, all OK, none of them a 0.1 file", (w.Characters.Count > 2, w.Characters.All(c => c.Status == ToolCharacterStatus.Ok)), (true, true));
         }

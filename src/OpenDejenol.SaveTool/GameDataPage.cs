@@ -22,7 +22,7 @@ public static class GameDataPages
 }
 
 /// <summary>
-/// The Game data page (docs/SAVE_TOOL.md, "Game data"): the game folder, and the editor of its files
+/// The Game data page (docs/GAME_EDITOR.md, "Game data"): the game folder, and the editor of its files
 /// (<see cref="GameDataEditor"/>) right on the page - its six tabs, Save and Discard edits at its foot -
 /// which edits them in place (the owner's calls, 2026-11-29 and -30: no copies of the game data, no
 /// window of its own). What cannot be written is shown with a "Read-only" banner and why: a world a
@@ -42,7 +42,7 @@ public sealed class GameDataPage : Border
     /// <summary>Why the game folder's files cannot be written, "Read-only: ..."; null when they can. Found by trying, each time the page is filled.</summary>
     internal string? ReadOnlyWhy { get; private set; }
 
-    internal const string HeldText = "Read-only: OpenDejenol (or another Save Tool) has this world open; close it first.";
+    internal const string HeldText = "Read-only: OpenDejenol (or another game editor) has this world open; close it first.";
 
     internal TextBlock BannerText { get; }
     internal Border Banner { get; }

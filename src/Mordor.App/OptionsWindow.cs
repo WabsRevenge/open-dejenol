@@ -347,7 +347,7 @@ public sealed class OptionsWindow : Window
     /// Not the original's: the Game Editor group, where the original's File Backups (lblBackup,
     /// cmdCommand(1) Backup and cmdCommand(2) Restore, FRMOPTIO.BAS:259-281, 416-420) stood (the
     /// owner's call, 2026-11-30: backups and restore are on the game editor's Backups page). Open game
-    /// editor asks, starts the game editor (the Save Tool) on this world and closes the game, so the
+    /// editor asks, starts the game editor on this world and closes the game, so the
     /// editor finds the world free (<see cref="GameEditorLaunch"/>); the title does the closing
     /// (<see cref="OpenedEditor"/>). From the main menu only, as Backup and Restore were.
     /// </summary>

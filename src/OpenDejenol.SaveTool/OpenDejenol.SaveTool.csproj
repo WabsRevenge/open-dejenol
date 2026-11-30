@@ -1,21 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    The OpenDejenol Save Tool (docs/SAVE_TOOL.md; docs/design/SAVES-0.2.md 10): open a world, list its
-    characters, rename one, clear a review, read a character's history, check the world, convert.
+    The OpenDejenol Game Editor (docs/GAME_EDITOR.md; docs/design/SAVES-0.2.md 10): open a world, edit
+    its characters, world and game data, read a character's history, take and restore backups, convert.
     A program of its own beside the game, sharing its runtime files: Mordor.Core only, not the game
     (Mordor.App), and the game's own .NET and Avalonia versions - the tool's checks hold the
-    packages to the game's, and tools/publish-savetool.sh the published files.
+    packages to the game's, and tools/publish-game-editor.sh the published files.
   -->
 
   <Import Project="..\OpenDejenol.SaveTool.Shared.props" />
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>OpenDejenol.SaveTool</AssemblyName>
+    <AssemblyName>OpenDejenol.GameEditor</AssemblyName>
     <RootNamespace>OpenDejenol.SaveTool</RootNamespace>
-    <AssemblyTitle>OpenDejenol Save Tool</AssemblyTitle>
-    <Description>OpenDejenol Save Tool - renames, checks and converts OpenDejenol's saves</Description>
+    <AssemblyTitle>OpenDejenol Game Editor</AssemblyTitle>
+    <Description>OpenDejenol Game Editor - edits, checks and converts OpenDejenol's saves and game data</Description>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- the game's own icon (the port's, not Mordor's): the exe's, and every window's -->

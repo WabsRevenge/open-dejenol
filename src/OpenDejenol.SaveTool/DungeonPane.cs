@@ -10,7 +10,7 @@ using Mordor.Core.Storage.Tool;
 namespace OpenDejenol.SaveTool;
 
 /// <summary>
-/// The game data editor's Dungeon tab (docs/SAVE_TOOL.md, "Game data"): MDATA11 through
+/// The game data editor's Dungeon tab (docs/GAME_EDITOR.md, "Game data"): MDATA11 through
 /// <see cref="DungeonTable"/>. A level is drawn on the automap's grid as the file lays it out; a square
 /// chosen shows its features as boxes to tick (Floor's bits, in <see cref="AutomapGrid.Words"/>' words)
 /// and its room, whose spawn kinds and lair follow; the level's teleporters and chutes are listed, a

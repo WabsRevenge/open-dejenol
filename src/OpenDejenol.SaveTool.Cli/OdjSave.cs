@@ -10,7 +10,7 @@ using Mordor.Core.Storage.Tool;
 namespace OpenDejenol.SaveTool.Cli;
 
 /// <summary>
-/// <c>odj-save</c> (docs/SAVE_TOOL.md; docs/design/SAVES-0.2.md 10.3). Every command reads its source
+/// <c>odj-save</c> (docs/GAME_EDITOR.md; docs/design/SAVES-0.2.md 10.3). Every command reads its source
 /// and never writes it; <c>convert</c> writes only into an empty folder or a new zip.
 /// </summary>
 public static class OdjSave
@@ -23,7 +23,7 @@ public static class OdjSave
         ?? typeof(OdjSave).Assembly.GetName().Version?.ToString() ?? "";
 
     public const string Usage =
-        "odj-save: OpenDejenol's saves converter, checker and inspector (docs/SAVE_TOOL.md)\n"
+        "odj-save: OpenDejenol's saves converter, checker and inspector (docs/GAME_EDITOR.md)\n"
         + "\n"
         + "  odj-save convert --to 0.2|0.1|original <source> <dest> [--game <game folder>]\n"
         + "                   [--rename <id, 0.1 file or MDATA4.MDR record N>=<name> ...] [--report <report.json>]\n"

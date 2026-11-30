@@ -5,7 +5,7 @@ using Mordor.Core.Storage.Log;
 namespace Mordor.Core.Storage.Tool;
 
 /// <summary>
-/// A character as the Save Tool's editor changes it (docs/SAVE_TOOL.md, "The editor"): its stats, gold,
+/// A character as the game editor's editor changes it (docs/GAME_EDITOR.md, "The editor"): its stats, gold,
 /// guilds and levels, pack, bank, location, ailments and companions, read from the replayed state by
 /// the game's own loader (<see cref="Character.FromSaveText"/>), changed here, and saved by
 /// <see cref="ToolWorld.SaveCharacter"/>. Only the parts that changed are written, each as the game's
@@ -200,7 +200,7 @@ public sealed class CharacterDraft
     private static bool Same(JNode? a, JNode? b) => a == null ? b == null : b != null && a.DeepEquals(b);
 
     /// <summary>
-    /// What the editor refuses in the parts that changed (docs/SAVE_TOOL.md, "The editor's rules"): only
+    /// What the editor refuses in the parts that changed (docs/GAME_EDITOR.md, "The editor's rules"): only
     /// what the game could not load or the save cannot hold - a race, guild, item or creature the game
     /// data does not have, a square off the level, a slot the character does not have. The game world's
     /// own rules (a race's stats, a guild's door, an item's alignments, a worn item, solid rock) are the

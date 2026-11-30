@@ -3900,7 +3900,7 @@ in the original's "Sorry!" box. **Live** (step 6b of the 0.2 saves work): Create
 name with `NameRules.Clean` and refuses in `NameRules.Box`'s boxes, the name box swallows a typed `"`
 as the original's does, and a name is taken when any character in the saves folder has the same one
 (`NameRules.Same`), one not loaded included. A stored name the rules would not store as it is (a file
-made or edited by hand) stops the game at its start, named in one box, until the Save Tool renames it. Checked
+made or edited by hand) stops the game at its start, named in one box, until the game editor renames it. Checked
 by the scripted playthrough (the refusals word for word at Create) and `selfcheck`.
 
 **Guildmasters by id from 0.2 - DEVIATION, decided for 0.2 (2026-11-28).** The original knows a
@@ -3944,7 +3944,7 @@ were upgraded (0.2 cannot play 0.1 files, so there is nothing to choose). The co
 the title says so and closes, nothing changed. A character whose name the rules of 0.2 refuse (above), two characters
 whose names differ only in case, and a character whose 0.1 file was also a world or mod file's are
 not converted (changed 2026-11-29, the owner's call; before, they were converted and held back):
-each stays its 0.1 file in `characters/`, for the Save Tool's Upgrade. While `characters/` holds a
+each stays its 0.1 file in `characters/`, for the game editor's Upgrade. While `characters/` holds a
 0.1 file, a name clash or a corrupted file, the game does not start: one box at the title names
 them and offers to open the game editor (Open game editor or Close), and the game closes, writing nothing. A body carried from
 another world (its id no character of this one) is not carried. None of it changes a rule of play.
@@ -6147,9 +6147,9 @@ rest still follows.
 - Port necessity: the frame's scroll range holds still while a window's resize grip is held, as it already did for a
   title-bar drag, so shrinking the window that sets the range cannot move the others under the pointer.
 
-**No Save Tool button on the main menu - 2026-11-29.** A "Save Tool..." button was added to frmMenu on 2026-11-28
-and taken out the next day (the owner: it does not look good there). The Save Tool is started on its own, beside the
-game (docs/SAVE_TOOL.md); frmMenu is as before.
+**No game editor button on the main menu - 2026-11-29.** A "Save Tool..." button (the game editor's name then) was added to frmMenu on 2026-11-28
+and taken out the next day (the owner: it does not look good there). The game editor is started from Options or on its own, beside the
+game (docs/GAME_EDITOR.md); frmMenu is as before.
 
 **The port's own: the menu waits for the mods - 2026-10-30.** With a mod hooking `MainMenuOpened` (API version 17;
 docs/MODDING.md), the main menu's buttons but Exit are off while its hook runs, and the status line under them
@@ -7414,7 +7414,7 @@ comes back on the way out. Checked by selfcheck (MusicChecks).
 
 ## Playing on edited game data (from 0.2)
 
-A player may edit the game data in the game folder with the Save Tool (docs/GAME_FILES.md, "Game
+A player may edit the game data in the game folder with the game editor (docs/GAME_FILES.md, "Game
 data"). This is not a departure in the rules: the port plays whatever the data says, as the original
 played whatever MDATA files were in its folder - which is how the community's own edits, made with
 Wabbit's Editor, were played. Every rule of this document holds on edited files as on the shipped
@@ -7429,7 +7429,7 @@ A departure, the owner's call. The original's Options window has **File Backups*
 ...", **Backup** and **Restore** (cmdCommand(1) and (2), FRMOPTIO.BAS:259-281, 416-420; fn0662,
 MAINMOD.BAS:954-1046), copying the saves files to a folder the player picks and back. The port no
 longer has them. In their place stands **Open game editor**, from the main menu only as Backup and
-Restore were: it starts the game editor (the Save Tool) on this world and closes the game, so the
+Restore were: it starts the game editor on this world and closes the game, so the
 editor finds the world free. Backups and restore are the game editor's **Backups** page: the game's own
 daily backup taken on the player's word, and any backup put back. The 0.2 world's automatic daily
 and event backups are untouched (docs/GAME_FILES.md, "Backups"). The same button is offered by the

@@ -4,7 +4,7 @@
     `dotnet test` for the existing suites: each test runs one of them (Mordor.Tests selfcheck, mods,
     citations; Mordor.UiCheck) as its own process against the game folder in MORDOR_GAMEDIR, and
     fails on a non-zero exit or any FAIL line. Without MORDOR_GAMEDIR every test is skipped, saying
-    why - but the Save Tool's (OpenDejenol.SaveTool.Check), which needs no game folder and runs
+    why - but the game editor's (OpenDejenol.SaveTool.Check), which needs no game folder and runs
     anywhere. tools/check.sh stays the full gate (docs/TOOLS.md).
   -->
 

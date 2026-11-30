@@ -21,10 +21,10 @@ it: pass the game folder as the first argument. None of it opens a window on scr
     Mordor.sln
     src/      Mordor.Core (the rules, no UI), Mordor.Modding (the mod API and loader),
               Mordor.App (the program, OpenDejenol.exe), Mods/ (the bundled mods, ShipMods.targets),
-              OpenDejenol.SaveTool and OpenDejenol.SaveTool.Cli (the Save Tool and odj-save, docs/SAVE_TOOL.md)
+              OpenDejenol.SaveTool and OpenDejenol.SaveTool.Cli (the game editor and odj-save, docs/GAME_EDITOR.md)
     tests/    Mordor.Tests, Mordor.UiCheck, Mordor.Tests.Runner, OpenDejenol.SaveTool.Check
     tools/    Mordor.Tools, NeRes, NameMap, VbToCs, check.sh, gen-mazeselect.sh, pack-release.sh,
-              pack-macos.sh, publish-savetool.sh
+              pack-macos.sh, publish-game-editor.sh
     docs/     this and the rest
     .github/workflows/   CI (build and test) and the release from a tag (docs/RELEASING.md)
     .config/dotnet-tools.json   the pinned Velopack CLI (vpk) the release packs with
@@ -40,8 +40,8 @@ Mordor.Tests) is the nearest folder above the build that holds `Mordor.sln`.
 1. `Mordor.Tools gamefolder` - the folder as the app's start sees it; with no Mordor to play it stops there;
 2. `Mordor.Tests selfcheck` - every number that has a source to be checked against;
 3. `Mordor.Tests mods` - the mod system and the bundled mods;
-3b. `OpenDejenol.SaveTool.Check` - the Save Tool and odj-save: their library, the command line,
-    their windows headless and their packaging (docs/SAVE_TOOL.md; no game folder needed);
+3b. `OpenDejenol.SaveTool.Check` - the game editor and odj-save: their library, the command line,
+    their windows headless and their packaging (docs/GAME_EDITOR.md; no game folder needed);
 4. `Mordor.UiCheck` - the windows, headless;
 5. the sweep - every tool below not marked otherwise, and `Mordor.Tests citations`, for a crash
    (the list is the tools' own table: `Mordor.Tools --sweep-list`);

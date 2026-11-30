@@ -18,7 +18,7 @@ using static SaveToolCheck.Checks;
 namespace SaveToolCheck;
 
 /// <summary>
-/// The Game data page and its editors (docs/SAVE_TOOL.md, "Game data"), headless, on a 0.2 world and
+/// The Game data page and its editors (docs/GAME_EDITOR.md, "Game data"), headless, on a 0.2 world and
 /// the invented FixtureGame in a game folder of its own: the page shows the game folder and its five
 /// tables, with no list, Play on this or name box (there are no copies, 2026-11-29); in each table a
 /// field edited and saved in place, the file read back by the game's own MdrLoader with that value and

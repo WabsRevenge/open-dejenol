@@ -24,7 +24,7 @@ internal static class ApiChecks
 
     public static ToolOptions Options(string? gameDir = null, bool readOnly = false) => new()
     {
-        By = "Save Tool test",
+        By = "Game Editor test",
         Clock = () => Now,
         GameDir = gameDir,
         ReadOnly = readOnly,
@@ -32,7 +32,7 @@ internal static class ApiChecks
 
     public static void Run(string scratch)
     {
-        Section("the Save Tool's library: a 0.2 world listed, renamed, checked and read back (Mordor.Core Storage/Tool)");
+        Section("the game editor's library: a 0.2 world listed, renamed, checked and read back (Mordor.Core Storage/Tool)");
         var tw = TestWorld.Make(Path.Combine(scratch, "api-world"));
         string dir = tw.Dir;
 
@@ -118,7 +118,7 @@ internal static class ApiChecks
             var root = doc.RootElement;
             Check("...cause \"edited in Save Tool\"", root.GetProperty("cause").GetString(), "edited in Save Tool");
             Check("...detail \"renamed\"", root.GetProperty("detail").GetString(), "renamed");
-            Check("...by the tool", root.GetProperty("by").GetString(), "Save Tool test");
+            Check("...by the tool", root.GetProperty("by").GetString(), "Game Editor test");
             Check("...its change the name alone", root.GetProperty("set").GetRawText(), "{\"Name\":\"Aldwin\"}");
             Check("...at the tool's time", root.GetProperty("time").GetString(), "2026-11-28T12:00:00.000Z");
         }
@@ -267,15 +267,15 @@ internal static class ApiChecks
         True("every direction of 10.3 has its converter from the start (BuiltInConverters)", BuiltInConverters.All.All(c => WorldConverters.Find(c.From, c.To) == c) && BuiltInConverters.All.Count == 5);
         var launch = SaveToolLaunch.ToolStart(scratch, dir, 1234, appImage: null, windows: true);
         Check("the game finds no tool where there is none", launch, null);
-        File.WriteAllText(Path.Combine(scratch, "OpenDejenol.SaveTool.exe"), "");
+        File.WriteAllText(Path.Combine(scratch, "OpenDejenol.GameEditor.exe"), "");
         launch = SaveToolLaunch.ToolStart(scratch, dir, 1234, appImage: null, windows: true);
         Check("...and starts the one beside it on the world, waiting for the game", launch == null ? null : string.Join(" ", new[] { Path.GetFileName(launch.FileName) }.Concat(launch.ArgumentList)),
-              $"OpenDejenol.SaveTool.exe --world {dir} --wait-for 1234");
+              $"OpenDejenol.GameEditor.exe --world {dir} --wait-for 1234");
         string appImage = Path.Combine(scratch, "OpenDejenol.Game.AppImage");
         File.WriteAllText(appImage, "");
         launch = SaveToolLaunch.ToolStart(scratch, dir, 1234, appImage, windows: false);
-        Check("...or, from an AppImage, the AppImage with --save-tool, so the tool has its own mount", launch == null ? null : string.Join(" ", new[] { Path.GetFileName(launch.FileName) }.Concat(launch.ArgumentList)),
-              $"OpenDejenol.Game.AppImage --save-tool --world {dir} --wait-for 1234");
+        Check("...or, from an AppImage, the AppImage with --game-editor, so the tool has its own mount", launch == null ? null : string.Join(" ", new[] { Path.GetFileName(launch.FileName) }.Concat(launch.ArgumentList)),
+              $"OpenDejenol.Game.AppImage --game-editor --world {dir} --wait-for 1234");
         Check("the game's other starts are not the tool's", SaveToolLaunch.Dispatch(new[] { "--something" }, scratch), null);
     }
 

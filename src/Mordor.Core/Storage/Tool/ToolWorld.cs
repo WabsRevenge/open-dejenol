@@ -4,13 +4,13 @@ using Mordor.Core.Storage.Log;
 
 namespace Mordor.Core.Storage.Tool;
 
-/// <summary>How the Save Tool opens a world.</summary>
+/// <summary>How the game editor opens a world.</summary>
 public sealed class ToolOptions
 {
     /// <summary>Opened read-only even when it could be written.</summary>
     public bool ReadOnly { get; init; }
-    /// <summary>Written as <c>by</c> on the records the tool appends: "Save Tool 0.2.0".</summary>
-    public string By { get; init; } = "Save Tool";
+    /// <summary>Written as <c>by</c> on the records the tool appends: "Game Editor 0.2.0".</summary>
+    public string By { get; init; } = "Game Editor";
     /// <summary>The clock a record's time is read from (a test puts its own).</summary>
     public Func<DateTime> Clock { get; init; } = () => DateTime.UtcNow;
     /// <summary>The player's Mordor folder, for a 0.1 source's races and guilds (MDATA1); none needed for a 0.2 world.</summary>
@@ -67,7 +67,7 @@ public sealed class EditResult
 }
 
 /// <summary>
-/// A world open in the Save Tool (docs/design/SAVES-0.2.md 10.2): a 0.2 saves folder read-write, or
+/// A world open in the game editor (docs/design/SAVES-0.2.md 10.2): a 0.2 saves folder read-write, or
 /// read-only - a zip, a 0.1 folder, a world another program has open (<c>world.lock</c>), or one asked
 /// for read-only. No write takes a backup (the player takes one on the Backups page, <see cref="TakeBackup"/>); each goes
 /// through the game's own writers: a character's change is one record appended to its log
@@ -90,7 +90,7 @@ public sealed partial class ToolWorld : IDisposable
     public bool ReadOnly { get; private set; }
     /// <summary>Why the world is read-only, for the banner; null when it is not.</summary>
     public string? ReadOnlyReason { get; private set; }
-    /// <summary>Read-only because another program (OpenDejenol, or another Save Tool) holds its <c>world.lock</c>.</summary>
+    /// <summary>Read-only because another program (OpenDejenol, or another game editor) holds its <c>world.lock</c>.</summary>
     public bool HeldByOther { get; private set; }
     public int Format { get; private set; }
     public string WrittenBy { get; private set; } = "";
@@ -158,7 +158,7 @@ public sealed partial class ToolWorld : IDisposable
 
     /// <summary>The banner over a world another program has open.</summary>
     public static string LockedText(WorldLock.Holder h) =>
-        $"It is open in another program ({h.Describe()}): OpenDejenol, or another Save Tool. "
+        $"It is open in another program ({h.Describe()}): OpenDejenol, or another game editor. "
         + "It is shown read-only. Close that program, then open the world again to make changes.";
 
     /// <summary>Everything read again from the source (after a write, or to see a change made elsewhere).</summary>

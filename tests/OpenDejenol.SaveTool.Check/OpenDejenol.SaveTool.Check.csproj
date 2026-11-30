@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    The Save Tool's checks (docs/SAVE_TOOL.md): its library in Mordor.Core, odj-save, its windows in
+    The game editor's checks (docs/GAME_EDITOR.md): its library in Mordor.Core, odj-save, its windows in
     Avalonia's headless platform, and its packaging. Needs no game folder; run by tools/check.sh and,
     under `dotnet test`, by Mordor.Tests.Runner.
   -->

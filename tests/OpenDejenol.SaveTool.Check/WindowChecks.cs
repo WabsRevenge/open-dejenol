@@ -16,7 +16,7 @@ using static SaveToolCheck.Checks;
 namespace SaveToolCheck;
 
 /// <summary>
-/// The Save Tool's windows in Avalonia's headless platform, with the tool's own application (its
+/// The game editor's windows in Avalonia's headless platform, with the tool's own application (its
 /// Fluent theme and accent): the main window on a 0.2 world, read-only on a locked one and on 0.1
 /// saves; the history of a character and of a corrupted log, "as-of" and Show file; the check's
 /// findings above the list, without asking; the convert box. Each drawn in
@@ -86,7 +86,7 @@ internal static class WindowChecks
 
     public static void Run(string scratch, string? shots)
     {
-        Section("the Save Tool's windows, headless, in Light and Dark (OpenDejenol.SaveTool)");
+        Section("the game editor's windows, headless, in Light and Dark (OpenDejenol.SaveTool)");
         _shots = shots;
         Setup();
 

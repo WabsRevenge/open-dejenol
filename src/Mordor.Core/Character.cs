@@ -1763,7 +1763,7 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// A saved character read for play from its log, <c>characters/&lt;id&gt;.jsonl</c>
     /// (Storage.CharacterFiles.Load): replayed, a torn last line set aside, and refused
     /// (Storage.CharacterHeldBackException) when the log is corrupted or the character waits for the
-    /// Save Tool.
+    /// game editor.
     /// </summary>
     public static Character Load(string path) => Storage.CharacterFiles.Load(path);
 

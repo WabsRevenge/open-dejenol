@@ -29,7 +29,7 @@ public sealed class CheckReport
 }
 
 /// <summary>
-/// The Save Tool's check (docs/design/SAVES-0.2.md 10.3, <c>odj-save check</c>): names, ids, checksums,
+/// The game editor's check (docs/design/SAVES-0.2.md 10.3, <c>odj-save check</c>): names, ids, checksums,
 /// logs and references, read only. For a 0.2 world: every character's log replayed and its name held to
 /// the name rules and the others' names; every binary world file's header, checksum and payload read
 /// as the game reads it; the roster, the parties, the guildmasters and the carried bodies pointing at
