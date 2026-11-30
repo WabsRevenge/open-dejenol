@@ -24,8 +24,10 @@ public sealed class WorldPage : DockPanel
 
     internal ComboBox MapLevel { get; private set; } = null!;
     internal AutomapGrid Grid { get; private set; } = null!;
+    internal TextBlock SquareText { get; private set; } = null!;
     internal ComboBox RoomLevel { get; private set; } = null!;
-    internal ListBox RoomList { get; private set; } = null!;
+    internal AutomapGrid RoomGrid { get; private set; } = null!;
+    internal TextBlock RoomText { get; private set; } = null!;
     internal ListBox StoreList { get; private set; } = null!;
     internal ListBox LibraryList { get; private set; } = null!;
     internal ListBox HallList { get; private set; } = null!;
@@ -79,6 +81,7 @@ public sealed class WorldPage : DockPanel
         MapLevel = EditorUi.Combo(levels, l => $"Level {l}", 140);
         Grid = new AutomapGrid();
         var square = ToolUi.Text("", ToolPalette.Muted, wrap: true);
+        SquareText = square;
         var clearSquare = EditorUi.Small("Clear square", () =>
         {
             if (MapLevel.SelectedItem is not int l || Grid.Chosen is not (int x, int y)) return;
@@ -104,7 +107,9 @@ public sealed class WorldPage : DockPanel
             if (Grid.View is not AutomapView v || Grid.Chosen is not (int x, int y)) { square.Text = Grid.View is AutomapView w ? $"{w.Width} by {w.Height}: {w.Explored.Count} squares explored. Click a square." : ""; return; }
             int i = y * v.Width + x;
             square.Text = $"({x}, {y}): " + (v.Holds(i)
-                ? $"{(v.Explored.Contains(i) ? "explored" : "not explored")}{(v.Seen.TryGetValue(i, out long f) ? ", recorded flags 0x" + f.ToString("X", CultureInfo.InvariantCulture) : "")}{(v.Noticed.TryGetValue(i, out var n) ? ", worked out: " + string.Join(" ", n) : "")}"
+                ? $"{(v.Explored.Contains(i) ? "explored" : "not explored")}"
+                  + (v.Seen.TryGetValue(i, out long f) && AutomapGrid.Words(f) is { Length: > 0 } mapped ? $"\nmapped: {mapped}" : "")
+                  + (v.Noticed.TryGetValue(i, out var n) && AutomapGrid.Words(n.Aggregate(0L, (a, b) => a | (1L << b))) is { Length: > 0 } worked ? $"\nworked out: {worked}" : "")
                 : "nothing recorded");
         }
         MapLevel.SelectionChanged += (_, _) => { Grid.Chosen = null; ShowMap(); };
@@ -115,53 +120,95 @@ public sealed class WorldPage : DockPanel
             Width = 230,
             Spacing = 8,
             Margin = new Thickness(10, 0, 0, 0),
-            Children = { MapLevel, square, EditorUi.Row(clearSquare, clearLevel),
-                         ToolUi.Text("The automap is the world's, shared by every character. Clearing forgets what was mapped; the dungeon itself is not changed.", ToolPalette.Muted, wrap: true) },
+            Children = { MapLevel, square, EditorUi.Row(clearSquare, clearLevel) },
         };
         var d = new DockPanel();
         SetDock(side, Dock.Right);
         d.Children.Add(side);
-        d.Children.Add(new ScrollViewer { Content = Grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
+        // the map fills what the page leaves it, its squares as large as fit (it grows and shrinks with the window)
+        d.Children.Add(Grid);
         return d;
     }
 
     // ------------------------------------------------------------------ rooms
 
-    internal sealed record RoomRow(int Area, RoomRecord Room, string Standing, string Gold, string Chest);
-
+    /// <summary>
+    /// Rooms: the level as MDATA11 lays it out, on the automap's grid - every wall and door, the rooms
+    /// the game holds something for (monsters standing, gold, a chest) shaded; a click chooses the room
+    /// of that square, its squares lit, and says what it holds. Clear room forgets the room's record.
+    /// </summary>
     private Control RoomsTab()
     {
-        var levels = _world.DungeonLevels();
+        var floors = Data?.Floors ?? Array.Empty<Floor>();
+        var levels = Enumerable.Range(1, floors.Count).ToList();
         RoomLevel = EditorUi.Combo(levels, l => $"Level {l}", 140);
-        var (panel, list) = EditorUi.Table<RoomRow>(new GridLength[] { new(60), new(1, GridUnitType.Star), new(80), new(190) }, new[] { "Room", "Standing", "Gold", "Chest" },
-            r => new Control[] { ToolUi.Text(r.Area.ToString(CultureInfo.InvariantCulture)), ToolUi.Text(r.Standing, wrap: true), ToolUi.Text(r.Gold, ToolPalette.Muted), ToolUi.Text(r.Chest, ToolPalette.Muted) });
-        RoomList = list;
-        var tally = ToolUi.Text("", ToolPalette.Muted);
+        RoomGrid = new AutomapGrid { ShadeSeen = false };
+        RoomText = ToolUi.Text("", ToolPalette.Muted, wrap: true);
+        List<(int Area, RoomRecord Room)> rooms = new();
+        int? chosenArea = null;
+
+        string Holds(RoomRecord r) => string.Join("\n", new[]
+        {
+            r.AnyStanding ? "standing: " + string.Join(", ", r.Foes.Where(f => f.GroupCount > 0).Select(f => $"{f.GroupCount} {Monster(f.Ref)}")) : null,
+            r.Gold == 0 ? null : "gold: " + CharacterDraft.Money(r.Gold),
+            r.TreasureClass == 0 && r.ChestTrap == 0 && r.ChestLock == 0 ? null : $"a chest: class {r.TreasureClass}, trap {r.ChestTrap}, lock {r.ChestLock}",
+        }.Where(s => s != null));
+
+        void ShowRoom()
+        {
+            if (RoomLevel.SelectedItem is not int l || Data?.Level(l) is not Floor f || chosenArea is not int a)
+            {
+                RoomGrid.Highlight = null;
+                RoomText.Text = Data == null ? "Choose the game folder (Game folder...) to see the levels." : RoomGrid.View == null ? "" : $"{rooms.Count} room{(rooms.Count == 1 ? "" : "s")} hold something now. Click a square.";
+                return;
+            }
+            var squares = Enumerable.Range(0, f.Width * f.Height).Where(i => f.Fields[i].AreaId == a).ToHashSet();
+            RoomGrid.Highlight = squares;
+            var held = rooms.FirstOrDefault(r => r.Area == a).Room;
+            string what = held == null ? "" : Holds(held);
+            RoomText.Text = $"Room {a}, {squares.Count} square{(squares.Count == 1 ? "" : "s")}\n" + (what.Length > 0 ? what : "nothing here now");
+        }
         void Show()
         {
-            if (RoomLevel.SelectedItem is not int l) { list.ItemsSource = null; tally.Text = levels.Count == 0 ? "No level's rooms are written yet." : ""; return; }
-            var rooms = _world.Rooms(l, out int? t, out string? error);
+            chosenArea = null;
+            if (RoomLevel.SelectedItem is not int l || Data?.Level(l) is not Floor f) { RoomGrid.View = null; RoomGrid.Marked = null; ShowRoom(); return; }
+            rooms = _world.Rooms(l, out _, out string? error);
             if (error != null) EditorUi.Say(Verdict, error, ToolPalette.Maroon);
-            tally.Text = $"{rooms.Count} room{(rooms.Count == 1 ? "" : "s")} written" + (t is int n ? $"; the level's tally is {n}" : "");
-            list.ItemsSource = rooms.Select(r => new RoomRow(r.Area, r.Room,
-                r.Room.AnyStanding ? string.Join(", ", r.Room.Foes.Where(f => f.GroupCount > 0).Select(f => $"{f.GroupCount} {Monster(f.Ref)}")) : "nobody",
-                r.Room.Gold == 0 ? "" : CharacterDraft.Money(r.Room.Gold),
-                r.Room.TreasureClass == 0 && r.Room.ChestTrap == 0 && r.Room.ChestLock == 0 ? "" : $"class {r.Room.TreasureClass}, trap {r.Room.ChestTrap}, lock {r.Room.ChestLock}")).ToList();
+            var seen = new Dictionary<int, long>();
+            for (int i = 0; i < f.Width * f.Height; i++) seen[i] = f.Fields[i].Flags;
+            RoomGrid.View = new AutomapView(l, f.Width, f.Height, new HashSet<int>(), seen, new Dictionary<int, IReadOnlyList<int>>());
+            var held = rooms.Select(r => r.Area).ToHashSet();
+            RoomGrid.Marked = Enumerable.Range(0, f.Width * f.Height).Where(i => held.Contains(f.Fields[i].AreaId)).ToHashSet();
+            RoomGrid.Chosen = null;
+            ShowRoom();
         }
+        RoomGrid.ChosenChanged += () =>
+        {
+            chosenArea = RoomGrid.Chosen is (int x, int y) && RoomLevel.SelectedItem is int l && Data?.Level(l) is Floor f ? f.AreaIdAt(x, y) : null;
+            ShowRoom();
+        };
         RoomLevel.SelectionChanged += (_, _) => Show();
         var clear = EditorUi.Small("Clear room", () =>
         {
-            if (RoomLevel.SelectedItem is not int l || list.SelectedItem is not RoomRow r) return;
-            Said(_world.ClearRoom(l, r.Area), $"Room {r.Area} of level {l} is as a room never visited: the game fills it afresh when it is next entered.");
+            if (RoomLevel.SelectedItem is not int l || chosenArea is not int a) return;
+            Said(_world.ClearRoom(l, a), $"Room {a} of level {l} is as a room never visited: the game fills it afresh when it is next entered.");
+            var keep = RoomGrid.Chosen;
             Show();
+            RoomGrid.Chosen = keep;
         });
         clear.IsEnabled = !_world.ReadOnly;
         if (levels.Count > 0) RoomLevel.SelectedIndex = 0; else Show();
-        var top = EditorUi.Row(RoomLevel, tally);
-        top.Margin = new Thickness(0, 0, 0, 6);
-        var d = WithFoot(panel, EditorUi.Row(clear, ToolUi.Text("Clearing a room takes away its record: its monsters, chest and the time it was emptied.", ToolPalette.Muted)));
-        SetDock(top, Dock.Top);
-        d.Children.Insert(0, top);
+        var side = new StackPanel
+        {
+            Width = 230,
+            Spacing = 8,
+            Margin = new Thickness(10, 0, 0, 0),
+            Children = { RoomLevel, RoomText, clear },
+        };
+        var d = new DockPanel();
+        SetDock(side, Dock.Right);
+        d.Children.Add(side);
+        d.Children.Add(RoomGrid);
         return d;
     }
 
@@ -207,12 +254,15 @@ public sealed class WorldPage : DockPanel
         });
     }
 
-    internal sealed record PenRow(int Ref, string Name, ItemAlignment Align, int Count);
+    /// <summary>A creature's line of the pens: how many are penned Good, Neutral and Evil.</summary>
+    internal sealed record PenRow(int Ref, string Name, int[] Counts);
+
+    private static readonly ItemAlignment[] PenAlignments = { ItemAlignment.Good, ItemAlignment.Neutral, ItemAlignment.Evil };
 
     private Control PensTab()
     {
-        var (panel, list) = EditorUi.Table<PenRow>(new GridLength[] { new(1, GridUnitType.Star), new(100), new(60) }, new[] { "Creature", "Alignment", "Penned" },
-            r => new Control[] { ToolUi.Text(r.Name), ToolUi.Text(r.Align.ToString(), ToolPalette.Muted), ToolUi.Text(r.Count.ToString(CultureInfo.InvariantCulture)) });
+        var (panel, list) = EditorUi.Table<PenRow>(new GridLength[] { new(1, GridUnitType.Star), new(40), new(40), new(40) }, new[] { "Creature", "G", "N", "E" },
+            r => new Control[] { ToolUi.Text(r.Name) }.Concat(r.Counts.Select(c => (Control)ToolUi.Text(c == 0 ? "" : c.ToString(CultureInfo.InvariantCulture)))).ToArray());
         PenList = list;
         var monsters = (Data?.Monsters ?? Array.Empty<Monster>()).Where(m => m.Name.Trim().Length > 0).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var picker = new Picker<Monster>(monsters, m => $"{m.Name}  (level {m.LevelFound})", "search by name", 200);
@@ -224,9 +274,11 @@ public sealed class WorldPage : DockPanel
             var pens = _world.Pens(out string? error);
             if (error != null) EditorUi.Say(Verdict, error, ToolPalette.Maroon);
             list.ItemsSource = (pens?.Entries ?? Enumerable.Empty<(int Ref, ItemAlignment Align, int Count)>())
-                .Select(e => new PenRow(e.Ref, Monster(e.Ref), e.Align, e.Count)).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Align).ToList();
+                .GroupBy(e => e.Ref)
+                .Select(g => new PenRow(g.Key, Monster(g.Key), PenAlignments.Select(a => g.Where(e => e.Align == a).Sum(e => e.Count)).ToArray()))
+                .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
-        list.SelectionChanged += (_, _) => { if (list.SelectedItem is PenRow r && Data?.MonsterAt(r.Ref) is Monster m) { picker.Chosen = m; align.SelectedItem = r.Align; count.Text = r.Count.ToString(CultureInfo.InvariantCulture); } };
+        list.SelectionChanged += (_, _) => { if (list.SelectedItem is PenRow r && Data?.MonsterAt(r.Ref) is Monster m) { picker.Chosen = m; if (align.SelectedItem is ItemAlignment a) count.Text = r.Counts[Array.IndexOf(PenAlignments, a)].ToString(CultureInfo.InvariantCulture); } };
         var set = EditorUi.Small("Set", () =>
         {
             if (picker.Chosen is not Monster m || align.SelectedItem is not ItemAlignment a || EditorUi.Int(count) is not int n) { EditorUi.Say(Verdict, "Pick a creature and its alignment, and give a count.", ToolPalette.Maroon); return; }
@@ -367,10 +419,32 @@ public sealed class WorldPage : DockPanel
 /// One level of the automap drawn square by square, north up as the game's map has it: an explored
 /// square filled, a square only seen shaded, a recorded wall or door drawn on its east or north side
 /// (the automap's own flag words, Floor's bits), the chosen square outlined. A click chooses a square.
+/// The squares are as large as the control's room allows, so the map grows and shrinks with the window.
 /// </summary>
 public sealed class AutomapGrid : Control
 {
-    public const double Cell = 14;
+    /// <summary>The smallest a square is drawn, when the room is tight.</summary>
+    public const double MinCell = 6;
+
+    /// <summary>A square's side now: the largest that fits the control's size, never below <see cref="MinCell"/>.</summary>
+    public double Cell => _view == null || Bounds.Width <= 2 || Bounds.Height <= 2 ? MinCell
+        : Math.Max(MinCell, Math.Floor(Math.Min((Bounds.Width - 2) / _view.Width, (Bounds.Height - 2) / _view.Height)));
+
+    /// <summary>
+    /// A square's flags (Floor's bits, as the automap records or works them out) in words: "wall east,
+    /// door north, stairs up". Empty when none is set.
+    /// </summary>
+    public static string Words(long flags) => string.Join(", ", FlagWords.Where(w => (flags & (1L << w.Bit)) != 0).Select(w => w.Word));
+
+    private static readonly (int Bit, string Word)[] FlagWords =
+    {
+        (Floor.WALL_EAST, "wall east"), (Floor.WALL_NORTH, "wall north"), (Floor.DOOR_EAST, "door east"), (Floor.DOOR_NORTH, "door north"),
+        (Floor.SECRET_DOOR_EAST, "secret door east"), (Floor.SECRET_DOOR_NORTH, "secret door north"),
+        (Floor.FACE_NORTH, "face north"), (Floor.FACE_EAST, "face east"), (Floor.FACE_SOUTH, "face south"), (Floor.FACE_WEST, "face west"),
+        (Floor.EXTINGUISHER, "extinguisher"), (Floor.PIT, "pit"), (Floor.STAIRS_UP, "stairs up"), (Floor.STAIRS_DOWN, "stairs down"),
+        (Floor.TELEPORTER, "teleporter"), (Floor.WATER, "water"), (Floor.QUICKSAND, "quicksand"), (Floor.ROTATOR, "rotator"),
+        (Floor.ANTIMAGIC, "anti-magic"), (Floor.ROCK, "rock"), (Floor.FOG, "fog"), (Floor.CHUTE, "chute"), (Floor.STUD, "stud"), (Floor.RESCUE, "rescue"),
+    };
     private AutomapView? _view;
     private (int X, int Y)? _chosen;
 
@@ -383,12 +457,32 @@ public sealed class AutomapGrid : Control
     public (int X, int Y)? Chosen
     {
         get => _chosen;
-        set { _chosen = value; InvalidateVisual(); }
+        set { _chosen = value; InvalidateVisual(); ChosenChanged?.Invoke(); }
     }
     public event Action? ChosenChanged;
 
+    /// <summary>Whether a square only seen (in <see cref="AutomapView.Seen"/>, not explored) is shaded: the automap's way; off for the Rooms map, whose every square is 'seen'.</summary>
+    public bool ShadeSeen { get; set; } = true;
+
+    /// <summary>Squares shaded as marked (the Rooms map: rooms the game holds something for).</summary>
+    public IReadOnlySet<int>? Marked { get => _marked; set { _marked = value; InvalidateVisual(); } }
+    private IReadOnlySet<int>? _marked;
+
+    /// <summary>Squares lit as chosen (the Rooms map: the chosen room's squares).</summary>
+    public IReadOnlySet<int>? Highlight { get => _highlight; set { _highlight = value; InvalidateVisual(); } }
+    private IReadOnlySet<int>? _highlight;
+
+    // all the room it is given, or the smallest whole map where the room is unbounded
     protected override Size MeasureOverride(Size availableSize) =>
-        _view == null ? new Size(0, 0) : new Size(_view.Width * Cell + 2, _view.Height * Cell + 2);
+        _view == null ? new Size(0, 0)
+        : new Size(double.IsInfinity(availableSize.Width) ? _view.Width * MinCell + 2 : availableSize.Width,
+                   double.IsInfinity(availableSize.Height) ? _view.Height * MinCell + 2 : availableSize.Height);
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        InvalidateVisual();
+    }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -398,12 +492,10 @@ public sealed class AutomapGrid : Control
         int x = (int)((p.X - 1) / Cell), y = _view.Height - 1 - (int)((p.Y - 1) / Cell);
         if (x < 0 || y < 0 || x >= _view.Width || y >= _view.Height) return;
         Chosen = (x, y);
-        InvalidateVisual();
-        ChosenChanged?.Invoke();
     }
 
     /// <summary>The top of row y on screen: north (y + 1) is up, as the game's map draws it.</summary>
-    private static double Top(AutomapView v, int y) => 1 + (v.Height - 1 - y) * Cell;
+    private double Top(AutomapView v, int y) => 1 + (v.Height - 1 - y) * Cell;
 
     public override void Render(DrawingContext dc)
     {
@@ -412,6 +504,8 @@ public sealed class AutomapGrid : Control
         // the game's roles only, thinned over the list's ground: explored in the Selection colour, seen in the Shadow
         var explored = new SolidColorBrush(ToolPalette.Selection.Color, ToolPalette.IsLight ? 0.4 : 0.9);
         var seenOnly = new SolidColorBrush(ToolPalette.Shadow.Color, 0.3);
+        var lit = new SolidColorBrush(ToolPalette.Warning.Color, ToolPalette.IsLight ? 0.45 : 0.6);
+        var rock = new SolidColorBrush(ToolPalette.Text.Color, ToolPalette.IsLight ? 0.55 : 0.35);
         var grid = new Pen(ToolPalette.Shadow, 0.5);
         var wall = new Pen(ToolPalette.Text, 2);
         var door = new Pen(ToolPalette.Warning, 2);
@@ -421,8 +515,10 @@ public sealed class AutomapGrid : Control
             {
                 int i = y * v.Width + x;
                 var r = new Rect(1 + x * Cell, Top(v, y), Cell, Cell);
-                if (v.Explored.Contains(i)) dc.FillRectangle(explored, r);
-                else if (v.Seen.ContainsKey(i)) dc.FillRectangle(seenOnly, r);
+                if (_highlight?.Contains(i) == true) dc.FillRectangle(lit, r);
+                else if (v.Seen.TryGetValue(i, out long sf) && (sf & (1L << Floor.ROCK)) != 0) dc.FillRectangle(rock, r);
+                else if (_marked?.Contains(i) == true || v.Explored.Contains(i)) dc.FillRectangle(explored, r);
+                else if (ShadeSeen && v.Seen.ContainsKey(i)) dc.FillRectangle(seenOnly, r);
                 dc.DrawRectangle(null, grid, r);
             }
         // walls and doors over the squares: the east side at x + 1, the north side at y (the maze's own bits)

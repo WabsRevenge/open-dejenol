@@ -183,11 +183,14 @@ go of as above; nothing is read from it.
   this world, at most three, none twice, not the leader: what the parties file holds); **Forget
   party** removes it, as unticking "remember" does.
 - **World**:
-  - *Automap*: each level as a grid, north up, explored squares filled and recorded walls and doors
-    drawn. **Clear square** forgets one square (explored, the flags recorded, what was worked out);
+  - *Automap*: each level as a grid, north up, as large as the window allows, explored squares filled
+    and recorded walls and doors drawn; a square chosen says, in words, what is mapped and worked out
+    there ("mapped: wall north, stairs up"). **Clear square** forgets one square (explored, the flags recorded, what was worked out);
     **Clear level** empties the level, keeping its file and size, as the game writes a level it has
     nothing for.
-  - *Rooms*: each level's room records (who stands there, gold, chest). **Clear room** removes the
+  - *Rooms*: each level as MDATA11 lays it out, on the automap's grid (every wall and door, rock
+    filled), the rooms the game holds something for shaded; a square chosen lights its room and says
+    what it holds (who stands there, gold, a chest) or "nothing here now". **Clear room** removes the
     record, so the room reads as never visited and the game fills it afresh when it is next entered;
     the level's tally is left as it is.
   - *Store*: the shelves by item and alignment. **Set** a count: an item of MDATA3, any alignment (an
@@ -198,7 +201,7 @@ go of as above; nothing is read from it.
     with (`HallRecords.Fresh`).
   - *Guildmasters*: who holds each guild, by id, by name only, or the seeded master. **Put back** gives
     the guild its seeded master again, with the guild log's line, as a deleted master's seat gets.
-  - *Pens*: the Confinement's pens. **Set** a count: a creature of MDATA5, Good, Neutral or Evil (any
+  - *Pens*: the Confinement's pens, a line a creature with its Good, Neutral and Evil counts. **Set** a count: a creature of MDATA5, Good, Neutral or Evil (any
     of the three, whatever the creature's own), any count from 0. Unaligned is refused: the game moves
     such a pen to the creature's own alignment when it loads (`Confinement.RepairUnaligned`).
   - *Guild log*: its lines. **Remove line** removes one.
