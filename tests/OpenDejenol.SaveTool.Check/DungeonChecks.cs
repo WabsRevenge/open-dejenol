@@ -71,6 +71,12 @@ internal static class DungeonChecks
               string.Join(" ", DungeonTable.FromBytes(before).Levels.Select(l => $"{l.Width}x{l.Height}/{l.TeleporterSlots}/{l.ChuteSlots}")),
               string.Join(" ", MdrLoader.LoadDungeon(mdata11).Select(f => $"{f.Width}x{f.Height}/{f.Teleporters.Count}/{f.Chutes.Count}")));
         Check("...an unchanged dungeon's bytes the file's", DungeonTable.FromBytes(before).Bytes().AsSpan().SequenceEqual(before), true);
+        // the game's own MDATA11 ends 14 bytes into its last record (the last chute slot of level 15): the
+        // loader reads what is missing as zeros, and so does the editor; it keeps the file that long
+        byte[] cut = before[..^14];
+        var shortTable = DungeonTable.FromBytes(cut);
+        Check("a file that ends part way through its last record: read, the missing bytes zeros, its length kept",
+              $"{shortTable.Levels.Count} {shortTable.Bytes().Length}", $"{DungeonTable.FromBytes(before).Levels.Count} {cut.Length}");
 
         // the same edits made over the bytes read, to hold the saved file to byte for byte
         var expected = DungeonTable.FromBytes(before);
@@ -101,7 +107,7 @@ internal static class DungeonChecks
             Check("...pit ticked: in the bytes, the map drawn from them, Save on", (d.Table.Flags(1, 2, 2) == expected.Flags(1, 2, 2), d.Map.View!.Seen[2 * d.Table.Levels[0].Width + 2] == expected.Flags(1, 2, 2), ed.SaveButton.IsEnabled), (true, true, true));
             int roomWas = d.Table.AreaId(1, 2, 2);
             int roomNow = roomWas == 4 ? 3 : 4;
-            Check("...its room: shown, \"Integer [0, 200]\" beside it", (d.RoomBox.Text, d.RoomHint.Text), ((string?)roomWas.ToString(), (string?)"Integer [0, 200]"));
+            Check("...its room: shown, \"integer [0, 200]\" beside it", (d.RoomBox.Text, d.RoomHint.Text), ((string?)roomWas.ToString(), (string?)"integer [0, 200]"));
             Check("...a room the level has no record for: refused, kept in its box, Save off", (d.SetRoom("201"), d.HasRefused, ed.SaveButton.IsEnabled),
                   ((string?)"A room is 0 to 200: the level holds 201 room records.", true, false));
             Check("...not a number: refused", d.SetRoom("x"), "The room is a whole number.");
@@ -141,7 +147,7 @@ internal static class DungeonChecks
             Check("...sent to (20, 13) on level 3: Set", d.SetTeleporter(), true);
             expected.SetTeleporter(2, 0, new DungeonTable.Teleporter(9, 17, 21, 14, 3));
             d.TeleporterBoxes[0].Text = "99999";
-            Check("...a square past what the file holds: refused", (d.SetTeleporter(), d.Verdict.Text), (false, (string?)"Its square is an Integer [-32769, 32766]."));
+            Check("...a square past what the file holds: refused", (d.SetTeleporter(), d.Verdict.Text), (false, (string?)"Its square is an integer [-32769, 32766]."));
             d.Chutes.SelectedItem = d.Chutes.ItemsSource!.Cast<DungeonPane.ChuteRow>().First();
             Pump();
             d.ChuteBoxes[2].Text = "2";

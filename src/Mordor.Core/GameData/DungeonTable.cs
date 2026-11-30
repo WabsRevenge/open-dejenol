@@ -47,17 +47,30 @@ public sealed class DungeonTable
     }
 
     private byte[] _bytes;
+    // how much of _bytes is the file: the game's own file ends part way through its last record (RecordReader
+    // reads what is missing as zeros), so _bytes is padded to whole records and only this much is written back,
+    // growing only when an edit lands past it
+    private int _used;
     private long _length;
     private DateTime _writtenUtc;
     private readonly List<LevelInfo> _levels;
 
     private DungeonTable(byte[] bytes, string? path, long length, DateTime written)
     {
-        _bytes = bytes;
+        _used = bytes.Length;
+        _levels = Locate(bytes);
+        int whole = _levels.Count == 0 ? 0 : _levels.Max(l => At(l.FirstChute + l.ChuteSlots));
+        _bytes = bytes.Length >= whole ? bytes : Padded(bytes, whole);
         Path = path;
         _length = length;
         _writtenUtc = written;
-        _levels = Locate(bytes);
+    }
+
+    private static byte[] Padded(byte[] b, int length)
+    {
+        var p = new byte[length];
+        b.CopyTo(p, 0);
+        return p;
     }
 
     /// <summary>The file this was read from and is saved to; null for bytes given (<see cref="FromBytes"/>).</summary>
@@ -69,7 +82,7 @@ public sealed class DungeonTable
     public IReadOnlyList<LevelInfo> Levels => _levels;
 
     /// <summary>The file's bytes as they stand, edits included (a copy).</summary>
-    public byte[] Bytes() => (byte[])_bytes.Clone();
+    public byte[] Bytes() => _bytes.AsSpan(0, _used).ToArray();
 
     /// <summary>The game folder's MDATA11 (<see cref="GameFiles.DataFile"/>), to edit and save in place.</summary>
     public static DungeonTable Open(string gameDir)
@@ -93,7 +106,7 @@ public sealed class DungeonTable
         var info = new FileInfo(Path);
         if (!info.Exists || info.Length != _length || info.LastWriteTimeUtc != _writtenUtc)
             throw new InvalidOperationException($"{Path} has changed since it was read; open it again to edit it.");
-        SafeFile.WriteAllBytes(Path, _bytes);
+        SafeFile.WriteAllBytes(Path, Bytes());
         info.Refresh();
         _length = info.Length;
         _writtenUtc = info.LastWriteTimeUtc;
@@ -112,7 +125,6 @@ public sealed class DungeonTable
             short w = Word(b, at), h = Word(b, at + 2);
             int chutes = UWord(b, at + 8), teleporters = UWord(b, at + 10);
             var level = new LevelInfo(header, w, h, teleporters, chutes);
-            if ((level.FirstChute + chutes - 1) * (long)RecordLength > b.Length) throw new InvalidDataException($"level {i + 1} runs past the file's end");
             levels.Add(level);
         }
         return levels;
@@ -145,6 +157,7 @@ public sealed class DungeonTable
         long now = raw / 10000;
         if (now == flags) return;
         BinaryPrimitives.WriteInt64LittleEndian(_bytes.AsSpan(at), raw + (flags - now) * 10000);
+        Touch(at, 8);
         Changed = true;
     }
 
@@ -183,6 +196,7 @@ public sealed class DungeonTable
         int at = AreaAt(level, area);
         if (BinaryPrimitives.ReadInt32LittleEndian(_bytes.AsSpan(at)) == mask) return;
         BinaryPrimitives.WriteInt32LittleEndian(_bytes.AsSpan(at), mask);
+        Touch(at, 4);
         Changed = true;
     }
 
@@ -236,8 +250,12 @@ public sealed class DungeonTable
     {
         if (Word(_bytes, at) == v) return;
         BinaryPrimitives.WriteInt16LittleEndian(_bytes.AsSpan(at), v);
+        Touch(at, 2);
         Changed = true;
     }
+
+    // an edit past the file's end makes the file that much longer when saved
+    private void Touch(int at, int n) => _used = Math.Max(_used, at + n);
 
     private static short Word(byte[] b, int at) => at + 1 < b.Length ? BinaryPrimitives.ReadInt16LittleEndian(b.AsSpan(at)) : (short)0;
     private static int UWord(byte[] b, int at) => at + 1 < b.Length ? b[at] | (b[at + 1] << 8) : 0;

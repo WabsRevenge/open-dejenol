@@ -253,7 +253,7 @@ public sealed class DungeonPane : DockPanel
     private void ShowRoom(int area)
     {
         RoomBox.Text = area.ToString(CultureInfo.InvariantCulture);
-        RoomHint.Text = $"Integer [0, {DungeonTable.AreaRecords - 1}]";
+        RoomHint.Text = $"integer [0, {DungeonTable.AreaRecords - 1}]";
         RoomHint.Foreground = ToolPalette.Muted;
         var (mask, lair) = Table.Area(Level, area);
         foreach (var (k, b) in Spawns) b.IsChecked = (mask & (1 << (int)k)) != 0;
@@ -287,7 +287,7 @@ public sealed class DungeonPane : DockPanel
         string? why = int.TryParse(text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int a)
             ? Table.SetAreaId(Level, x, y, a)
             : "The room is a whole number.";
-        RoomHint.Text = why ?? $"Integer [0, {DungeonTable.AreaRecords - 1}]";
+        RoomHint.Text = why ?? $"integer [0, {DungeonTable.AreaRecords - 1}]";
         RoomHint.Foreground = why == null ? ToolPalette.Muted : ToolPalette.Maroon;
         if (why == null)
         {
@@ -309,7 +309,7 @@ public sealed class DungeonPane : DockPanel
     {
         if (!int.TryParse((box.Text ?? "").Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int v) || v + add < short.MinValue || v + add > short.MaxValue)
         {
-            Say($"{what} is an Integer [{short.MinValue - add}, {short.MaxValue - add}].", ToolPalette.Maroon);
+            Say($"{what} is an integer [{short.MinValue - add}, {short.MaxValue - add}].", ToolPalette.Maroon);
             return null;
         }
         return (short)(v + add);

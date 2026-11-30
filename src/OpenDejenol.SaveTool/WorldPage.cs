@@ -321,7 +321,7 @@ public sealed class WorldPage : DockPanel
         });
         remove.IsEnabled = !_world.ReadOnly;
         Show();
-        return WithFoot(panel, EditorUi.Row(remove, ToolUi.Text("Forgetting a record makes the item or creature unknown to the Library again.", ToolPalette.Muted)));
+        return WithFoot(panel, EditorUi.Row(remove));
     }
 
     private string What(string key)
@@ -348,7 +348,7 @@ public sealed class WorldPage : DockPanel
                 return new HallRow(k, CharacterDraft.Money(r.Value.ToDecimal()), r.Holder, r.Day == 0 ? "" : GuildLog.FromDaySerial(r.Day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             }).ToList();
         }
-        var reset = EditorUi.Small("Put back", () =>
+        var reset = EditorUi.Small("Restore to default", () =>
         {
             if (list.SelectedItem is not HallRow r) return;
             Said(_world.ResetHallRecord(r.Kind), $"{HallRecords.Heading(r.Kind)} is the new game's record again.");
@@ -356,7 +356,7 @@ public sealed class WorldPage : DockPanel
         });
         reset.IsEnabled = !_world.ReadOnly;
         Show();
-        return WithFoot(panel, EditorUi.Row(reset, ToolUi.Text("Puts the chosen record back to the one a new game starts with.", ToolPalette.Muted)));
+        return WithFoot(panel, EditorUi.Row(reset));
     }
 
     internal sealed record MasterRow(int Guild, string Name, string Holder, string Level, string Who);
@@ -379,7 +379,7 @@ public sealed class WorldPage : DockPanel
                 return new MasterRow(g, GuildName(g), h.Name == "" ? "(nobody)" : h.Name, h.Name == "" ? "" : h.Level.ToString(CultureInfo.InvariantCulture), who);
             }).ToList();
         }
-        var reset = EditorUi.Small("Put back", () =>
+        var reset = EditorUi.Small("Restore to default", () =>
         {
             if (list.SelectedItem is not MasterRow r) return;
             Said(_world.ResetGuildmaster(r.Guild), $"The {r.Name} guild has its seeded master again.");
@@ -387,7 +387,7 @@ public sealed class WorldPage : DockPanel
         });
         reset.IsEnabled = !_world.ReadOnly && Data != null;
         Show();
-        return WithFoot(panel, EditorUi.Row(reset, ToolUi.Text("Puts the guild's seeded master back, as when its master's character is deleted.", ToolPalette.Muted)));
+        return WithFoot(panel, EditorUi.Row(reset));
     }
 
     internal sealed record LogRow(int Index, string Guild, string Day, string Text);

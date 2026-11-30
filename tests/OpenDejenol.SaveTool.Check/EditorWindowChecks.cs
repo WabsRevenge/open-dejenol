@@ -292,6 +292,10 @@ internal static class EditorWindowChecks
         Check("...the store's alignments: all four; the pens': Good, Neutral, Evil",
               string.Join(" | ", alignBoxes.Select(c => string.Join(",", ((IEnumerable<ItemAlignment>)c.ItemsSource!).Select(a => a.ToString())))),
               $"{string.Join(",", ItemAlignments.All)} | Good,Neutral,Evil");
+        True("...Library, Hall of Records and Guildmasters: no note under their buttons; Restore to default, not Put back",
+             !world.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text is string s && (s.StartsWith("Forgetting a record") || s.StartsWith("Puts the")))
+             && world.GetLogicalDescendants().OfType<Button>().Count(b => b.Content as string == "Restore to default") == 2
+             && !world.GetLogicalDescendants().OfType<Button>().Any(b => b.Content as string == "Put back"));
         True("...no note of a shelf's or a pen's limit", !world.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text is string s && (s.Contains("A shelf holds") || s.Contains("A pen holds"))));
         world.Grid.Chosen = (2, 2);
         world.Tabs.SelectedIndex = 0;

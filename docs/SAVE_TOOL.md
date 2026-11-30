@@ -202,9 +202,9 @@ go of as above; nothing is read from it.
     item chosen starts on the first MDATA3 gives it), any count from 0, which empties the shelf. Past
     nine (where a sale stops adding, FRMCTYS.BAS:263) the game's prices read the shelf as nine.
   - *Library*: its records. **Forget** removes one.
-  - *Hall of Records*: the twelve records. **Put back** returns one to the record a new game starts
+  - *Hall of Records*: the twelve records. **Restore to default** returns one to the record a new game starts
     with (`HallRecords.Fresh`).
-  - *Guildmasters*: who holds each guild, by id, by name only, or the seeded master. **Put back** gives
+  - *Guildmasters*: who holds each guild, by id, by name only, or the seeded master. **Restore to default** gives
     the guild its seeded master again, with the guild log's line, as a deleted master's seat gets.
   - *Pens*: the Confinement's pens, a line a creature with its Good, Neutral and Evil counts. **Set** a count: a creature of MDATA5, Good, Neutral or Evil (any
     of the three, whatever the creature's own), any count from 0. Unaligned is refused: the game moves
@@ -235,7 +235,7 @@ tables: **Items, Monsters, Spells, Races, Guilds**. They are edited in place in 
 searchable by a part of the name in any case or by the number they are known by (the `Id` of items,
 monsters and spells; the place in the table of races and guilds), and shows the record chosen as a
 grid built from the field model (`GameDataFields`): each field's label, its value, and what it may
-hold ("Integer [lo, hi]" for a whole number, "float" for a Single; a name's box takes no more
+hold ("integer [lo, hi]" for a whole number, "float" for a Single; a name's box takes no more
 characters than the record holds). A field the model does not let be edited - the `Id`, a race's or
 guild's name - is greyed. A value is checked as it is typed (`GameDataTable.SetText`): one that is
 taken goes into the file's bytes in memory; one that is refused (out of range, a fraction where a
@@ -249,7 +249,7 @@ new one at once.
 as the file lays it out; a square chosen shows its features as boxes to tick (wall, door and secret
 door east and north, face north/east/south/west, extinguisher, pit, stairs up and down, teleporter,
 water, quicksand, rotator, anti-magic, rock, fog, chute, stud, rescue: `Floor`'s bits) and its room
-(`Integer [0, 200]`: a level holds 201 room records, and a room past them is refused), whose spawn
+(`integer [0, 200]`: a level holds 201 room records, and a room past them is refused), whose spawn
 kinds (`MonsterKind`, a box each) and lair (a monster of MDATA5 by name, or none) follow. The level's
 teleporters and chutes are listed, squares counted from 0 as the map counts them (the file keeps them
 from 1); a row chosen goes into its boxes and **Set** writes them back; **Remove** empties its record;

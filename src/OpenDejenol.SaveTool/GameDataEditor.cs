@@ -145,7 +145,8 @@ public sealed class GameDataEditor : Window
         // the record's fields
         Heading = ToolUi.Text("", ToolPalette.Navy, bold: true, size: 14);
         Heading.Margin = new Thickness(0, 0, 0, 6);
-        Fields = new Grid { ColumnDefinitions = new ColumnDefinitions("230,150,*"), Margin = new Thickness(8, 6, 12, 6) };
+        // the names, a divider to drag them wider or narrower, the boxes, the hints
+        Fields = new Grid { ColumnDefinitions = new ColumnDefinitions("230,6,150,*"), Margin = new Thickness(8, 6, 12, 6) };
         var fieldsPanel = new DockPanel();
         DockPanel.SetDock(Heading, Dock.Top);
         fieldsPanel.Children.Add(Heading);
@@ -312,7 +313,7 @@ public sealed class GameDataEditor : Window
         {
             bool editable = Writable && f.Editable;
             var label = ToolUi.Text(f.Label, f.Editable ? ToolPalette.Text : ToolPalette.Muted);
-            ToolTip.SetTip(label, $"{f.Name}: {TypeWords(f)}" + (f.Offset >= 0 ? $", at the name's end + {f.Offset}" : ""));
+            ToolTip.SetTip(label, $"{f.Label}\n{f.Name}: {TypeWords(f)}" + (f.Offset >= 0 ? $", at the name's end + {f.Offset}" : ""));
             var box = new TextBox
             {
                 IsReadOnly = !editable,
@@ -333,13 +334,19 @@ public sealed class GameDataEditor : Window
             Fields.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             label.Margin = new Thickness(0, 3, 8, 3);
             Grid.SetRow(label, r); Grid.SetColumn(label, 0);
-            Grid.SetRow(box, r); Grid.SetColumn(box, 1);
-            Grid.SetRow(hint, r); Grid.SetColumn(hint, 2);
+            Grid.SetRow(box, r); Grid.SetColumn(box, 2);
+            Grid.SetRow(hint, r); Grid.SetColumn(hint, 3);
             Fields.Children.Add(label);
             Fields.Children.Add(box);
             Fields.Children.Add(hint);
             _lines.Add(line);
         }
+        // the names' column widened or narrowed by dragging (a long name is cut short, its whole on its tooltip)
+        var splitter = new GridSplitter { Width = 6, Background = ToolPalette.Shadow, ResizeDirection = GridResizeDirection.Columns, HorizontalAlignment = HorizontalAlignment.Stretch };
+        Grid.SetColumn(splitter, 1);
+        Grid.SetRow(splitter, 0);
+        Grid.SetRowSpan(splitter, Math.Max(1, Fields.RowDefinitions.Count));
+        Fields.Children.Add(splitter);
     }
 
     private static string TypeWords(GameDataField f) => f.Type switch
@@ -350,7 +357,7 @@ public sealed class GameDataEditor : Window
         _ => f.WholeNumber ? "a Single (4 bytes) the game reads as a whole number" : "a Single (4 bytes)",
     };
 
-    /// <summary>What a field may hold, in a few words: "Integer [lo, hi]" or "float"; nothing for a name (its box holds no more than the record does).</summary>
+    /// <summary>What a field may hold, in a few words: "integer [lo, hi]" or "float"; nothing for a name (its box holds no more than the record does).</summary>
     internal string RangeHint(GameDataField f)
     {
         string N(double v) => v.ToString("0", CultureInfo.InvariantCulture);
@@ -358,7 +365,7 @@ public sealed class GameDataEditor : Window
         {
             GameDataFieldType.Name => "",
             GameDataFieldType.Single when !f.WholeNumber => "float",
-            _ => $"Integer [{N(f.Min)}, {N(f.Max)}]",
+            _ => $"integer [{N(f.Min)}, {N(f.Max)}]",
         };
     }
 
