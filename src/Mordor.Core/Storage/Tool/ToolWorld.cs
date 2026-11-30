@@ -275,7 +275,7 @@ public sealed partial class ToolWorld : IDisposable
     }
 
     /// <summary>One record appended to the character's log, after the event backup; the log read afresh first.</summary>
-    private EditResult Edit(ToolCharacter c, string detail, Func<JObject, JObject> change)
+    private EditResult Edit(ToolCharacter c, string detail, Func<JObject, JObject> change, bool takeBackup = true)
     {
         string path = Path.Combine(Source, c.File.Replace('/', Path.DirectorySeparatorChar));
         var logOptions = new CharacterLogOptions { By = _options.By, Clock = _options.Clock };
@@ -289,9 +289,14 @@ public sealed partial class ToolWorld : IDisposable
 
         // the world kept first in a before-edit event backup (docs/design/SAVES-0.2.md 8), stamped by the
         // tool's clock in local time as every backup's name is; one that cannot be made stops the edit
-        var taken = ToolBackups.Take(Source, WorldBackups.Events.Edit, _options.Clock().ToLocalTime());
-        if (!taken.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was changed: " + taken.Error);
-        string? backup = taken.Path;
+        // (not again for a record that follows an edit in the same change, whose backup already holds the world)
+        string? backup = null;
+        if (takeBackup)
+        {
+            var taken = ToolBackups.Take(Source, WorldBackups.Events.Edit, _options.Clock().ToLocalTime());
+            if (!taken.Ok) return EditResult.Refused("Sorry!", "The backup taken before every change could not be written, so nothing was changed: " + taken.Error);
+            backup = taken.Path;
+        }
 
         // a torn last line is cut off by the append: its bytes are kept first, as the game keeps them (4.6)
         if (open.Torn is TornTail torn)

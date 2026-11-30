@@ -261,6 +261,39 @@ internal static class EditorChecks
         if (Saved("a poison level without poison, and paralysis put on: saved all the same", ew, "Mira", w => { var d = w.Draft(mira, out _)!; d.PoisonLevel = 3; d.ParalysisLevel = 4; return w.SaveCharacter(d); }, "ailments", data))
             Check("...read back: not poisoned at level 3, paralysis 4", (Reread(ew, "Mira").Ch.Poisoned, Reread(ew, "Mira").Ch.PoisonLevel, Reread(ew, "Mira").Ch.ParalysisLevel), (false, 3, 4));
 
+        // ---- alive, dead, stone
+        string tobin = ew.Id("Tobin");
+        if (Saved("Tobin killed", ew, "Tobin", w => { var d = w.Draft(tobin, out _)!; d.Life = Life.Dead; return w.SaveCharacter(d); }, "state", data))
+        {
+            var t = Reread(ew, "Tobin").Ch;
+            Check("...read back: dead, no hits, an ordinary death, not stone", (t.IsDead, t.CurHits, t.CauseOfDeath, t.Stoned), (true, 0, Rules.DeathOrdinary, false));
+        }
+        if (Saved("Tobin turned to stone", ew, "Tobin", w => { var d = w.Draft(tobin, out _)!; d.Life = Life.Stone; return w.SaveCharacter(d); }, "state", data))
+        {
+            var t = Reread(ew, "Tobin").Ch;
+            Check("...read back: stone, dead, the cause Stoned", (t.Stoned, t.IsDead, t.CauseOfDeath), (true, true, Rules.DeathStoned));
+        }
+        // Mira carrying his body (the raw JSON), then Tobin raised: she puts it down, a record in her own log
+        Saved("Mira made to carry Tobin's body (the raw JSON)", ew, "Mira", w => { string raw = w.RawText(mira)!; return w.SaveRaw(mira, "{\"CarryingCharacterId\": \"" + tobin + "\"," + raw.TrimStart()[1..]); }, "raw JSON: CarryingCharacterId", data);
+        using (var w = Open(ew, data))
+        {
+            var d = w.Draft(tobin, out _)!;
+            d.Life = Life.Alive;
+            Check("the raise's confirmation: the state, the hits, and Mira putting the body down",
+                  string.Join("|", w.CharacterChanges(d, out _) ?? new List<string>()),
+                  $"State: Stone → Alive|Hits: 0 → {Reread(ew, "Tobin").Ch.MaxHits}|Mira puts the body down");
+        }
+        int miraLines = File.ReadAllLines(ew.LogPath("Mira")).Length;
+        if (Saved("Tobin raised", ew, "Tobin", w => { var d = w.Draft(tobin, out _)!; d.Life = Life.Alive; return w.SaveCharacter(d); }, "state", data))
+        {
+            var t = Reread(ew, "Tobin").Ch;
+            Check("...read back: alive, not stone, every hit back, the cause cleared", (t.IsDead, t.Stoned, t.CurHits == t.MaxHits, t.CauseOfDeath), (false, false, true, Rules.DeathOrdinary));
+            var (m, mState, _) = Reread(ew, "Mira");
+            Check("...Mira put the body down: one record in her log, no CarryingCharacterId",
+                  (File.ReadAllLines(ew.LogPath("Mira")).Length, LastRecord(ew, "Mira").Detail, mState["CarryingCharacterId"] == null),
+                  (miraLines + 1, "put down Tobin (raised in Save Tool)", true));
+        }
+
         // ---- companions
         var bat = data.Monsters.First(m => m.Name == "Fixture Bat");
         (_, beforeState, _) = Reread(ew, "Mira");

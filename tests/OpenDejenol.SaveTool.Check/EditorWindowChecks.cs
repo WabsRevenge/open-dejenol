@@ -116,6 +116,7 @@ internal static class EditorWindowChecks
         var statTexts = e.Tabs.Items.OfType<TabItem>().First().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
         Check("...each stat's range said as \"X to Y\" alone", statTexts.Count(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+ to \d+$")), 6);
         True("...no race name, Currency or rule notes on the page, nothing on the foot line", !statTexts.Any(t => t.StartsWith("a ") || t.Contains("Currency") || t.Contains("held to")) && e.Verdict.Text == "", e.Verdict.Text);
+        Check("...the Ailments page's State: Alive, Dead and Stone offered, Alive chosen", $"{string.Join(",", e.LifeBox.ItemsSource!.Cast<Life>())} {e.LifeBox.SelectedItem}", "Alive,Dead,Stone Alive");
         Check("...her race and alignment in their boxes, every MDATA1 race offered", $"{e.RaceBox.SelectedItem} {e.AlignmentBox.SelectedItem} {e.RaceBox.ItemsSource!.Cast<string>().Count()}", $"{e.Draft.Race} {e.Draft.Alignment} {RaceData.All.Count}");
         var otherRace = RaceData.All.First(r => r.Name != e.Draft.Race);
         e.RaceBox.SelectedItem = otherRace.Name;

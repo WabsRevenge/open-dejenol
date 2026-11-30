@@ -51,13 +51,33 @@ public sealed partial class ToolWorld
     /// </summary>
     public EditResult SaveCharacter(CharacterDraft draft)
     {
-        if (Prepare(draft, out var c, out _, out var after, out var parts) is EditResult no) return no;
+        if (Prepare(draft, out var c, out var edited, out var after, out var parts) is EditResult no) return no;
+        var carriers = Raised(draft, edited!) ? Carriers(draft.Id) : new List<ToolCharacter>();
         var next = c!.State!;
         foreach (var (part, members) in CharacterDraft.Parts.Where(p => parts.Contains(p.Part)))
             foreach (string m in members)
                 next = after![m] is JNode v ? With(next, m, v) : Without(next, m);
-        return WriteChecked(c, next, string.Join(", ", parts));
+        var r = WriteChecked(c, next, string.Join(", ", parts));
+        // a body raised here is not carried any more: each carrier puts it down, one record in its own log
+        foreach (var carrier in carriers)
+        {
+            if (!r.Ok) break;
+            if (Find(carrier.Id) is not ToolCharacter fresh) continue;
+            var put = Edit(fresh, $"put down {draft.Name} (raised in Save Tool)", s => Without(s, "CarryingCharacterId"), takeBackup: false);   // the raise's backup holds the world before both
+            Reload();
+            if (!put.Ok) return EditResult.Refused(put.Title, $"{draft.Name} was saved, but {carrier.Name} could not put the body down: {put.Text}");
+        }
+        return r;
     }
+
+    // the draft brings a dead or stoned character back to life
+    private static bool Raised(CharacterDraft draft, Character edited) =>
+        CharacterDraft.LifeOf(draft.Baseline) != Life.Alive && CharacterDraft.LifeOf(edited) == Life.Alive;
+
+    /// <summary>The characters carrying the body of <paramref name="id"/> (their <c>CarryingCharacterId</c>).</summary>
+    private List<ToolCharacter> Carriers(string id) =>
+        Characters.Where(o => o.Id != id && o.Status is ToolCharacterStatus.Ok or ToolCharacterStatus.NameClash
+                              && o.State?["CarryingCharacterId"] is JString { Value: var v } && v == id).ToList();
 
     /// <summary>
     /// What <see cref="SaveCharacter"/> would write, said one change a line ("Strength: 12 → 24"), for the
@@ -66,7 +86,10 @@ public sealed partial class ToolWorld
     public List<string>? CharacterChanges(CharacterDraft draft, out EditResult? refusal)
     {
         refusal = Prepare(draft, out _, out var edited, out _, out _);
-        return refusal == null ? CharacterDraft.Describe(draft.Baseline, edited!, GameData!) : null;
+        if (refusal != null) return null;
+        var lines = CharacterDraft.Describe(draft.Baseline, edited!, GameData!);
+        if (Raised(draft, edited!)) lines.AddRange(Carriers(draft.Id).Select(o => $"{o.Name} puts the body down"));
+        return lines;
     }
 
     // the draft applied and held to the editor's refusals: the character, the edited one, its serialized form and the parts changed

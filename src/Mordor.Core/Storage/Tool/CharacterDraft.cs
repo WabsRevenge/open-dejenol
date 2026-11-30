@@ -26,6 +26,7 @@ public sealed class CharacterDraft
         ("location", new[] { "DungeonLevel", "X", "Y", "Facing", "Area" }),
         ("ailments", new[] { "Poisoned", "PoisonLevel", "Diseased", "DiseaseLevel", "ParalysisLevel" }),
         ("companions", new[] { "Companions" }),
+        ("state", new[] { "IsDead", "Stoned", "CauseOfDeath", "CurHits" }),
     };
 
     public string Id { get; }
@@ -62,6 +63,8 @@ public sealed class CharacterDraft
     /// <summary>Dead or stone: shown, not edited (the Morgue raises).</summary>
     public bool IsDead => Baseline.IsDead;
     public bool Stoned => Baseline.Stoned;
+    /// <summary>Alive, dead or turned to stone, as the editor sets it (<see cref="LifeOf"/>).</summary>
+    public Life Life { get; set; }
     /// <summary>The four companion slots; null for an empty one.</summary>
     public Companion?[] Companions { get; }
 
@@ -87,6 +90,7 @@ public sealed class CharacterDraft
         Diseased = loaded.Diseased;
         DiseaseLevel = loaded.DiseaseLevel;
         ParalysisLevel = loaded.ParalysisLevel;
+        Life = LifeOf(loaded);
         Companions = Enumerable.Range(0, CompanionSlots.Slots).Select(i => loaded.Companions[i] is Companion c ? Copy(c) : null).ToArray();
     }
 
@@ -166,6 +170,16 @@ public sealed class CharacterDraft
         c.Diseased = Diseased;
         c.DiseaseLevel = DiseaseLevel;
         c.ParalysisLevel = ParalysisLevel;
+        if (Life != LifeOf(Baseline))
+        {
+            // as the game leaves a character: raised as the Morgue raises (MODULE6.BAS:359, Raising.cs: not dead,
+            // not stone, cause cleared, every hit back) without its Constitution roll or ageing; killed as
+            // mdrcharSetDead (no hits, the cause), the body where the character stands; stoned with the cause Stoned
+            c.IsDead = Life != Life.Alive;
+            c.Stoned = Life == Life.Stone;
+            c.CauseOfDeath = Life == Life.Stone ? Rules.DeathStoned : Rules.DeathOrdinary;
+            c.CurHits = Life == Life.Alive ? c.MaxHits : 0;
+        }
         for (int i = 0; i < CompanionSlots.Slots; i++)
         {
             var was = c.Companions[i];
@@ -339,6 +353,8 @@ public sealed class CharacterDraft
         Line("Diseased", b.Diseased ? "yes" : "no", a.Diseased ? "yes" : "no");
         Line("Disease level", b.DiseaseLevel, a.DiseaseLevel);
         Line("Paralysis level", b.ParalysisLevel, a.ParalysisLevel);
+        Line("State", LifeOf(b), LifeOf(a));
+        Line("Hits", b.CurHits, a.CurHits);
 
         string CompanionText(Companion? c) => c == null ? "(empty)"
             : $"{data.MonsterName(c.Ref)}, {c.Alignment}, {c.Hits}/{c.MaxHits} hits, binding {c.BindingLevel}";
@@ -348,6 +364,12 @@ public sealed class CharacterDraft
 
     private static string Whole(long n) => n.ToString("#,0", CultureInfo.InvariantCulture);
 
+    /// <summary>Alive, dead or stone, as the game keeps it (<c>IsDead</c>, <c>Stoned</c>).</summary>
+    public static Life LifeOf(Character c) => !c.IsDead ? Life.Alive : c.Stoned ? Life.Stone : Life.Dead;
+
     /// <summary>A short line of what a part holds, for the editor's summary.</summary>
     public static string Money(decimal m) => m.ToString("#,0.####", CultureInfo.InvariantCulture);
 }
+
+/// <summary>A character's state as the editor sets it.</summary>
+public enum Life { Alive, Dead, Stone }

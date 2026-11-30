@@ -44,6 +44,7 @@ public sealed class CharacterEditWindow : Window
     internal CheckBox DiseasedBox { get; private set; } = null!;
     internal TextBox DiseaseLevelBox { get; private set; } = null!;
     internal TextBox ParalysisLevelBox { get; private set; } = null!;
+    internal ComboBox LifeBox { get; private set; } = null!;
     internal TextBox RawBox { get; private set; } = null!;
     internal Picker<Item> PackItem { get; private set; } = null!;
     internal Picker<Item> BankItem { get; private set; } = null!;
@@ -444,6 +445,10 @@ public sealed class CharacterEditWindow : Window
         DiseasedBox = new CheckBox { Content = "Diseased", IsChecked = Draft.Diseased, Foreground = ToolPalette.Text, Width = 130 };
         DiseaseLevelBox = EditorUi.Box(Draft.DiseaseLevel.ToString(CultureInfo.InvariantCulture), 70);
         ParalysisLevelBox = EditorUi.Box(Draft.ParalysisLevel.ToString(CultureInfo.InvariantCulture), 70);
+        LifeBox = EditorUi.Combo(Enum.GetValues<Life>(), l => l.ToString(), 120);
+        LifeBox.SelectedItem = Draft.Life;
+        var stateLabel = ToolUi.Text("State");
+        stateLabel.Width = 130;
         var paralysis = ToolUi.Text("Paralysis");
         paralysis.Width = 130;
         return new StackPanel
@@ -454,7 +459,7 @@ public sealed class CharacterEditWindow : Window
                 EditorUi.Row(PoisonedBox, ToolUi.Text("level"), PoisonLevelBox),
                 EditorUi.Row(DiseasedBox, ToolUi.Text("level"), DiseaseLevelBox),
                 EditorUi.Row(paralysis, ToolUi.Text("level"), ParalysisLevelBox, ToolUi.Text("0 is none", ToolPalette.Muted)),
-                ToolUi.Text(Draft.IsDead ? (Draft.Stoned ? "Turned to stone: " : "Dead: ") + "raised in the Morgue, not here." : "Alive.", Draft.IsDead ? ToolPalette.Maroon : ToolPalette.Muted),
+                EditorUi.Row(stateLabel, LifeBox),
             },
         };
     }
@@ -586,6 +591,7 @@ public sealed class CharacterEditWindow : Window
         Draft.Diseased = DiseasedBox.IsChecked == true;
         Draft.DiseaseLevel = dl;
         Draft.ParalysisLevel = pa;
+        if (LifeBox.SelectedItem is Life life) Draft.Life = life;
         return true;
     }
 
