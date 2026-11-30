@@ -94,11 +94,11 @@ public sealed class GameDataEditor : Window
 
     /// <summary>A table of the game folder's own files, to edit in place.</summary>
     internal static GameDataEditor ForGameFolder(string gameDir, GameDataKind kind) =>
-        new(gameDir, isCopy: false, readOnlyWhy: null, null, "the game folder's own files", kind);
+        new(gameDir, isCopy: false, readOnlyWhy: null, null, "game folder files", kind);
 
     /// <summary>A table of the game folder's own files, shown read-only, <paramref name="why"/> on its banner.</summary>
     internal static GameDataEditor ViewGameFolder(string gameDir, GameDataKind kind, string why) =>
-        new(gameDir, isCopy: false, readOnlyWhy: why, null, "the game folder's own files", kind);
+        new(gameDir, isCopy: false, readOnlyWhy: why, null, "game folder files", kind);
 
     private GameDataEditor(string dir, bool isCopy, string? readOnlyWhy, Func<string, byte[]>? read, string source, GameDataKind kind)
     {
@@ -293,7 +293,8 @@ public sealed class GameDataEditor : Window
                 MinHeight = 28,
                 Padding = new Thickness(6, 3),
                 VerticalAlignment = VerticalAlignment.Center,
-                MaxLength = 400,
+                // a name box takes no more than the record holds (the limit, not a message)
+                MaxLength = f.Type == GameDataFieldType.Name ? layout.MaxNameLength : 400,
             };
             var hint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             var line = new FieldLine { Field = f, Label = label, Box = box, Hint = hint };
@@ -319,15 +320,15 @@ public sealed class GameDataEditor : Window
         _ => f.WholeNumber ? "a Single (4 bytes) the game reads as a whole number" : "a Single (4 bytes)",
     };
 
-    /// <summary>What a field may hold, in a few words: its range, or how long a name may be.</summary>
+    /// <summary>What a field may hold, in a few words: "Integer [lo, hi]" or "float"; nothing for a name (its box holds no more than the record does).</summary>
     internal string RangeHint(GameDataField f)
     {
         string N(double v) => v.ToString("0", CultureInfo.InvariantCulture);
         return f.Type switch
         {
-            GameDataFieldType.Name => $"up to {Current?.Layout.MaxNameLength ?? 0} characters",
-            GameDataFieldType.Single when !f.WholeNumber => "a number, fractions allowed",
-            _ => $"whole, {N(f.Min)} to {N(f.Max)}",
+            GameDataFieldType.Name => "",
+            GameDataFieldType.Single when !f.WholeNumber => "float",
+            _ => $"Integer [{N(f.Min)}, {N(f.Max)}]",
         };
     }
 
@@ -396,7 +397,7 @@ public sealed class GameDataEditor : Window
         }
         else
         {
-            line.Hint.Text = f.ReadOnlyBecause is string ro ? "Not edited: " + ro : RangeHint(f);
+            line.Hint.Text = f.ReadOnlyBecause != null ? "" : RangeHint(f);
             line.Hint.Foreground = ToolPalette.Muted;
             line.Box.ClearValue(TextBox.BorderBrushProperty);
             line.Box.ClearValue(TextBox.BorderThicknessProperty);

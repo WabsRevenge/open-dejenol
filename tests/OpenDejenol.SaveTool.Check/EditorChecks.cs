@@ -15,7 +15,7 @@ namespace SaveToolCheck;
 /// the game's own loaders (the character by <see cref="Character.FromSaveText"/> on its replayed log,
 /// the world's files by SharedMap, DungeonState, StoreStock, Confinement, Librarian, HallRecords,
 /// Guildmasters and GuildLog's loads): the value changed and nothing else, one record with cause
-/// "edited in Save Tool" and the parts edited as its detail, no backup taken (Take backup on the Backups
+/// "edited in Save Tool" and the parts edited as its detail, no backup taken (the Backup button on the Backups
 /// page is the player's); the editor's refusals refusing what it would not have, with nothing written; held-back
 /// characters, a read-only world and a lock honoured; delete (a corrupt file too), a 0.1 character upgraded, the original's saves imported, mods and backups.
 /// </summary>
@@ -492,11 +492,11 @@ internal static class EditorChecks
         // no edit above took a backup: the player takes one (the owner's call, 2026-11-29)
         Check("Backups: none taken by any edit", Backups(ew.Dir), 0);
 
-        // Take backup (the Backups page's): the game's own daily backup, taken now
+        // Backup (the Backups page's button): the game's own daily backup, taken now
         int miraLines = File.ReadAllLines(ew.LogPath("Mira")).Length;
         EditResult taken;
         using (var w = Open(ew, data)) taken = w.TakeBackup();
-        True("Take backup: the game's daily backup, daily-<stamp>.zip, checked whole against its manifest",
+        True("Backup: the game's daily backup, daily-<stamp>.zip, checked whole against its manifest",
              taken.Ok && Path.GetFileName(taken.Backup ?? "").StartsWith(WorldBackups.DailyKind + "-", StringComparison.Ordinal) && WorldBackups.Verify(taken.Backup!) == null, taken.Text);
         True("...and the logs compacted against it, as the game's daily does (Mira's shorter now)", File.ReadAllLines(ew.LogPath("Mira")).Length < miraLines, $"{miraLines} -> {File.ReadAllLines(ew.LogPath("Mira")).Length}");
         using (var w = ToolWorld.Open(ew.Dir, Options(readOnly: true)))

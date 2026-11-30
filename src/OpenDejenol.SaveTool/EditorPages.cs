@@ -152,7 +152,7 @@ public sealed class ModsPage : DockPanel
 /// Backups (10.2): the zips in <c>backups/</c>, newest first, and what the chosen one holds (its
 /// characters, each log replayed from the zip), and Restore: step 8's WorldBackups.Restore through
 /// ToolWorld.RestoreBackup, which takes a before-restore backup first and removes the files the
-/// backup lacks; asked twice. Take backup: the game's own daily backup taken now (ToolWorld.TakeBackup).
+/// backup lacks; asked twice. Backup: the game's own daily backup taken now (ToolWorld.TakeBackup).
 /// </summary>
 public sealed class BackupsPage : DockPanel
 {
@@ -180,8 +180,8 @@ public sealed class BackupsPage : DockPanel
         // Restore (step 8's WorldBackups.Restore): asked twice, the world as it is kept first in a before-restore backup
         RestoreButton = ToolUi.Button("Restore...", () => Restore(world));
         RestoreButton.IsEnabled = !world.ReadOnly && files.Count > 0;
-        // Take backup: the game's own daily backup, taken now (the tool takes none of its own)
-        TakeButton = ToolUi.Button("Take backup", () => Take(world));
+        // Backup: the game's own daily backup, taken now (the tool takes none of its own)
+        TakeButton = ToolUi.Button("Backup", () => Take(world));
         TakeButton.IsEnabled = !world.ReadOnly;
         var note = ToolUi.Text("Restore puts the world back as the chosen backup holds it, after a before-restore backup of the world as it is now. "
                                + "A backup is a zip: to look inside one without restoring it, extract it to a folder and open that.", ToolPalette.Muted, wrap: true);

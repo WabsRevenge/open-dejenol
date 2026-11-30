@@ -104,9 +104,9 @@ internal static class WindowChecks
         Check("...every character listed", rows.Count, 11);
         Check("...with its id, name, version and status", rows.Any(r => r.Id == tw.Id("Bob") && r.Name == "Bob" && r.Version == "v0.2" && r.Status == "Name clash"), true);
         Check("...and its records", rows.First(r => r.Id == tw.Id("Aldric")).Records, "5");
-        True("the top row: Open folder..., Convert..., Import..., Game folder... (no Check: it runs as the world is read); per character: Upgrade, Delete, History (a double-click edits); no Rename, Edit, Clear Review or Bring in",
+        True("the top row: Open folder..., Convert..., Import..., Game folder... (no Check: it runs as the world is read); per character: Upgrade, Delete, History, Show file (a double-click edits); no Rename, Edit, Clear Review or Bring in",
              string.Join(",", main.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).Where(s => s != null))
-                 == "Open folder...,Convert...,Import...,Game folder...,Upgrade...,Delete...,History...",
+                 == "Open folder...,Convert...,Import...,Game folder...,Upgrade...,Delete...,History...,Show file",
              string.Join(",", main.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string)));
         Check("the columns: Id, Name, Version, Status, Records, Last saved",
               string.Join(",", main.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Where(t => t is "Id" or "Name" or "Version" or "Status" or "Records" or "Last saved (UTC)")),
@@ -114,6 +114,7 @@ internal static class WindowChecks
         main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Aldric"));
         Pump();
         Check("an OK character: nothing said beside the list", main.DetailText.Text, "");
+        Check("...Show file on, naming its log", (main.ShowFileButton.IsEnabled, main.SelectedFile), (true, (string?)Path.GetFullPath(tw.LogPath("Aldric"))));
         main.CharacterList.SelectedItem = rows.First(r => r.Id == tw.Id("Bob"));
         Pump();
         True("choosing Bob shows why his name clashes", main.DetailText.Text?.Contains("BOB") == true, main.DetailText.Text);
@@ -130,6 +131,7 @@ internal static class WindowChecks
         Check("Wren.json: v0.1 in maroon, status v0.1 in maroon; Upgrade on, editing and History off",
               (wren.Version, wren.Status, wren.Ink == ToolPalette.Maroon, main.UpgradeButton.IsEnabled, main.CanEdit, main.HistoryButton.IsEnabled),
               ("v0.1", "v0.1", true, true, false, false));
+        Check("...Show file on, naming its 0.1 file", (main.ShowFileButton.IsEnabled, Path.GetFileName(main.SelectedFile)), (true, (string?)"Wren.json"));
         True("every status but OK in maroon", rows.All(r => (r.Status == "OK") == (r.Ink != ToolPalette.Maroon)), string.Join(", ", rows.Select(r => $"{r.Name} {r.Status}")));
         Check("Import... off: the world has characters already", main.ImportButton.IsEnabled, false);
 

@@ -201,8 +201,13 @@ internal static class GameDataChecks
                 Check("refused: a read-only field, with why", ed.SetField("Id", "99"),
                       "Id cannot be edited: The saves and the other tables refer to a record by its Id, so it is not edited.");
                 var id = ed.Lines.First(l => l.Field.Name == "Id");
-                True("...its box read-only and greyed, its reason beside it",
-                     id.Box.IsReadOnly && id.Box.Foreground == ToolPalette.Muted && id.Hint.Text?.StartsWith("Not edited: The saves") == true, id.Hint.Text);
+                True("...its box read-only and greyed, nothing beside it",
+                     id.Box.IsReadOnly && id.Box.Foreground == ToolPalette.Muted && id.Hint.Text == "", id.Hint.Text);
+                string HintOf(string field) => ed.Lines.First(l => l.Field.Name == field).Hint.Text ?? "";
+                var nameLine = ed.Lines.First(l => l.Field.Type == GameDataFieldType.Name);
+                Check("the hints: Integer [lo, hi], float, and nothing for a name, whose box takes no more than the record holds",
+                      $"{HintOf("Att")}|{ed.Lines.First(l => l.Field.Type == GameDataFieldType.Single && !l.Field.WholeNumber).Hint.Text}|{nameLine.Hint.Text}|{nameLine.Box.MaxLength}",
+                      $"Integer [-32768, 32767]|float||{GameDataFields.Items.MaxNameLength}");
                 Check("refused: a name too long", ed.SetField("Name", new string('a', GameDataFields.Items.MaxNameLength + 1)),
                       $"A name here is at most {GameDataFields.Items.MaxNameLength} characters.");
                 Check("refused: a character the game's files cannot keep", ed.SetField("Name", "Euro €")?.StartsWith("A name cannot hold"), true);

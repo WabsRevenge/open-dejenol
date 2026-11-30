@@ -336,7 +336,7 @@ public sealed partial class ToolWorld
     }
 
     /// <summary>
-    /// A backup taken now, by the player's word (the Backups page's Take backup; the tool takes none of
+    /// A backup taken now, by the player's word (the Backups page's Backup button; the tool takes none of
     /// its own): the game's own daily backup, <see cref="WorldBackups.TakeDaily"/> - the world packed,
     /// checked against its manifest, put in place as <c>backups/daily-&lt;stamp&gt;.zip</c> (or the newest
     /// daily's time refreshed when the world is the same), each character log then compacted against it

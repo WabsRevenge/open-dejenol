@@ -383,8 +383,7 @@ a copy of the world as a folder tree, wherever the player chooses):
   `before-delete` (a character deleted at the main menu), `before-restore` (Options' Restore, and a
   backup put back), `before-import` (Import Original Saves; until 0.2 a `before-import-<time>` folder),
   and the kinds the converter and the iCloud Saves mod take (`before-conversion`,
-  `before-icloud-restore`). The Save Tool takes none before its changes; its Backups page's **Take
-  backup** takes a daily one, as above, when the player asks. The last 10 of each kind are kept,
+  `before-icloud-restore`). The Save Tool takes none before its changes; its Backups page's **Backup** takes a daily one, as above, when the player asks. The last 10 of each kind are kept,
   apart from the dailies; they never compact. One that cannot be made stops what it protects.
 - **Every zip is checked before it exists:** written as `<name>.zip.tmp`, flushed to disk, read back
   and checked against its manifest (each file's size and SHA-256, the world hash, each character log

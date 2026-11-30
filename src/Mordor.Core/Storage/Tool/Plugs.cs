@@ -6,7 +6,7 @@ namespace Mordor.Core.Storage.Tool;
 // the tool and the CLI ask the registry, and say plainly when this build has nothing there yet.
 //
 //   - conversions (steps 7, 10b, 11): IWorldConverter, every direction built in (BuiltInConverters)
-//   - backups: no write of the tool takes one; the Backups page's Take backup runs the game's own daily backup (Storage.WorldBackups.TakeDaily)
+//   - backups: no write of the tool takes one; the Backups page's Backup button runs the game's own daily backup (Storage.WorldBackups.TakeDaily)
 //   - the editor's later pages (steps 12, 13): the GUI's ToolPages (OpenDejenol.SaveTool)
 
 /// <summary>A form of saves the converter reads or writes: the names the CLI's <c>--to</c> takes.</summary>

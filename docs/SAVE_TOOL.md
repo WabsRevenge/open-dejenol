@@ -43,7 +43,7 @@ the last said plainly, each time, to be not yet tried in the original game itsel
 The top row: **Open folder...**, **Convert...**, **Import...**, **Game folder...**. The
 world open, what it is (a 0.2 world and the version that last wrote it; 0.1 saves; a newer
 version's), and the files of its `characters/`: **id, name, version, status, records, last saved**,
-with **Upgrade**, **Delete** and **History** for the one chosen, and a double-click to edit it. The version
+with **Upgrade**, **Delete**, **History** and **Show file** (the character's file in the system's file manager, as History's Show file) for the one chosen, and a double-click to edit it. The version
 is `v0.2` for a character's log (`<id>.jsonl`) and `v0.1`, in red, for a 0.1 character's file
 (`<name>.json`). The statuses are the game's (the owner's call, 2026-11-29): while any character is
 not OK the game does not start, and says which in one box (docs/GAME_FILES.md, "Saves"). Every
@@ -125,7 +125,7 @@ Every change the editor makes follows the same rules (docs/design/SAVES-0.2.md 1
 - **No backup is taken** by any change (the owner's call, 2026-11-29). The tool says so when it opens:
   "This editor allows you to make changes to the world, including changes that would be contradictory
   or not normally allowed by the game. It is highly recommended to make a backup of the world before
-  making any changes." **Take backup** on the Backups page takes one.
+  making any changes." **Backup** on the Backups page takes one.
 - **A character's edit is one record** appended to its log by `CharacterLog` (never a rewrite), cause
   `edited in Save Tool`, detail the parts edited in this order: `stats, gold, guilds, pack, bank,
   location, ailments, companions`; the raw view's detail is `raw JSON: ` and the fields changed. A log
@@ -204,7 +204,7 @@ go of as above; nothing is read from it.
   - *Guild log*: its lines. **Remove line** removes one.
 - **Mods**: each `mods/<id>/` folder's files and the chosen one's text. Read only.
 - **Backups**: the zips in `backups/`, newest first, and what the chosen one holds (its files, and its
-  characters with each log replayed from the zip). **Take backup** takes one now, as the game takes
+  characters with each log replayed from the zip). **Backup** takes one now, as the game takes
   its own: step 8's daily backup (`WorldBackups.TakeDaily`, through `ToolWorld.TakeBackup`) - the world
   packed and checked whole as `daily-<stamp>.zip` (or the newest daily's time refreshed when the world
   is the same), each character log then compacted against it, and the dailies past the game's number
@@ -316,7 +316,7 @@ later steps plug in there:
 |---|---|---|
 | 6b | characters as `characters/<id>.jsonl` | already what the tool reads and writes (`CharacterLog`); a `characters/<name>.json` file is a 0.1 character's (v0.1, for Upgrade) |
 | 7 | 0.1 to 0.2 (and in place, with a null `Destination`) | in: `BuiltInConverters`, step 7's `Converter` (new names by 0.1 file through `ConverterOptions.Renames`) |
-| 8 | backups (and the older history from the daily backups) | no write takes one; the Backups page's Take backup runs step 8's own daily, `Storage.WorldBackups.TakeDaily`; the history reads the records before a compaction from the daily backup its compacted line names (`CharacterHistory.WithBackups`) |
+| 8 | backups (and the older history from the daily backups) | no write takes one; the Backups page's Backup button runs step 8's own daily, `Storage.WorldBackups.TakeDaily`; the history reads the records before a compaction from the daily backup its compacted line names (`CharacterHistory.WithBackups`) |
 | 10b | the original's DATA to 0.2 and to 0.1 | in: `BuiltInConverters`, step 11's `OriginalReader` then step 7's `Converter.ConvertWorld` (first lines "imported from the original") or `V01Writer`; a DATA folder told by `WorldKind.Original` |
 | 10c | the two remedies for a corrupted log | the History window |
 | 11 | 0.2 to 0.1 and to the original | in: `BuiltInConverters`, step 7's `V02Reader` then step 11's `V01Writer` or `OriginalWriter` (the latter with `BuiltInConverters.OriginalUnverified` said, until a run of the original on a converted folder) |
@@ -362,7 +362,7 @@ the torn tail kept, the four statuses, the lock both ways, the check's findings,
 file), checks the editor on a world of characters made by `Character.Create` and every world file
 (each edit read back through the game's own loaders: the value changed and nothing else, one record
 with its cause and detail, no backup taken; each of the editor's refusals with nothing written;
-Take backup; held-back characters, read-only, the lock, no game data; delete
+Backup; held-back characters, read-only, the lock, no game data; delete
 a corrupt file deleted; Upgrade with and without a new name, the shared file's warning; Import into
 a folder with no world and its refusal), the Game data page and its editors on the FixtureGame (copies the player made listed and chosen,
 one holding only MDATA3; no Make, Delete or name box; a field of each table edited, saved and read back by the game's own `MdrLoader` with every

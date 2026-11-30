@@ -47,6 +47,7 @@ public sealed class ToolMainWindow : Window
     internal TabControl Pages { get; }
     internal Button UpgradeButton { get; }
     internal Button HistoryButton { get; }
+    internal Button ShowFileButton { get; }
     /// <summary>What the check found when the world was read (<see cref="ToolWorld.Check"/>), above the list; hidden when it found nothing.</summary>
     internal Border Problems { get; }
     internal TextBlock ProblemsHeading { get; }
@@ -137,6 +138,7 @@ public sealed class ToolMainWindow : Window
 
         UpgradeButton = ToolUi.Button("Upgrade...", async () => await UpgradeSelected());
         HistoryButton = ToolUi.Button("History...", () => HistorySelected());
+        ShowFileButton = ToolUi.Button("Show file", () => ShowSelectedFile());
         DeleteButton = ToolUi.Button("Delete...", async () => await DeleteSelected());
         DetailText = ToolUi.Text("", ToolPalette.Text, wrap: true);
         var side = new StackPanel
@@ -147,7 +149,7 @@ public sealed class ToolMainWindow : Window
             Children =
             {
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { UpgradeButton, DeleteButton } },
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { HistoryButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { HistoryButton, ShowFileButton } },
                 new Border { BorderBrush = ToolPalette.Shadow, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 8, 0, 0), Child = DetailText },
             },
         };
@@ -371,6 +373,7 @@ public sealed class ToolMainWindow : Window
         DetailText.Text = row == null || row.Details == "" ? "" : $"{row.Name}{(row.Name.Length > 0 ? "\n" : "")}{row.Details}";
         UpgradeButton.IsEnabled = canWrite && c?.Status == ToolCharacterStatus.V01;
         HistoryButton.IsEnabled = c?.Log != null;
+        ShowFileButton.IsEnabled = c != null && World is { IsFolder: true };
         CanEdit = canWrite && c is { Status: ToolCharacterStatus.Ok or ToolCharacterStatus.NameClash } && GameData != null;
         DeleteButton.IsEnabled = canWrite && c != null && GameData != null;
     }
@@ -396,6 +399,14 @@ public sealed class ToolMainWindow : Window
             CharacterList.SelectedItem = CharacterList.ItemsSource?.Cast<Row>().FirstOrDefault(x => x.Id == result.NewId);
             StatusText.Text = $"Upgraded as {result.NewId}";
         }
+    }
+
+    /// <summary>The chosen character's file shown in the system's file manager (<see cref="FileReveal"/>), as History's Show file does; why not on the status line.</summary>
+    internal string? SelectedFile => World is { IsFolder: true } w && Selected is ToolCharacter c ? Path.GetFullPath(Path.Combine(w.Source, c.File)) : null;
+
+    private void ShowSelectedFile()
+    {
+        if (SelectedFile is string path && FileReveal.Show(path) is string why) StatusText.Text = why;
     }
 
     internal HistoryWindow? HistorySelected()
