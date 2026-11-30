@@ -95,13 +95,8 @@ public partial class DungeonWindow : Window
     /// <summary>timAilment.Interval from FRMDUNM.FRM, in milliseconds.</summary>
     private const int AilmentTickMs = 4000;
 
-    /// <summary>
-    /// picMaze2, the view: 1515x1515 twips in FRMDUNM.FRM, 101 pixels square. The picture is drawn
-    /// with <see cref="ViewDensity"/> pixels to each of those, so it stays sharp as the Dungeon
-    /// window scales it up.
-    /// </summary>
+    /// <summary>picMaze2, the view: 1515x1515 twips in FRMDUNM.FRM, 101 pixels square.</summary>
     private const double W = 101, H = 101;
-    private const int ViewDensity = 4;
     private const int MaxDepth = 5;
     private static readonly double[] K = { 0.0, 0.20, 0.32, 0.40, 0.45, 0.48 };
 
@@ -6921,11 +6916,12 @@ public partial class DungeonWindow : Window
 
         var view = MazeSelect.For(_nav.X + 1, _nav.Y + 1, (int)_nav.Facing + 1, _level, Walls);
 
-        // drawn ViewDensity times over and shown at picMaze2's size
+        // Match mdrmazShowMaze: compose at the buffer's native 100x100 size, then stretch the
+        // finished image once. Scaling individual pieces before composing can leave seams between them.
         var img = new Avalonia.Controls.Image { Width = W, Height = H, Stretch = Avalonia.Media.Stretch.Fill };
-        var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize((int)W * ViewDensity, (int)H * ViewDensity));
+        var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(MazeView.Size, MazeView.Size));
         using (var ctx = rtb.CreateDrawingContext())
-            MazeView.Render(ctx, new Avalonia.Rect(0, 0, W * ViewDensity, H * ViewDensity), view, Walls(view.Square));
+            MazeView.Render(ctx, new Avalonia.Rect(0, 0, MazeView.Size, MazeView.Size), view, Walls(view.Square));
         img.Source = rtb;
         ViewCanvas.Children.Add(img);
     }
