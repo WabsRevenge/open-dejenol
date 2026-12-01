@@ -88,6 +88,10 @@ public sealed record DragPayload(DragKind Kind, int Index)
     {
         var d = new DataTransferItem();
         d.Set(DragFormat, this);
+        // and one format the platform itself can carry: on macOS an item with in-process formats only
+        // reaches AppKit as no dragging item at all, and beginDraggingSession raises on an empty list,
+        // which aborts the program (0.2.0's crash). No drop target here reads this text.
+        d.Set(DataFormat.Text, $"OpenDejenol {Kind} {Index}");
         // and for a mod's window, the same line as a ModDragged (docs/MODDING.md, ctx.Game)
         if (Owner != null && Kind is DragKind.Item or DragKind.Spell)
             d.Set(ModFormat, new Mordor.Modding.ModDragged(
