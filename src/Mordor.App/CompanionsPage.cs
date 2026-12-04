@@ -21,11 +21,11 @@ namespace Mordor.App;
 /// "h\m" and the button enabled; an empty slot's picture and labels are hidden and its button
 /// disabled; no companion at all puts "No Companions" in lblCompName(0).
 ///
-/// <c>picCompanion_Paint</c> (FRMCHAR3.BAS:801-820) draws the creature's 60-pixel cell of the
-/// monster sheet, column <c>(PicId - 1) Mod 10</c> and row <c>Int((PicId - 1) / 10)</c>: StretchBlt
-/// to fill the 50-pixel box, or, with No StretchBlt (gv1A66.M5F04), BitBlt at its own size centred
-/// - (50 / 2) - (60 / 2), five pixels up and left, so the cell's middle 50 pixels show. Both
-/// SRCCOPY; the stretch is drawn with no smoothing (the DC's default stretch mode drops pixels).
+/// <c>picCompanion_Paint</c> (FRMCHAR3.BAS:801-820) draws the selected pack's sprite by the
+/// creature's one-based PicId; the default pack preserves the original 10-by-9 grid of 60-pixel
+/// cells. StretchBlt fills the 50-pixel box, or, with No StretchBlt (gv1A66.M5F04), the sprite is
+/// drawn at its own dimensions centred in the box. Both SRCCOPY; the stretch is drawn with no
+/// smoothing (the DC's default stretch mode drops pixels).
 ///
 /// A picture is dragged with a button down over it (picCompanion_MouseMove, 795-799) and takes a
 /// companion dropped on it (picCompanion_DragDrop, 763-779, <see cref="CompanionDrag"/>); a
@@ -58,6 +58,7 @@ public sealed class CompanionsPage
     private readonly TextBlock[] _hits = new TextBlock[Slots];
     private readonly Button[] _kick = new Button[Slots];
     private readonly bool[] _filled = new bool[Slots];
+    private readonly Monster?[] _shownMonsters = new Monster?[Slots];
 
     /// <summary>The pictures, picCompanion(0..3).</summary>
     public IReadOnlyList<Border> Pictures => _pictures;
@@ -85,6 +86,8 @@ public sealed class CompanionsPage
     {
         _carry = carry;
         _noStretch = noStretch;
+        page.AttachedToVisualTree += (_, _) => MonsterPortrait.PackChanged += RefreshPortraits;
+        page.DetachedFromVisualTree += (_, _) => MonsterPortrait.PackChanged -= RefreshPortraits;
         var ci = ServiceForms.Companions.CarryInfo;
         Canvas.SetLeft(carry, ci.Left / 15.0);
         Canvas.SetTop(carry, ci.Top / 15.0);
@@ -202,10 +205,12 @@ public sealed class CompanionsPage
                 _pictures[i].IsVisible = _names[i].IsVisible = _hits[i].IsVisible = false;
                 _kick[i].IsEnabled = false;
                 _images[i].Source = null;
+                _shownMonsters[i] = null;
                 continue;
             }
             shown++;
             var m = def(c);
+            _shownMonsters[i] = m;
             _names[i].Text = c.Name.Trim() == ""
                 ? $"{i + 1}. ({m?.Name.Trim() ?? "?"})"
                 : $"{i + 1}. \"{c.Name.Trim()}\"";
@@ -229,18 +234,30 @@ public sealed class CompanionsPage
     /// (FRMCHAR3.BAS:815-818). In a larger Options font the page is laid out larger and zoomed back
     /// (<see cref="ObjectsForm.FitCompanionPage"/>), so the cell's own size is in that scale.
     /// </summary>
+    private void RefreshPortraits()
+    {
+        for (int i = 0; i < Slots; i++)
+        {
+            _images[i].Source = _shownMonsters[i] is Monster monster ? MonsterPortrait.Of(monster) : null;
+            Lay(i);
+        }
+    }
+
     private void Lay(int slot)
     {
         var box = _pictures[slot];
         var img = _images[slot];
         double w = double.IsNaN(box.Width) ? 0 : box.Width, h = double.IsNaN(box.Height) ? 0 : box.Height;
+        double spriteWidth = img.Source is Bitmap bitmap ? bitmap.PixelSize.Width : Cell;
+        double spriteHeight = img.Source is Bitmap sourceBitmap ? sourceBitmap.PixelSize.Height : Cell;
         if (_noStretch())
         {
             double scale = w / (PictureRects[slot].Width / 15.0);
-            double size = Cell * scale;
-            img.Width = img.Height = size;
-            Canvas.SetLeft(img, w / 2 - size / 2);
-            Canvas.SetTop(img, h / 2 - size / 2);
+            double width = spriteWidth * scale, height = spriteHeight * scale;
+            img.Width = width;
+            img.Height = height;
+            Canvas.SetLeft(img, w / 2 - width / 2);
+            Canvas.SetTop(img, h / 2 - height / 2);
         }
         else
         {

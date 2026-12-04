@@ -57,6 +57,7 @@ public static class Art
         }
         Dir = result.Dir;
         Notes = result.Notes;
+        MonsterGraphics.ApplySelection();
         foreach (var n in result.Notes) CrashLog.Note("game art: " + n);
         return null;
     }

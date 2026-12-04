@@ -1,60 +1,94 @@
 using System;
 using System.Collections.Generic;
-using Avalonia;
+using System.IO;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Mordor.Core;
+using Mordor.Core.Extraction;
 
 namespace Mordor.App;
 
 /// <summary>
-/// A creature's picture, cut from MG11.DLL's <c>"MONS"</c> - 600x540, a 10x9 grid of 60x60 cells
-/// indexed by the data's <c>PicId</c>, which is one-based. The column and row are
-/// <c>((PicId - 1) Mod 10)</c> and <c>Int((PicId - 1) / 10)</c>, which is written out twice in the
-/// original and identically both times (FRMLIBRA.BAS:104-105, MONSMOD.BAS:4322-4323).
-///
-/// One creature is not in that sheet. <c>picMonster_Paint</c> asks <c>fn0C3B</c> first, and for
-/// Asmodeus it draws the 100x100 <c>"ASMO"</c> resource instead (FRMLIBRA.BAS:108, 114) - the same
-/// picture that replaces the whole dungeon view when you meet him. Nothing else in the game makes
-/// that substitution: the portrait beside him in a fight comes from the sheet like anyone else's.
+/// A creature's picture is its indexed PNG in the selected monster graphics pack. PicId is one-based,
+/// matching the original MONS sheet's 10-by-9 order (FRMLIBRA.BAS:104-105, MONSMOD.BAS:4322-4323).
+/// The pack's sprites may have different dimensions. One creature is not in that sheet. For Asmodeus,
+/// the Library draws the 100x100 "ASMO" resource instead (FRMLIBRA.BAS:108, 114); in a fight he uses
+/// the selected pack like anyone else.
 /// </summary>
 public static class MonsterPortrait
 {
     public const int Cell = 60;          // mc0090, FRMLIBRA.BAS:14
 
-    private static Bitmap? _sheet, _asmodeus;
-    private static readonly Dictionary<int, Bitmap> Cache = new();
+    private static Bitmap? _asmodeus;
+    private static readonly Dictionary<string, Bitmap> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<(int Level, int Area, int PicId), int> FirstVariantByRoom = new();
+    private static string? _packName, _packDirectory;
 
-    private static Bitmap Load(string name, ref Bitmap? slot) =>
-        slot ??= Art.Bitmap(name);
+    public static event Action? PackChanged;
+
+    internal static void SelectPack(string name, string directory, bool forceReload = false)
+    {
+        if (!forceReload && string.Equals(_packDirectory, directory, StringComparison.OrdinalIgnoreCase)) return;
+        _packName = name;
+        _packDirectory = directory;
+        Cache.Clear();
+        FirstVariantByRoom.Clear();
+        MonsterGraphics.ClearCustomIcons();
+        foreach (var callback in PackChanged?.GetInvocationList() ?? Array.Empty<Delegate>())
+        {
+            try { ((Action)callback)(); }
+            catch (Exception ex) { CrashLog.Note("monster graphics: refreshing a view failed - " + ex.Message); }
+        }
+    }
+
+    private static Bitmap Load(string name, ref Bitmap? slot) => slot ??= Art.Bitmap(name);
+
+    /// <summary>The selected pack's name, or null until one has been chosen.</summary>
+    public static string? PackName => _packName;
+
+    /// <summary>The selected pack's directory, or null until one has been chosen.</summary>
+    internal static string? PackDirectory => _packDirectory;
 
     /// <summary>Asmodeus as the Library draws him: 100x100, out of "ASMO".</summary>
     public static Bitmap Asmodeus100 => Load("asmodeus.png", ref _asmodeus);
 
     /// <summary>The creature's cell from the sheet, or null if its PicId is off the grid.</summary>
-    public static Bitmap? Of(Monster m)
+    public static Bitmap? Of(Monster m) => Of(m, groupOrdinal: 0, roomLevel: -1, roomArea: -1);
+
+    /// <summary>Loads the specified same-PicId encounter group's variant for a dungeon room.</summary>
+    internal static Bitmap? Of(Monster m, int groupOrdinal, int roomLevel, int roomArea)
     {
         int index = m.PicId - 1;
-        if (index < 0 || index >= 90) return null;
-        if (Cache.TryGetValue(index, out var cached)) return cached;
+        if ((uint)index >= MonsterArtPack.ImageCount) return null;
         try
         {
-            int col = index % 10, row = index / 10;
-            var target = new RenderTargetBitmap(new PixelSize(Cell, Cell));
-            using (var ctx = target.CreateDrawingContext())
-                ctx.DrawImage(Load("monsters.png", ref _sheet),
-                              new Rect(col * Cell, row * Cell, Cell, Cell),
-                              new Rect(0, 0, Cell, Cell));
-            Cache[index] = target;
-            return target;
+            string directory = _packDirectory ?? MonsterGraphics.DirectoryFor(MonsterArtPack.DefaultPackName)
+                ?? throw new DirectoryNotFoundException("the default monster graphics pack is missing");
+            var variants = MonsterArtPack.FilesFor(index, directory);
+            if (variants.Count == 0) throw new FileNotFoundException($"No sprite exists for PicId {m.PicId} in {directory}");
+            var roomKey = (Level: roomLevel, Area: roomArea, PicId: index);
+            if (!FirstVariantByRoom.TryGetValue(roomKey, out int firstVariant))
+                FirstVariantByRoom[roomKey] = firstVariant = Random.Shared.Next(variants.Count);
+            string chosen = MonsterArtPack.VariantForGroup(variants, groupOrdinal, firstVariant);
+            if (Cache.TryGetValue(chosen, out var cached)) return cached;
+            var picture = new Bitmap(chosen);
+            Cache[chosen] = picture;
+            return picture;
         }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            CrashLog.Note($"monster graphics: loading PicId {m.PicId} failed - {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>
     /// What the Library's picMonster shows: Asmodeus's own picture for him, the sheet cell for
     /// everyone else. The size comes back with it, because the two are not the same size.
     /// </summary>
-    public static (Bitmap? picture, int size) ForLibrary(Monster m) =>
-        Mordor.Core.Asmodeus.Is(m) ? (Asmodeus100, 100) : (Of(m), Cell);
+    public static (Bitmap? picture, int width, int height) ForLibrary(Monster m)
+    {
+        if (Mordor.Core.Asmodeus.Is(m)) return (Asmodeus100, 100, 100);
+        var picture = Of(m);
+        return (picture, picture?.PixelSize.Width ?? Cell, picture?.PixelSize.Height ?? Cell);
+    }
 }

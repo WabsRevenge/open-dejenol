@@ -208,7 +208,9 @@ public partial class DungeonWindow
 
     /// <summary>
     /// frmDungeonMain's drawing fitted to the Options fonts (a deviation, docs/FIDELITY.md). With
-    /// the default fonts nothing changes.
+    /// the default fonts nothing changes. Large-monster mode reduces the maze viewport, shrinks the
+    /// Peace/Fight and Chest icons by 20%, and moves the controls down to reclaim the gap below the
+    /// combat panel for a taller portrait band.
     ///
     /// Down: picMonsters' two rows of lblMonster (195 twips tall, 210 apart: 14 pixels a row) and
     /// its two captions, lblCharacterHit (210) and lblMonsterHit (195), are each made as tall as
@@ -224,6 +226,40 @@ public partial class DungeonWindow
     /// </summary>
     private void FitDungeonDrawing()
     {
+        if (MonsterGraphics.UseLargeMonsters)
+        {
+            W = H = 91;
+            ViewFrame.Width = ViewFrame.Height = 94;
+            ViewCanvas.Width = ViewCanvas.Height = 91;
+
+            Canvas.SetLeft(CombatPanel, Canvas.GetLeft(CombatPanel) - 10);
+            CombatPanel.Width += 28;
+            CombatCanvas.Width += 28;
+            MonsterStrip.Width += 28;
+            MonsterList.Width += 28;
+            CombatHit.Width += 28;
+            CombatMonsterHit.Width += 28;
+            PortraitCentre += 14;
+
+            MonsterStrip.Height = 106;
+            Canvas.SetTop(MonsterList, 106);
+            Canvas.SetTop(CombatHit, 141);
+            Canvas.SetTop(CombatMonsterHit, 158);
+            CombatCanvas.Height = 170;
+            CombatPanel.Height = 172;
+
+            SetCombatIconSize(MiscPics.Cell);
+
+            const double BelowPanelShift = 25;
+            foreach (var control in DungeonCanvas.Children)
+            {
+                double top = Canvas.GetTop(control);
+                if (!double.IsNaN(top) && top >= 150) Canvas.SetTop(control, top + BelowPanelShift);
+            }
+            DungeonCanvas.Height += BelowPanelShift;
+            DungeonCanvas.Width += 28;
+        }
+
         var form = DesignFonts.DungeonMain;
         // lblMonster(0..3) and lblCurrentGroup's mark have the form's own face, bold
         double line = UiFonts.LineHeight(form, UiFonts.Design(form, "lblMonster(0)"));

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using Mordor.Core.Extraction;
@@ -174,6 +175,77 @@ public static partial class SelfCheckProbe
                 var (w, h) = PngSize(Path.Combine(outDir, file));
                 Check($"{file}, the sheet indexed into", $"{w}x{h}", size);
             }
+            string defaultPack = Path.Combine(outDir, MonsterArtPack.DefaultPackName);
+            Check("all indexed default monster sprites were extracted", MonsterArtPack.IsComplete(defaultPack), true);
+            Check("default monster sprite names", string.Join(",", Enumerable.Range(0, MonsterArtPack.ImageCount).Select(MonsterArtPack.FileName).Take(3)), "01.png,02.png,03.png");
+            string variantDir = Path.Combine(scratch, "monster-variants");
+            Directory.CreateDirectory(variantDir);
+            foreach (string name in new[] { "01.png", "01A.png", "01B.png", "01AA.png", "01A2.png", "010.png", "02A.png" })
+                File.WriteAllBytes(Path.Combine(variantDir, name), Array.Empty<byte>());
+            var variants = MonsterArtPack.FilesFor(0, variantDir);
+            Check("monster sprite variants are alphabetic and sorted",
+                string.Join(",", variants.Select(Path.GetFileName)),
+                "01.png,01A.png,01AA.png,01B.png");
+            var singleGroupVariants = Enumerable.Range(0, variants.Count)
+                .Select(firstVariant => MonsterArtPack.VariantForGroup(variants, groupOrdinal: 0, firstVariantIndex: firstVariant))
+                .ToArray();
+            Check("a single same-PicId group can randomly start on every variant",
+                singleGroupVariants.Distinct(StringComparer.OrdinalIgnoreCase).Count(), variants.Count);
+            var groupVariants = Enumerable.Range(0, variants.Count)
+                .Select(ordinal => MonsterArtPack.VariantForGroup(variants, ordinal, firstVariantIndex: 2))
+                .ToArray();
+            Check("same-PicId encounter groups get distinct variants before reusing one",
+                groupVariants.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count(), variants.Count);
+            Check("same-PicId groups cycle only after exhausting variants",
+                MonsterArtPack.VariantForGroup(variants, variants.Count, firstVariantIndex: 2), groupVariants[0]);
+            var monsterSheet = Png.Decode(File.ReadAllBytes(Path.Combine(outDir, "monsters.png")));
+            foreach (int index in new[] { 0, MonsterArtPack.ImageCount - 1 })
+            {
+                var sprite = Png.Decode(File.ReadAllBytes(Path.Combine(defaultPack, MonsterArtPack.FileName(index))));
+                var expected = monsterSheet.Crop(index % MonsterArtPack.Columns * (monsterSheet.Width / MonsterArtPack.Columns),
+                    index / MonsterArtPack.Columns * (monsterSheet.Height / MonsterArtPack.Rows),
+                    monsterSheet.Width / MonsterArtPack.Columns, monsterSheet.Height / MonsterArtPack.Rows);
+                Check($"default monster sprite {index + 1} dimensions", $"{sprite.Width}x{sprite.Height}", "60x60");
+                Check($"default monster sprite {index + 1} pixels", sprite.SamePixels(expected, out _), true);
+            }
+            string mg11Path = GameArt.Find(dir, "MG11.DLL") ?? throw new FileNotFoundException("MG11.DLL is missing", dir);
+            string importedPack = MonsterArtPack.ImportMg11(mg11Path, Path.Combine(scratch, "imported-graphics"));
+            Check("MG11.DLL imports a complete custom monster pack", MonsterArtPack.IsComplete(importedPack), true);
+            var (importedWidth, importedHeight) = PngSize(Path.Combine(importedPack, "01.png"));
+            Check("imported sprite dimensions", $"{importedWidth}x{importedHeight}", "60x60");
+
+            string zipPath = Path.Combine(scratch, "graphics-pack.zip");
+            using (var zipFile = File.Create(zipPath))
+            using (var archive = new ZipArchive(zipFile, ZipArchiveMode.Create))
+            {
+                foreach (string file in Directory.EnumerateFiles(defaultPack, "*.png"))
+                {
+                    var entry = archive.CreateEntry("nested/" + Path.GetFileName(file).ToUpperInvariant());
+                    using var output = entry.Open();
+                    using var input = File.OpenRead(file);
+                    input.CopyTo(output);
+                }
+                foreach (string name in new[] { "01A.png", "Peace.png", "unrelated.txt" })
+                {
+                    var entry = archive.CreateEntry("extras/" + name);
+                    using var output = entry.Open();
+                    if (name.EndsWith(".png", StringComparison.Ordinal))
+                    {
+                        using var input = File.OpenRead(Path.Combine(defaultPack, "01.png"));
+                        input.CopyTo(output);
+                    }
+                }
+            }
+            string zipPack = MonsterArtPack.ImportZip(zipPath, Path.Combine(scratch, "zip-graphics"), "alternate");
+            Check("ZIP import writes a complete named pack", Path.GetFileName(zipPack), "monsters_alternate");
+            Check("ZIP import copied indexed sprites", MonsterArtPack.IsComplete(zipPack), true);
+            Check("ZIP import accepts nested variants and icon images",
+                File.Exists(Path.Combine(zipPack, "01A.png")) && File.Exists(Path.Combine(zipPack, "Peace.png")), true);
+            Check("ZIP import ignores unrelated files", File.Exists(Path.Combine(zipPack, "unrelated.txt")), false);
+            bool rejectedPackName = false;
+            try { MonsterArtPack.ImportZip(zipPath, Path.Combine(scratch, "zip-graphics"), "../escape"); }
+            catch (InvalidDataException) { rejectedPackName = true; }
+            Check("ZIP import rejects folder traversal in pack names", rejectedPackName, true);
 
             // ---- the help ----
             string helpPath = Path.Combine(outDir, GameArt.HelpFile);

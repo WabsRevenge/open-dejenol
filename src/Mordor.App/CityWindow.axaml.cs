@@ -3175,7 +3175,7 @@ public partial class CityWindow : Window
         // Companions tab also sharpens what you know first (CityWindow.Mdi.cs); these do not.
         void ShowPage(Companion? c, int slot, Monster def, Alignment storeAlign = Alignment.Good, bool reopen = true)
         {
-            _charPanel.ShowMiscPage(CompanionInfo.Paint(c, slot, def, _ch, Lookup, storeAlign), MonsterPortrait.Of(def), _options.NoStretch);
+            _charPanel.ShowMiscPage(CompanionInfo.Paint(c, slot, def, _ch, Lookup, storeAlign), noStretch: _options.NoStretch, monster: def);
             _confinementInfoSlot = slot;
             if (!reopen) return;
             _characterChild.SetNormal();   // mdrcharSetInfo (MAINMOD2.BAS:4598), then picTabPicture.SetFocus activates it
@@ -3927,6 +3927,21 @@ public partial class CityWindow : Window
             list.SelectedIndex = 0;      // lstList.ListIndex = False, which fires lstList_Click
         }
 
+        void ShowMonsterPicture(Monster monster)
+        {
+            var (picture, width, height) = MonsterPortrait.ForLibrary(monster);
+            pic.Source = picture;
+            double box = Math.Min(form.PixelsX(ServiceForms.Library.picMonster.Width), form.PixelsY(ServiceForms.Library.picMonster.Height));
+            pic.Width = _options.NoStretch ? width : box;
+            pic.Height = _options.NoStretch ? height : box;
+        }
+        void RefreshMonsterPicture()
+        {
+            if (!showingMonsters || list.SelectedIndex < 0 || list.SelectedIndex >= monRows.Count) return;
+            ShowMonsterPicture(monRows[list.SelectedIndex]);
+        }
+        list.AttachedToVisualTree += (_, _) => MonsterPortrait.PackChanged += RefreshMonsterPicture;
+        list.DetachedFromVisualTree += (_, _) => MonsterPortrait.PackChanged -= RefreshMonsterPicture;
         list.SelectionChanged += (_, _) =>
         {
             int i = list.SelectedIndex;
@@ -3936,11 +3951,7 @@ public partial class CityWindow : Window
                 if (i >= monRows.Count) return;
                 var m = monRows[i];
                 info.Text = Librarian.DescribeMonster(m, store.ForMonster(m.Ref), today, Plural(m.Name));
-                var (picture, size) = MonsterPortrait.ForLibrary(m);
-                pic.Source = picture;
-                double box = Math.Min(form.PixelsX(ServiceForms.Library.picMonster.Width), form.PixelsY(ServiceForms.Library.picMonster.Height));
-                pic.Width = _options.NoStretch ? size : box;
-                pic.Height = _options.NoStretch ? size : box;
+                ShowMonsterPicture(m);
             }
             else
             {

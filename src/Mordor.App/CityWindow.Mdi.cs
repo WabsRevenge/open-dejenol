@@ -1279,7 +1279,7 @@ public partial class CityWindow
         // sub06FE l0292, False, True, False, Me (FRMCHAR3.BAS:757): the creature goes in the
         // Library at the ID level just sharpened. In town there is no place to file with it.
         Librarian.FileCompanion(SavesDir, _monsters, _ch, def, c.IdLevel);
-        _charPanel.ShowMiscPage(CompanionInfo.Paint(c, i, def, _ch, Lookup), MonsterPortrait.Of(def), _options.NoStretch);
+        _charPanel.ShowMiscPage(CompanionInfo.Paint(c, i, def, _ch, Lookup), noStretch: _options.NoStretch, monster: def);
         _characterChild.SetNormal();   // mdrcharSetInfo (MAINMOD2.BAS:4598), then picTabPicture.SetFocus activates it
         _characterChild.Activate();
         Focus();   // frmCharStat1!picTabPicture.SetFocus (FRMCHAR3.BAS:759)

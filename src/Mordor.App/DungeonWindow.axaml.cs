@@ -98,8 +98,8 @@ public partial class DungeonWindow : Window
     /// <summary>timAilment.Interval from FRMDUNM.FRM, in milliseconds.</summary>
     private const int AilmentTickMs = 4000;
 
-    /// <summary>picMaze2, the view: 1515x1515 twips in FRMDUNM.FRM, 101 pixels square.</summary>
-    private const double W = 101, H = 101;
+    /// <summary>picMaze2's displayed width and height; large-monster mode reduces it by about 10%.</summary>
+    private double W = 101, H = 101;
     private const int MaxDepth = 5;
     private static readonly double[] K = { 0.0, 0.20, 0.32, 0.40, 0.45, 0.48 };
 
@@ -284,7 +284,7 @@ public partial class DungeonWindow : Window
                 && MonsterOf(pet) is Monster petDef)
             {
                 CompanionInfo.Sharpen(_ch, pet, petDef, Lookup);
-                _charPanel.ShowMiscPage(CompanionInfo.Paint(pet, 0, petDef, _ch, Lookup), MonsterPortrait.Of(petDef), _options.NoStretch);
+                _charPanel.ShowMiscPage(CompanionInfo.Paint(pet, 0, petDef, _ch, Lookup), noStretch: _options.NoStretch, monster: petDef);
                 _characterChild.SetNormal();   // mdrcharSetInfo (MAINMOD2.BAS:4598), then picTabPicture.SetFocus activates it
                 _characterChild.Activate();
             }
@@ -393,6 +393,8 @@ public partial class DungeonWindow : Window
         // smoke test only: something on the way out that throws, to see the town still comes back
         if (Environment.GetEnvironmentVariable("MORDOR_TEST_LEAVE_THROWS") == "1")
             Ended += () => throw new InvalidOperationException("test: a leaving step that throws");
+        MonsterPortrait.PackChanged += RefreshMonsterPack;
+        Closed += (_, _) => MonsterPortrait.PackChanged -= RefreshMonsterPack;
         Ended += () =>
         {
             // every step on its own guard: one that throws is written to the crash log and the
@@ -1528,7 +1530,7 @@ public partial class DungeonWindow : Window
         // just sharpened, with Chars(0)'s "X,Y,level" as the place when it knows where it is
         // (MONSMOD.BAS:3987-3991) - the port keeps X and Y from 0, the original from 1
         Librarian.FileCompanion(SavesDir, _monsters, _ch, def, c.IdLevel, LivePlace());
-        _charPanel.ShowMiscPage(CompanionInfo.Paint(c, i, def, _ch, Lookup), MonsterPortrait.Of(def), _options.NoStretch);
+        _charPanel.ShowMiscPage(CompanionInfo.Paint(c, i, def, _ch, Lookup), noStretch: _options.NoStretch, monster: def);
         _characterChild.SetNormal();   // mdrcharSetInfo (MAINMOD2.BAS:4598), then picTabPicture.SetFocus activates it
         _characterChild.Activate();
         Focus();   // frmCharStat1!picTabPicture.SetFocus (FRMCHAR3.BAS:759)
@@ -5619,22 +5621,26 @@ public partial class DungeonWindow : Window
     /// the Library needs as well. Asmodeus gets no portrait in the strip at all (fn0C3B, see
     /// <see cref="ShowPortraits"/>); the dungeon view and the Library draw his own picture.
     /// </summary>
-    private Bitmap? LoadPortrait(Monster m) => MonsterPortrait.Of(m);
+    private Bitmap? LoadPortrait(Monster m, int groupOrdinal) =>
+        MonsterPortrait.Of(m, groupOrdinal, _loadedArea.Level, _loadedArea.Area);
 
     /// <summary>Centre of picMonsters' portrait band, ScaleWidth / 2, in the panel canvas.</summary>
     private double PortraitCentre = 182;   // and half the width a larger Options font adds (FitDungeonDrawing)
+    private IReadOnlyList<CombatMonster>? _portraitMonsters;
+    private readonly Dictionary<(int Level, int Area, int PicId, short MonsterId, int MonsterRef, int Group, string MonsterName), int> _portraitVariantOrdinals = new();
 
     /// <summary>
     /// <c>monShowMonsters</c>' portrait strip (MONSMOD.BAS:4351-4396), at the port's scale of one.
     /// Every Foes() slot with GroupCount &gt; 0 counts (4351-4355); when the lead slot is Asmodeus
     /// - <c>fn0C3B</c> (MONSMOD.BAS:747-756) is True for monster id 277 with a count above nought -
-    /// the count drops by one, not below one (4356-4359). Each counted slot that is not Asmodeus is
-    /// then drawn 60x60 (mc0674) at x = centre - 30 * count + (n - 1) * 60, n its place among the
-    /// drawn, and y 7 (4383, 4385) - 6 on this canvas, which, like the rest of picMonsters here, takes
-    /// the original's co-ordinates less one: sub0B9B's 3,8 is StateIcon's 2,7, monShowChest's y 8 is
-    /// ChestIcon's 7, ScaleWidth / 2 is PortraitCentre's 182, and in game_files/dmainw1.png the
-    /// portraits' top edge is one row above the skull's, as here - off the sheet cell M5A1B - 1
-    /// (4371-4372). A slot whose monster
+    /// he is omitted (4356-4359). In standard mode each sprite fits a 60x60 slot; large-monster mode
+    /// allows a larger slot, up to 96x96, inside the expanded portrait band. Same-PicId groups get
+    /// distinct variants where available, and keep their assignment through redraws. Slots remain centred
+    /// on the panel; the original's y 7 (4383, 4385) is 6 on this canvas.
+    /// Like the rest of picMonsters here, this takes the original's co-ordinates less one:
+    /// sub0B9B's 3,8 is StateIcon's 2,7, monShowChest's y 8 is ChestIcon's 7, ScaleWidth / 2 is
+    /// PortraitCentre's 182, and in game_files/dmainw1.png the portraits' top edge is one row above
+    /// the skull's, as here - off the sheet cell M5A1B - 1 (4371-4372). A slot whose monster
     /// is invisible (bit mc0154 of M55BE) is painted over in the back colour instead, unless the
     /// character in command has See Invisible, Ailments(mc0156) (4381-4393).
     ///
@@ -5646,29 +5652,84 @@ public partial class DungeonWindow : Window
     /// </summary>
     private void ShowPortraits(IReadOnlyList<CombatMonster> monsters)
     {
+        _portraitMonsters = monsters;
         MonsterStrip.Children.Clear();
         var slots = CombatMonster.Runs(monsters);
         bool Counted(List<CombatMonster> s) => s.Any(m => m.Alive);          // Foes(n).GroupCount > 0
         bool Fn0C3B(List<CombatMonster> s) => Counted(s) && Asmodeus.Is(s[0].Def);
-        int count = slots.Count(Counted);
-        if (slots.Count > 0 && Fn0C3B(slots[0])) count = Math.Max(1, count - 1);
-        int drawn = 0;
-        foreach (var slot in slots)
+        bool largeMonsters = MonsterGraphics.UseLargeMonsters;
+        int groupCount = slots.Count(Counted);
+        SetCombatIconSize(largeMonsters && groupCount >= 4 ? MiscPics.Cell * 0.8 : MiscPics.Cell);
+        var entries = new List<(List<CombatMonster> Slot, Bitmap? Picture)>();
+        var groupOrdinals = new Dictionary<int, int>();
+        foreach (var slot in slots.Where(slot => Counted(slot) && !Fn0C3B(slot)))
         {
-            if (!Counted(slot) || Fn0C3B(slot)) continue;
-            drawn++;
-            var def = slot[0].Def;
-            if (MonsterProperty.Has(def, MonsterProperty.Invisible) && !_ch.SeeingInvisible) continue;   // a blank
-            var img = new Image
+            Monster monster = slot[0].Def;
+            var groupKey = (_loadedArea.Level, _loadedArea.Area, monster.PicId, monster.Id, monster.Ref, slot[0].Group, monster.Name);
+            if (!_portraitVariantOrdinals.TryGetValue(groupKey, out int groupOrdinal))
             {
-                Source = LoadPortrait(def), Width = MonsterPortrait.Cell, Height = MonsterPortrait.Cell,
-                Stretch = Stretch.Fill,
-            };
-            RenderOptions.SetBitmapInterpolationMode(img, Avalonia.Media.Imaging.BitmapInterpolationMode.None);
-            Canvas.SetLeft(img, PortraitCentre - MonsterPortrait.Cell / 2.0 * count + (drawn - 1) * MonsterPortrait.Cell);
-            Canvas.SetTop(img, 6);   // y 7 (MONSMOD.BAS:4383), less one: see above
-            MonsterStrip.Children.Add(img);
+                _portraitVariantOrdinals[groupKey] = groupOrdinal = groupOrdinals.TryGetValue(monster.PicId, out int nextOrdinal)
+                    ? nextOrdinal
+                    : _portraitVariantOrdinals.Where(pair => pair.Key.Level == _loadedArea.Level
+                        && pair.Key.Area == _loadedArea.Area && pair.Key.PicId == monster.PicId)
+                        .Select(pair => pair.Value + 1).DefaultIfEmpty(0).Max();
+            }
+            groupOrdinals[monster.PicId] = Math.Max(groupOrdinals.GetValueOrDefault(monster.PicId), groupOrdinal + 1);
+            entries.Add((slot, LoadPortrait(monster, groupOrdinal)));
         }
+        if (entries.Count == 0) return;
+        double bandWidth = Math.Max(0, Canvas.GetLeft(ChestIcon) - (Canvas.GetLeft(StateIcon) + StateIcon.Width));
+        double slotSize = largeMonsters
+            ? Math.Min(96, bandWidth / entries.Count)
+            : MonsterPortrait.Cell;
+        double bandHeight = largeMonsters ? 106 : MonsterPortrait.Cell;
+        double left = PortraitCentre - slotSize * entries.Count / 2.0;
+        foreach (var entry in entries)
+        {
+            double sourceWidth = entry.Picture?.PixelSize.Width ?? MonsterPortrait.Cell;
+            double sourceHeight = entry.Picture?.PixelSize.Height ?? MonsterPortrait.Cell;
+            double scale = Math.Min(slotSize / sourceWidth, slotSize / sourceHeight);
+            if (!largeMonsters) scale = Math.Min(1, scale);
+            double width = sourceWidth * scale, height = sourceHeight * scale;
+            var def = entry.Slot[0].Def;
+            if (!MonsterProperty.Has(def, MonsterProperty.Invisible) || _ch.SeeingInvisible)
+            {
+                var img = new Image { Source = entry.Picture, Width = width, Height = height, Stretch = Stretch.Fill };
+                RenderOptions.SetBitmapInterpolationMode(img, Avalonia.Media.Imaging.BitmapInterpolationMode.None);
+                Canvas.SetLeft(img, left + (slotSize - width) / 2.0);
+                Canvas.SetTop(img, largeMonsters ? (bandHeight - height) / 2.0 : 6 + (MonsterPortrait.Cell - height) / 2.0);
+                MonsterStrip.Children.Add(img);
+            }
+            left += slotSize;
+        }
+    }
+
+    private void SetCombatIconSize(double size)
+    {
+        bool largeMonsters = MonsterGraphics.UseLargeMonsters;
+        double top = largeMonsters ? (MonsterStrip.Height - size) / 2 : 7;
+        StateIcon.Width = StateIcon.Height = size;
+        Canvas.SetTop(StateIcon, top);
+        ChestIcon.Width = ChestIcon.Height = size;
+        Canvas.SetLeft(ChestIcon, CombatCanvas.Width - size - (largeMonsters ? 2 : 5));
+        Canvas.SetTop(ChestIcon, top);
+    }
+
+    private void RefreshMonsterPack()
+    {
+        if (_portraitMonsters != null) ShowPortraits(_portraitMonsters);
+        if (_shownStateCell is int state)
+            StateIcon.Source = state == MiscPics.AtPeace
+                ? MonsterGraphics.CustomIcon("Peace") ?? MiscPics.Get(state)
+                : state == MiscPics.Hostile
+                    ? MonsterGraphics.CustomIcon("Fight") ?? MiscPics.Get(state)
+                    : MiscPics.Get(state);
+        if (_shownChestCell is int chest)
+            ChestIcon.Source = chest == MiscPics.Chest(2)
+                ? MonsterGraphics.CustomIcon("box") ?? MiscPics.Get(chest)
+                : chest == MiscPics.Chest(3)
+                    ? MonsterGraphics.CustomIcon("chest") ?? MiscPics.Get(chest)
+                    : MiscPics.Get(chest);
     }
 
     /// <summary>
@@ -5866,13 +5927,21 @@ public partial class DungeonWindow : Window
     /// does for his chest. It is the only thing on screen that tells a group standing on your
     /// square apart from a group fighting you, and the port had neither picture.
     /// </summary>
+    private int? _shownStateCell;
+    private int? _shownChestCell;
+
     private void ShowState(List<CombatMonster> group)
     {
-        if (group.Count == 0) { StateIcon.Source = null; return; }
+        if (group.Count == 0) { _shownStateCell = null; StateIcon.Source = null; return; }
         bool asmodeus = Asmodeus.Is(group[0].Def);
-        StateIcon.Source = MiscPics.Get(
-            !group[0].Hostile ? MiscPics.AtPeace
-                              : asmodeus ? MiscPics.AsmodeusHostile : MiscPics.Hostile);
+        int cell = !group[0].Hostile ? MiscPics.AtPeace
+            : asmodeus ? MiscPics.AsmodeusHostile : MiscPics.Hostile;
+        _shownStateCell = cell;
+        StateIcon.Source = cell == MiscPics.AtPeace
+            ? MonsterGraphics.CustomIcon("Peace") ?? MiscPics.Get(cell)
+            : cell == MiscPics.Hostile
+                ? MonsterGraphics.CustomIcon("Fight") ?? MiscPics.Get(cell)
+                : MiscPics.Get(cell);
     }
 
     /// <summary>The chest an encounter left, waiting to be opened; null when there is none.</summary>
@@ -5913,7 +5982,7 @@ public partial class DungeonWindow : Window
         {
             // "Else picMonsters.Line ... picMonsters.BackColor, BF" (MONSMOD.BAS:4114) - a fight
             // that left nothing paints that corner back to the window's own colour
-            _chest = null; ChestIcon.Source = null; ChestPanel.IsVisible = false; _chestSeen = false; return;
+            _chest = null; _shownChestCell = null; ChestIcon.Source = null; ChestPanel.IsVisible = false; _chestSeen = false; return;
         }
         _chest = _combat;
         // "If Chars(Me).Hits <= False Then Exit Sub" (MONSMOD.BAS:4090): the chest is still there
@@ -5927,7 +5996,13 @@ public partial class DungeonWindow : Window
         // MONSMOD.BAS:4097-4113: the picture is drawn whenever there is a chest, monsters or no -
         // cell (2 + (TreasureClass - 2)), which is the class itself, unless the lead is Asmodeus,
         // whose own chest it is then whatever the class rolled
-        ChestIcon.Source = MiscPics.Get(Asmodeus.Is(lead) ? MiscPics.AsmodeusChest : MiscPics.Chest(_combat.ChestClass));
+        int chestCell = Asmodeus.Is(lead) ? MiscPics.AsmodeusChest : MiscPics.Chest(_combat.ChestClass);
+        _shownChestCell = chestCell;
+        ChestIcon.Source = chestCell == MiscPics.Chest(2)
+            ? MonsterGraphics.CustomIcon("box") ?? MiscPics.Get(chestCell)
+            : chestCell == MiscPics.Chest(3)
+                ? MonsterGraphics.CustomIcon("chest") ?? MiscPics.Get(chestCell)
+                : MiscPics.Get(chestCell);
 
         // MONSMOD.BAS:4118-4128. With a group standing the trap panel may not be shown:
         //     Abs(Log(DEX / 4) + Log(DEX / 4) * (disarm / 100 - .5)) - Log(Foes(0)'s DEX / 8) < .5
@@ -7033,8 +7108,9 @@ public partial class DungeonWindow : Window
         if (LeadGroup is { } lead && Asmodeus.Is(lead))
         {
             var him = AsmodeusArt;
+            double nativeSize = Math.Min(100, Math.Min(W, H));
             var where = _options.NoStretch
-                ? new Avalonia.Rect((W - 100) / 2, (H - 100) / 2, 100, 100)
+                ? new Avalonia.Rect((W - nativeSize) / 2, (H - nativeSize) / 2, nativeSize, nativeSize)
                 : new Avalonia.Rect(0, 0, W, H);
             ViewCanvas.Children.Add(new Avalonia.Controls.Image
             {

@@ -53,6 +53,7 @@ internal static class ModStartup
             ModHost.Active = ModHost.Empty();
             Saves.ModTag = null;
         }
+        MonsterGraphics.ApplySelection();
     }
 
     /// <summary>
