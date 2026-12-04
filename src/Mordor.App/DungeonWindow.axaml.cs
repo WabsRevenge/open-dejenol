@@ -1082,12 +1082,6 @@ public partial class DungeonWindow : Window
         }
     }
 
-    private void PressAction(GameAction action)
-    {
-        ExecuteGameAction(action);
-        Focus();
-    }
-
     private void StartGamepadInput()
     {
         if (_gamepadClock != null) return;
@@ -1131,10 +1125,10 @@ public partial class DungeonWindow : Window
         _gamepad = null;
     }
 
-    private void OnForward(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.MoveForward);
-    private void OnTurnLeft(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.TurnLeft);
-    private void OnTurnRight(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.TurnRight);
-    private void OnTurnAround(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.TurnAround);
+    private void OnForward(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.Up);
+    private void OnTurnLeft(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.Left);
+    private void OnTurnRight(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.Right);
+    private void OnTurnAround(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.Down);
 
     // cmdAction_Click (FRMDUNM.BAS:76-109) hands each button's key to sub0456, as typed: index 0
     // Fight f, 1 Spell c, 2 Take t, 3 Open o, 4 Pickup p, 5 Drop l, 6 Map F8, 7 Exit q (the
@@ -1144,10 +1138,10 @@ public partial class DungeonWindow : Window
     /// Take, cmdAction(2): the t key, "Take Stairs, Chute, etc." (FRMDUNM.BAS:94-95). The port had
     /// it open Objects &amp; Spells, as though it were Take an item.
     /// </summary>
-    private void OnTakeStairs(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.TakeStairs);
-    private void OnPickupBody(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.PickupBody);
-    private void OnDropBody(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.DropBody);
-    private void OnOpenChest(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.OpenChest);
+    private void OnTakeStairs(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.T);
+    private void OnPickupBody(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.P);
+    private void OnDropBody(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.L);
+    private void OnOpenChest(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.O);
     /// <summary>
     /// Form_QueryUnload (FRMMAIN.BAS:186-190) beeps and refuses while there is anything on your
     /// square - you cannot walk out of a fight by closing the window.
@@ -5683,7 +5677,7 @@ public partial class DungeonWindow : Window
     /// sets the Fight order (MAINMOD2.BAS:4011-4036). It used to return unless a fight had already
     /// started, so the button did nothing to a group standing in front of you.
     /// </summary>
-    private void OnAttack(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.Fight);
+    private void OnAttack(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.F);
 
     /// <summary>
     /// <c>sub07E2 .25#</c> in MODULE4.BAS:366 and 499 - the original waits a quarter of a second
@@ -6015,7 +6009,9 @@ public partial class DungeonWindow : Window
     /// opened there and then. With monsters about it becomes a fight - the orders are reloaded
     /// (sub0BDE), yours are cleared - and if the chest is on screen for you, the count starts, or
     /// stops if it was running: "it usually takes a number of rounds and makes your character much
-    /// easier to hit."
+    /// easier to hit." A character counting has no order, though, and sub0BDE zeroes the count of
+    /// everyone without one (MULTIMOD.BAS:160-161) before the toggle is reached, so a second `o`
+    /// starts the count again; only a character given an order mid-count sees it stopped.
     /// </summary>
     private void OpenTheChest()
     {
