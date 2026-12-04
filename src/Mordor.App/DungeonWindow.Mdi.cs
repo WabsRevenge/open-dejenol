@@ -582,11 +582,11 @@ public partial class DungeonWindow
         {
             case ToolCommand.Help: new HelpWindow().Show(); break;
             case ToolCommand.Experience: Press(Key.F5); break;
-            case ToolCommand.Automap: Press(Key.F8); break;
+            case ToolCommand.Automap: PressAction(GameAction.OpenAutomap); break;
             case ToolCommand.AskToJoin: Press(Key.A); break;
             case ToolCommand.GiveItem: Press(Key.G); break;
-            case ToolCommand.PickupBody: Press(Key.P); break;
-            case ToolCommand.DropBody: Press(Key.L); break;
+            case ToolCommand.PickupBody: PressAction(GameAction.PickupBody); break;
+            case ToolCommand.DropBody: PressAction(GameAction.DropBody); break;
             case ToolCommand.ControlPanel: Press(Key.F10); break;
         }
         Focus();

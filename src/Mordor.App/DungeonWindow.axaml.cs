@@ -58,6 +58,9 @@ public partial class DungeonWindow : Window
     /// turn-based; this is what makes it happen while you walk.
     /// </summary>
     private Avalonia.Threading.DispatcherTimer? _clock;
+    private Avalonia.Threading.DispatcherTimer? _gamepadClock;
+    private GamepadInput? _gamepad;
+    private string? _gamepadError;
 
     /// <summary>The original's m000C / m0024 re-entrancy guards on the timer.</summary>
     private bool _inRound;
@@ -266,6 +269,7 @@ public partial class DungeonWindow : Window
 
         Begun += () =>
         {
+            StartGamepadInput();
             Focus();
             MsgText.Text = _nav.Describe();   // the square's own label; "You enter the dungeon." was the port's
             // Form_Load: M59BB for the square, then sub09CC (FRMDUNM.BAS:278-283), before sub0835
@@ -653,6 +657,15 @@ public partial class DungeonWindow : Window
         CombatHit.Text = "";
     }
 
+    private void CallOffChestCount(GameAction action)
+    {
+        if (_combat == null || _combat.ChestRoundsOf(_ch) <= 0) return;
+        if (action is not (GameAction.MoveForward or GameAction.TurnLeft or GameAction.TurnRight or GameAction.TurnAround
+            or GameAction.TakeStairs or GameAction.OpenChest or GameAction.Fight or GameAction.StopCombat)) return;
+        _combat.ChestRounds[_ch] = 0;
+        CombatHit.Text = "";
+    }
+
     /// <summary>
     /// lblOption (FRMGROUP.BAS:453-466): Fight, Defend, the spell in quotes - and when there is
     /// no order but a chest count running, "Open".
@@ -700,6 +713,13 @@ public partial class DungeonWindow : Window
             e.Handled = true;
             if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) FireBuffer(digit == 0 ? 9 : digit - 1);
             else TargetGroup(digit - 1);
+            return;
+        }
+
+        if (KeyboardGameActions.TryMap(e, out GameAction action)
+            && ExecuteGameAction(action, e.KeyModifiers == KeyModifiers.Shift))
+        {
+            e.Handled = true;
             return;
         }
 
@@ -986,10 +1006,135 @@ public partial class DungeonWindow : Window
         Focus();   // the keyboard belongs to the window, not to the button that was clicked
     }
 
-    private void OnForward(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.Up);
-    private void OnTurnLeft(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.Left);
-    private void OnTurnRight(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.Right);
-    private void OnTurnAround(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.Down);
+    private bool ExecuteGameAction(GameAction action, bool shift = false)
+    {
+        if (_ended) return true;
+        if (ButtonMustWait(() => ExecuteGameAction(action, shift))) return true;
+        if (_ch.IsDead && action is (GameAction.MoveForward or GameAction.TurnLeft or GameAction.TurnRight or GameAction.TurnAround
+            or GameAction.TakeStairs or GameAction.OpenChest or GameAction.Fight or GameAction.StopCombat or GameAction.Defend))
+            return true;
+        CallOffChestCount(action);
+
+        switch (action)
+        {
+            case GameAction.MoveForward:
+                if (!_ch.Paralysed) StepForward();
+                Redraw();
+                return true;
+            case GameAction.TurnAround:
+            case GameAction.TurnLeft:
+            case GameAction.TurnRight:
+                if (_ch.Paralysed) return true;
+                if (action == GameAction.TurnAround) _nav.TurnAround();
+                else if (action == GameAction.TurnLeft) _nav.TurnLeft();
+                else _nav.TurnRight();
+                AfterTurn();
+                if (shift) StepForward();
+                Redraw();
+                return true;
+            case GameAction.TakeStairs:
+            {
+                string label = UseStairs();
+                if (label != "") MsgText.Text = label;
+                Redraw();
+                return true;
+            }
+            case GameAction.OpenChest:
+                OpenTheChest();
+                return true;
+            case GameAction.Fight:
+                if (_combat is { IsOver: false } || _waiting != null) SetOrder(OrderKind.Fight);
+                return _combat is { IsOver: false } || _waiting != null;
+            case GameAction.StopCombat:
+                if (_combat is { IsOver: false }) SetOrder(OrderKind.None);
+                return true;
+            case GameAction.OpenAutomap:
+                OnOpenAutomap(null, null!);
+                return true;
+            case GameAction.CastSpells:
+                OnShowSheetSpells(null, null!);
+                return true;
+            case GameAction.PickupBody:
+                PickUpBody();
+                return true;
+            case GameAction.DropBody:
+                DropBody();
+                return true;
+            case GameAction.Defend:
+                if (MonstersHere && !_ch.Paralysed) SetOrder(OrderKind.Defend);
+                return true;
+            case GameAction.DefendOrDrop:
+                if (_combat is { IsOver: false })
+                {
+                    if (!_ch.Paralysed) SetOrder(OrderKind.Defend);
+                }
+                else if (MonstersHere && !_ch.Paralysed) SetOrder(OrderKind.Defend);
+                else OnSheetDrop(null, null!);
+                return true;
+            case GameAction.SelectNextCharacter:
+                if (_party.Members.Count > 1) SwitchCommandsTo((_party.SelectedIndex + 1) % _party.Members.Count);
+                return true;
+            case GameAction.ExitToMainMenu:
+                ExitToMainMenu();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void PressAction(GameAction action)
+    {
+        ExecuteGameAction(action);
+        Focus();
+    }
+
+    private void StartGamepadInput()
+    {
+        if (_gamepadClock != null) return;
+        if (!GamepadInput.TryInitialize(out string? error))
+        {
+            if (_gamepadError != error) { CrashLog.Note("Gamepad support unavailable: " + error); _gamepadError = error; }
+            return;
+        }
+
+        _gamepadError = null;
+        _gamepad = new GamepadInput();
+        _gamepadClock = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _gamepadClock.Tick += (_, _) =>
+        {
+            if (!DialogOwner.IsActive || _ended || _gamepad is not GamepadInput gamepad) return;
+            try
+            {
+                foreach (GameAction action in gamepad.Poll()) ExecuteGameAction(action);
+                if (gamepad.Error is string pollError && _gamepadError != pollError)
+                {
+                    CrashLog.Note("Gamepad polling stopped: " + pollError);
+                    _gamepadError = pollError;
+                    StopGamepadInput();
+                }
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("gamepad input", ex);
+                StopGamepadInput();
+            }
+        };
+        _gamepadClock.Start();
+        Ended += StopGamepadInput;
+    }
+
+    private void StopGamepadInput()
+    {
+        _gamepadClock?.Stop();
+        _gamepadClock = null;
+        _gamepad?.Dispose();
+        _gamepad = null;
+    }
+
+    private void OnForward(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.MoveForward);
+    private void OnTurnLeft(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.TurnLeft);
+    private void OnTurnRight(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.TurnRight);
+    private void OnTurnAround(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.TurnAround);
 
     // cmdAction_Click (FRMDUNM.BAS:76-109) hands each button's key to sub0456, as typed: index 0
     // Fight f, 1 Spell c, 2 Take t, 3 Open o, 4 Pickup p, 5 Drop l, 6 Map F8, 7 Exit q (the
@@ -999,10 +1144,10 @@ public partial class DungeonWindow : Window
     /// Take, cmdAction(2): the t key, "Take Stairs, Chute, etc." (FRMDUNM.BAS:94-95). The port had
     /// it open Objects &amp; Spells, as though it were Take an item.
     /// </summary>
-    private void OnTakeStairs(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.T);
-    private void OnPickupBody(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.P);
-    private void OnDropBody(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.L);
-    private void OnOpenChest(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.O);
+    private void OnTakeStairs(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.TakeStairs);
+    private void OnPickupBody(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.PickupBody);
+    private void OnDropBody(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.DropBody);
+    private void OnOpenChest(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.OpenChest);
     /// <summary>
     /// Form_QueryUnload (FRMMAIN.BAS:186-190) beeps and refuses while there is anything on your
     /// square - you cannot walk out of a fight by closing the window.
@@ -5538,7 +5683,7 @@ public partial class DungeonWindow : Window
     /// sets the Fight order (MAINMOD2.BAS:4011-4036). It used to return unless a fight had already
     /// started, so the button did nothing to a group standing in front of you.
     /// </summary>
-    private void OnAttack(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Press(Key.F);
+    private void OnAttack(object? s, Avalonia.Interactivity.RoutedEventArgs e) => PressAction(GameAction.Fight);
 
     /// <summary>
     /// <c>sub07E2 .25#</c> in MODULE4.BAS:366 and 499 - the original waits a quarter of a second
