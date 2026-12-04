@@ -6917,6 +6917,7 @@ public partial class DungeonWindow : Window
         // Match mdrmazShowMaze: compose at the buffer's native 100x100 size, then stretch the
         // finished image once. Scaling individual pieces before composing can leave seams between them.
         var img = new Avalonia.Controls.Image { Width = W, Height = H, Stretch = Avalonia.Media.Stretch.Fill };
+        Avalonia.Media.RenderOptions.SetBitmapInterpolationMode(img, BitmapInterpolationMode.None);
         var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(MazeView.Size, MazeView.Size));
         using (var ctx = rtb.CreateDrawingContext())
             MazeView.Render(ctx, new Avalonia.Rect(0, 0, MazeView.Size, MazeView.Size), view, Walls(view.Square));
