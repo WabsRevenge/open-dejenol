@@ -3,6 +3,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Mordor.Core;
 
@@ -142,6 +143,8 @@ public partial class DungeonWindow
         _dungeonChild = _frame.Adopt(GameWindow.Dungeon, $"Dungeon ({_ch.Name.TrimEnd()})", DungeonBox);
         _dungeonChild.Chrome(sizable: true, minButton: false, maxButton: false, closeBox: false);
         _dungeonChild.BodyMargin = new Thickness(0);
+        DungeonBox.SizeChanged += (_, _) => ApplyLargeMonsterTextScale();
+        ApplyLargeMonsterTextScale();
         var partyDrawn = CityWindow.FitPartyDrawing(PartyBox, PartyHeader);
         _partyChild = _frame.Adopt(GameWindow.Group, "Party Information", PartyBox, partyDrawn, grow: true);
         if (partyDrawn != CityWindow.PartyDrawnAt) _partyChild.AspectHeight = CityWindow.PartyAspect(partyDrawn);
@@ -317,6 +320,41 @@ public partial class DungeonWindow
     /// (<see cref="FitDungeonDrawing"/>) lets them, the gap before Map taking up the difference; the
     /// buffers take what room is left, up to their captions' need.
     /// </summary>
+    private void ApplyLargeMonsterTextScale()
+    {
+        if (!MonsterGraphics.UseLargeMonsters || DungeonCanvas.Width <= 0 || DungeonCanvas.Height <= 0
+            || DungeonBox.Bounds.Width <= 0 || DungeonBox.Bounds.Height <= 0)
+        {
+            SetCounterScale(CombatHit, 1, new RelativePoint(0.5, 0.5, RelativeUnit.Relative));
+            SetCounterScale(CombatMonsterHit, 1, new RelativePoint(0.5, 0.5, RelativeUnit.Relative));
+            SetCounterScale(ChestText, 1, new RelativePoint(1, 0.5, RelativeUnit.Relative));
+            SetCounterScale(ChestGauge, 1, new RelativePoint(1, 0.5, RelativeUnit.Relative));
+            if (MonsterList.ItemsSource is System.Collections.IEnumerable rows)
+                foreach (Control row in rows.OfType<Control>()) SetCounterScale(row, 1, new RelativePoint(0, 0, RelativeUnit.Relative));
+            return;
+        }
+
+        double scaleX = DungeonBox.Bounds.Width / DungeonCanvas.Width;
+        double scaleY = DungeonBox.Bounds.Height / DungeonCanvas.Height;
+        SetCounterScale(CombatHit, scaleX, scaleY, new RelativePoint(0.5, 0.5, RelativeUnit.Relative));
+        SetCounterScale(CombatMonsterHit, scaleX, scaleY, new RelativePoint(0.5, 0.5, RelativeUnit.Relative));
+        SetCounterScale(ChestText, scaleX, scaleY, new RelativePoint(1, 0.5, RelativeUnit.Relative));
+        SetCounterScale(ChestGauge, scaleX, scaleY, new RelativePoint(1, 0.5, RelativeUnit.Relative));
+        if (MonsterList.ItemsSource is System.Collections.IEnumerable items)
+            foreach (Control row in items.OfType<Control>()) SetCounterScale(row, scaleX, scaleY, new RelativePoint(0, 0, RelativeUnit.Relative));
+    }
+
+    private static void SetCounterScale(Control control, double scale, RelativePoint origin) =>
+        SetCounterScale(control, scale, scale, origin);
+
+    private static void SetCounterScale(Control control, double scaleX, double scaleY, RelativePoint origin)
+    {
+        control.RenderTransformOrigin = origin;
+        control.RenderTransform = scaleX > 0 && scaleY > 0 && (Math.Abs(scaleX - 1) > 0.001 || Math.Abs(scaleY - 1) > 0.001)
+            ? new ScaleTransform(1 / scaleX, 1 / scaleY)
+            : null;
+    }
+
     private void FitButtonRow()
     {
         if (FontRule.IsDefault(UiFonts.Options)) return;

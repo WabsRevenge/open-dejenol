@@ -4935,6 +4935,7 @@ public partial class DungeonWindow : Window
                                       MonsterRow(t.n + 1, t.g[0].Seen, t.g.Count(m => m.Alive), t.g[0].Identified),
                                       t.n == aimed ? OrderGlyph(order) : ""))
             .ToList();
+        ApplyLargeMonsterTextScale();
         // the one line there is: an offer to join, on lblMonsterHit (MONSMOD.BAS:4343-4346).
         // "They watch you, and do not come." and "They have not come for you. Attack, or walk
         // away." were this port's.
@@ -6948,6 +6949,7 @@ public partial class DungeonWindow : Window
                                       t.n == aimed ? OrderGlyph(order) : ""))
             .ToList();
         MonsterList.ItemsSource = rows;
+        ApplyLargeMonsterTextScale();
         ShowPortraits(_combat.Monsters);   // monShowMonsters draws the strip with the rows
     }
 

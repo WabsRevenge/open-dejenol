@@ -893,7 +893,9 @@ ZIP imports ask for a folder-name suffix and flatten matching PNGs from any arch
 selected sprite PNGs may have dimensions
 other than the original 60x60. The Graphics settings' optional
 `UseLargeMonsters=True` enlarges dungeon portraits into slots up to 96x96, with a taller portrait band and a maze
-view reduced by about 10%. Peace/Fight and Chest icons stay at their normal size for up to three live monster groups;
+view reduced by about 10%. As the dungeon window grows, monster-group, combat/join, and chest-trap/certainty text
+stays at its standard size while the maze and portraits resize. Peace/Fight and Chest icons stay at their normal size
+for up to three live monster groups;
 with four or more groups they shrink by 20% to make room. Optional `Peace.png`, `Fight.png`, `box.png`, and
 `chest.png` images in the selected pack replace the corresponding peace, hostile, class-2 chest, and class-3 chest
 pictures; missing images keep the built-in art. A monster may have optional alphabetic variants beside its required
