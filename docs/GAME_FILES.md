@@ -887,10 +887,13 @@ key carries the extractor's version (`GameArt.Version`, now 5 after adding index
 so a cache made before it is made again. The selected pack is kept in the Mods page's Graphics settings
 (`[Mod:Graphics] MonsterPack=...` in `settings.ini`). User-installed `monsters_[name]` folders and
 MG11.DLL and ZIP imports live under `UserFolders.Local/graphics` (on Windows, `%LOCALAPPDATA%\OpenDejenol\graphics`).
-ZIP imports ask for a folder-name suffix and flatten matching PNGs from any archive subfolder into `monsters_[name]`;
-`default` is reserved. They require `01.png` through `90.png` and also accept alphabetic variants plus `Peace.png`,
-`Fight.png`, `box.png`, and `chest.png`. The importer ignores unrelated files and does not extract archive paths. The
-selected sprite PNGs may have dimensions
+ZIP imports ask for a folder-name suffix and flatten matching PNG and JPG images from any archive subfolder into `monsters_[name]`;
+`default` is reserved. Monster images from `01` through `90` are optional (missing images use the default pack); alphabetic variants
+and `Peace`, `Fight`, `box`, and `chest` icons are also accepted in either format. Packs may also include any of
+`encounter_fight`, `encounter_peace`, `encounter_box`, `encounter_chest`, `encounter_chest2`, and `encounter_boss`
+as PNG or JPG images to replace the six encounter pictures from `combat-misc.png`. Missing encounter pictures use the built-in art.
+The importer ignores unrelated files and does not extract archive paths. The
+selected sprite images may have dimensions
 other than the original 60x60. The Graphics settings' optional
 `UseLargeMonsters=True` enlarges dungeon portraits into slots up to 96x96, with a taller portrait band and a maze
 view reduced by about 10%. As the dungeon window grows, monster-group, combat/join, and chest-trap/certainty text

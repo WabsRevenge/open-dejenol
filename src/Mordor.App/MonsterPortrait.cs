@@ -64,6 +64,12 @@ public static class MonsterPortrait
             string directory = _packDirectory ?? MonsterGraphics.DirectoryFor(MonsterArtPack.DefaultPackName)
                 ?? throw new DirectoryNotFoundException("the default monster graphics pack is missing");
             var variants = MonsterArtPack.FilesFor(index, directory);
+            if (variants.Count == 0 && !string.Equals(directory, MonsterGraphics.DirectoryFor(MonsterArtPack.DefaultPackName), StringComparison.OrdinalIgnoreCase))
+            {
+                string defaultDirectory = MonsterGraphics.DirectoryFor(MonsterArtPack.DefaultPackName)
+                    ?? throw new DirectoryNotFoundException("the default monster graphics pack is missing");
+                variants = MonsterArtPack.FilesFor(index, defaultDirectory);
+            }
             if (variants.Count == 0) throw new FileNotFoundException($"No sprite exists for PicId {m.PicId} in {directory}");
             var roomKey = (Level: roomLevel, Area: roomArea, PicId: index);
             if (!FirstVariantByRoom.TryGetValue(roomKey, out int firstVariant))

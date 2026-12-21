@@ -100,8 +100,15 @@ internal static class MonsterGraphics
         if (CustomIcons.TryGetValue(name, out var cached)) return cached;
         string? directory = MonsterPortrait.PackDirectory;
         if (directory == null || !Directory.Exists(directory)) return null;
-        string? path = Directory.EnumerateFiles(directory)
-            .FirstOrDefault(file => string.Equals(Path.GetFileName(file), name + ".png", StringComparison.OrdinalIgnoreCase));
+        string encounterName = name switch { "Peace" => "encounter_peace", "Fight" => "encounter_fight", "box" => "encounter_box", "chest" => "encounter_chest", _ => name };
+        string[] files = Directory.EnumerateFiles(directory).ToArray();
+        string? path = files
+            .OrderBy(file => string.Equals(Path.GetFileNameWithoutExtension(file), encounterName, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .FirstOrDefault(file => (string.Equals(Path.GetFileNameWithoutExtension(file), name, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(Path.GetFileNameWithoutExtension(file), encounterName, StringComparison.OrdinalIgnoreCase))
+                && (string.Equals(Path.GetExtension(file), ".png", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(Path.GetExtension(file), ".jpg", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(Path.GetExtension(file), ".jpeg", StringComparison.OrdinalIgnoreCase)));
         if (path == null) return null;
         try
         {
@@ -111,10 +118,12 @@ internal static class MonsterGraphics
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            CrashLog.Note($"graphics pack: loading {name}.png failed - {ex.Message}");
+            CrashLog.Note($"graphics pack: loading {Path.GetFileName(path)} failed - {ex.Message}");
             return null;
         }
     }
+
+    public static Avalonia.Media.IImage? EncounterIcon(string name) => CustomIcon("encounter_" + name);
 
     internal static void ClearCustomIcons() => CustomIcons.Clear();
 

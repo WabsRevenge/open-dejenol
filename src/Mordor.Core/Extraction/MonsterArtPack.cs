@@ -18,27 +18,27 @@ public static class MonsterArtPack
     }
 
     public static bool IsComplete(string directory) =>
-        Directory.Exists(directory) && Enumerable.Range(0, ImageCount).All(i => File.Exists(Path.Combine(directory, FileName(i))));
+        Directory.Exists(directory);
 
     /// <summary>The base sprite and alphabetic variants for a monster, in stable filename order.</summary>
     public static IReadOnlyList<string> FilesFor(int zeroBasedIndex, string directory)
     {
         string baseName = FileName(zeroBasedIndex)[..^4];
-        string basePath = Path.Combine(directory, baseName + ".png");
-        if (!File.Exists(basePath)) return Array.Empty<string>();
-
-        var files = new List<string> { basePath };
-        if (!Directory.Exists(directory)) return files;
-        files.AddRange(Directory.EnumerateFiles(directory)
-            .Where(path => string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
+        if (!Directory.Exists(directory)) return Array.Empty<string>();
+        string[] files = Directory.EnumerateFiles(directory)
+            .Where(IsSupportedImage)
             .Where(path =>
             {
                 string stem = Path.GetFileNameWithoutExtension(path);
-                if (!stem.StartsWith(baseName, StringComparison.OrdinalIgnoreCase) || stem.Length == baseName.Length) return false;
-                return stem[baseName.Length..].All(char.IsAsciiLetter);
+                if (!stem.StartsWith(baseName, StringComparison.OrdinalIgnoreCase)) return false;
+                return stem.Length == baseName.Length || stem[baseName.Length..].All(char.IsAsciiLetter);
             })
-            .OrderBy(path => Path.GetFileNameWithoutExtension(path), StringComparer.OrdinalIgnoreCase));
-        return files;
+            .OrderBy(path => Path.GetFileNameWithoutExtension(path), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(path => Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return files.Any(path => string.Equals(Path.GetFileNameWithoutExtension(path), baseName, StringComparison.OrdinalIgnoreCase))
+            ? files
+            : Array.Empty<string>();
     }
 
     /// <summary>Selects a group variant, wrapping only after every variant has been used.</summary>
@@ -101,7 +101,7 @@ public static class MonsterArtPack
         }
     }
 
-    /// <summary>Imports indexed PNGs and optional named icons from a ZIP into a named custom pack.</summary>
+    /// <summary>Imports indexed PNG or JPG images and optional named icons from a ZIP into a named custom pack.</summary>
     public static string ImportZip(string zipPath, string packRoot, string packName)
     {
         ValidatePackName(packName);
@@ -131,13 +131,6 @@ public static class MonsterArtPack
                 if (entry.Length > MaxFileBytes)
                     throw new InvalidDataException($"'{packFileName}' exceeds the {MaxFileBytes / 1024 / 1024} MB file limit");
             }
-
-            var missing = Enumerable.Range(1, ImageCount)
-                .Select(index => $"{index:00}.png")
-                .Where(name => !matched.ContainsKey(name))
-                .ToArray();
-            if (missing.Length != 0)
-                throw new InvalidDataException($"the ZIP is missing required monster images: {string.Join(", ", missing)}");
 
             long totalBytes = 0;
             foreach (var (name, entry) in matched)
@@ -190,17 +183,23 @@ public static class MonsterArtPack
 
     private static string? CanonicalPackImageName(string name)
     {
-        if (!string.Equals(Path.GetExtension(name), ".png", StringComparison.OrdinalIgnoreCase)) return null;
+        string extension = Path.GetExtension(name);
+        if (!IsSupportedImage(name)) return null;
         string stem = Path.GetFileNameWithoutExtension(name);
-        string? icon = new[] { "Peace", "Fight", "box", "chest" }
+        string? icon = new[] { "Peace", "Fight", "box", "chest", "encounter_fight", "encounter_peace", "encounter_box", "encounter_chest", "encounter_chest2", "encounter_boss" }
             .FirstOrDefault(candidate => string.Equals(candidate, stem, StringComparison.OrdinalIgnoreCase));
-        if (icon != null) return icon + ".png";
+        if (icon != null) return icon + extension.ToLowerInvariant();
         if (stem.Length < 2 || !char.IsAsciiDigit(stem[0]) || !char.IsAsciiDigit(stem[1])) return null;
         if (!int.TryParse(stem[..2], out int index) || index < 1 || index > ImageCount) return null;
         string variant = stem[2..];
         if (variant.Length != 0 && !variant.All(char.IsAsciiLetter)) return null;
-        return $"{index:00}{variant}.png";
+        return $"{index:00}{variant}{extension.ToLowerInvariant()}";
     }
+
+    private static bool IsSupportedImage(string path) =>
+        string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Path.GetExtension(path), ".jpg", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Path.GetExtension(path), ".jpeg", StringComparison.OrdinalIgnoreCase);
 
     private static void TryDelete(string directory)
     {

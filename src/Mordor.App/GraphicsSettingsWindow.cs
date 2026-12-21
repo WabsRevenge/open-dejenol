@@ -86,8 +86,8 @@ internal sealed class GraphicsSettingsWindow : Window
                     _packs,
                     new TextBlock
                     {
-                        Text = "Choose an installed monsters_[name] folder, or import a ZIP of monster PNGs "
-                            + "(01.png through 90.png, with optional variants and icon images). ZIP imports get a folder name. "
+                        Text = "Choose an installed monsters_[name] folder, or import a ZIP of monster PNG or JPG images "
+                            + "(01 through 90 and encounter icons are optional; missing images use the built-in art). ZIP imports get a folder name. "
                             + "MG11.DLL imports are also supported.",
                         Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap, MaxWidth = 420,
                     },

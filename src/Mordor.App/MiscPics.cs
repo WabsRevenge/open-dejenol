@@ -1,5 +1,6 @@
 using System;
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 
@@ -54,9 +55,15 @@ public static class MiscPics
     private static readonly CroppedBitmap?[] _cells = new CroppedBitmap?[6];
 
     /// <summary>One 45x45 cell, or null if the number is not one of the six.</summary>
-    public static CroppedBitmap? Get(int cell)
+    public static IImage? Get(int cell)
     {
         if (cell < 0 || cell >= _cells.Length) return null;
+        string name = cell switch
+        {
+            0 => "fight", 1 => "peace", 2 => "box", 3 => "chest", 4 => "chest2", 5 => "boss",
+            _ => throw new ArgumentOutOfRangeException(nameof(cell)),
+        };
+        if (MonsterGraphics.EncounterIcon(name) is Bitmap custom) return custom;
         return _cells[cell] ??= new CroppedBitmap(Sheet, new PixelRect(cell * Cell, 0, Cell, Cell));
     }
 }
