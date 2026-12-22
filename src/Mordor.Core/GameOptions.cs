@@ -232,6 +232,9 @@ public sealed class PortSettings
     public string Limited { get; set; } = "";
     public string Character { get; set; } = "";
 
+    /// <summary>The last version whose release notes the title showed (<see cref="ReleaseNotes"/>); empty before the box existed.</summary>
+    public string NotesSeen { get; set; } = "";
+
     /// <summary>Whether the file has a Character entry at all, empty or not.</summary>
     public bool HasCharacter { get; set; }
 
@@ -250,6 +253,7 @@ public sealed class PortSettings
             Limited = ini.Text(Section, "Limited"),
             Character = ini.Text(Section, "Character"),
             HasCharacter = ini.Has(Section, "Character"),
+            NotesSeen = ini.Text(Section, ReleaseNotes.SeenKey),
             Frame = FramePlacement.Parse(ini.Text(Section, "Frame")),
         };
     }

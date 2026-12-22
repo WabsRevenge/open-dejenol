@@ -5,7 +5,8 @@
     <OutDir>/mods/QoL/{Mordor.Mod.QoL.dll, mod.json}, <OutDir>/mods/Kaizen/{Mordor.Mod.Kaizen.dll,
     mod.json}, <OutDir>/mods/DpsMeter/{Mordor.Mod.DpsMeter.dll, mod.json},
     <OutDir>/mods/Cartographer/{Mordor.Mod.Cartographer.dll, mod.json},
-    <OutDir>/mods/AutoCombat/{Mordor.Mod.AutoCombat.dll, mod.json}, and on macOS only
+    <OutDir>/mods/AutoCombat/{Mordor.Mod.AutoCombat.dll, mod.json},
+    <OutDir>/mods/EngineChanges/{Mordor.Mod.EngineChanges.dll, mod.json}, and on macOS only
     <OutDir>/mods/ICloudSaves/{Mordor.Mod.ICloudSaves.dll, mod.json} (see ShipICloudSaves below).
     The loader looks there (docs/MODDING.md).
     Only the mod's own files are copied: the game's assemblies are the ones it runs against.
@@ -36,6 +37,8 @@
                       ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)Mordor.Mod.AutoCombat\Mordor.Mod.AutoCombat.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Mordor.Mod.EngineChanges\Mordor.Mod.EngineChanges.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)Mordor.Mod.ICloudSaves\Mordor.Mod.ICloudSaves.csproj"
                       ReferenceOutputAssembly="false" Private="false" Condition="'$(ShipICloudSaves)' == 'true'" />
   </ItemGroup>
@@ -50,6 +53,7 @@
       <_DpsOut>$(MSBuildThisFileDirectory)Mordor.Mod.DpsMeter\bin\$(Configuration)\net10.0\</_DpsOut>
       <_CartoOut>$(MSBuildThisFileDirectory)Mordor.Mod.Cartographer\bin\$(Configuration)\net10.0\</_CartoOut>
       <_AutoOut>$(MSBuildThisFileDirectory)Mordor.Mod.AutoCombat\bin\$(Configuration)\net10.0\</_AutoOut>
+      <_EngineOut>$(MSBuildThisFileDirectory)Mordor.Mod.EngineChanges\bin\$(Configuration)\net10.0\</_EngineOut>
       <_ICloudOut>$(MSBuildThisFileDirectory)Mordor.Mod.ICloudSaves\bin\$(Configuration)\net10.0\</_ICloudOut>
     </PropertyGroup>
     <ItemGroup>
@@ -58,6 +62,7 @@
       <_BundledModFile Include="$(_DpsOut)Mordor.Mod.DpsMeter.dll;$(_DpsOut)mod.json" ModFolder="DpsMeter" />
       <_BundledModFile Include="$(_CartoOut)Mordor.Mod.Cartographer.dll;$(_CartoOut)mod.json" ModFolder="Cartographer" />
       <_BundledModFile Include="$(_AutoOut)Mordor.Mod.AutoCombat.dll;$(_AutoOut)mod.json" ModFolder="AutoCombat" />
+      <_BundledModFile Include="$(_EngineOut)Mordor.Mod.EngineChanges.dll;$(_EngineOut)mod.json" ModFolder="EngineChanges" />
       <_BundledModFile Include="$(_ICloudOut)Mordor.Mod.ICloudSaves.dll;$(_ICloudOut)mod.json" ModFolder="ICloudSaves" Condition="'$(ShipICloudSaves)' == 'true'" />
       <!-- the symbols, where the build wrote a separate file (not with DebugType embedded or none) -->
       <_BundledModFile Include="$(_QoLOut)Mordor.Mod.QoL.pdb" ModFolder="QoL" Condition="Exists('$(_QoLOut)Mordor.Mod.QoL.pdb')" />
@@ -65,6 +70,7 @@
       <_BundledModFile Include="$(_DpsOut)Mordor.Mod.DpsMeter.pdb" ModFolder="DpsMeter" Condition="Exists('$(_DpsOut)Mordor.Mod.DpsMeter.pdb')" />
       <_BundledModFile Include="$(_CartoOut)Mordor.Mod.Cartographer.pdb" ModFolder="Cartographer" Condition="Exists('$(_CartoOut)Mordor.Mod.Cartographer.pdb')" />
       <_BundledModFile Include="$(_AutoOut)Mordor.Mod.AutoCombat.pdb" ModFolder="AutoCombat" Condition="Exists('$(_AutoOut)Mordor.Mod.AutoCombat.pdb')" />
+      <_BundledModFile Include="$(_EngineOut)Mordor.Mod.EngineChanges.pdb" ModFolder="EngineChanges" Condition="Exists('$(_EngineOut)Mordor.Mod.EngineChanges.pdb')" />
       <_BundledModFile Include="$(_ICloudOut)Mordor.Mod.ICloudSaves.pdb" ModFolder="ICloudSaves" Condition="'$(ShipICloudSaves)' == 'true' And Exists('$(_ICloudOut)Mordor.Mod.ICloudSaves.pdb')" />
     </ItemGroup>
   </Target>

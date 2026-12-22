@@ -69,6 +69,23 @@ public static partial class SelfCheckProbe
         Check("dungeon: Form_Activate of the character windows hangs on any change of active child, not only a click",
               Body(dungeonMdi, "private void WireCharacterFormActivate()").Contains("Host.Activated += hit =>")
               && !Body(dungeonMdi, "private void WireCharacterFormActivate()").Contains("PointerPressedEvent"), true);
+        // issue #22: a click on a VB button takes the focus and cmdAction_Click puts it on picMaze2
+        // before the queued key is SendKeys'd, so a box that had the keyboard never takes the key.
+        // The headless window checks move the focus on the press anyway and do not show it; the
+        // real window kept it in txtSpell, and Exit did nothing. A player's log showed the window's
+        // own Focus() answering false there, so the keyboard is let go of when the window refuses it.
+        string dunm = PortSource("decompiled-named", "FRMDUNM.BAS").Replace("\r\n", "\n");
+        Check("FRMDUNM: cmdAction_Click queues the key, then sets the focus on picMaze2 (76-108)",
+              Regex.IsMatch(dunm, @"Sub cmdAction_Click \(Index%\)\n(?:[^\n]*\n){10}\s*sub0456 mc0044, 0\n(?:[^\n]*\n)*?\s*picMaze2\.SetFocus\n\s*End If\n\s*End If\nEnd Sub"), true);
+        string press = Body(dungeon, "private void Press(Key k, KeyModifiers mods = KeyModifiers.None)");
+        Check("dungeon: a button's key goes in with the focus already on the window (issue #22)",
+              press.IndexOf("KeyboardToGame();", StringComparison.Ordinal) is >= 0 and var f
+              && press.IndexOf("OnKeyDown(", StringComparison.Ordinal) > f, true);
+        Check("dungeon: the keyboard back to the game lets go of it when the window refuses it, and Escape uses it",
+              Body(dungeon, "private void KeyboardToGame()").Contains("if (!Focus()) FocusManager?.Focus(null);")
+              && Count0(dungeon, "{ e.Handled = true; KeyboardToGame(); }") == 2
+              && Count0(dungeon, "{ k.Handled = true; KeyboardToGame(); }") == 1, true);
+        static int Count0(string s, string what) => Regex.Matches(s, Regex.Escape(what)).Count;
         int Count(string s, string what) => Regex.Matches(s, Regex.Escape(what)).Count;
         // every Info: mdrcharSetInfo and then picTabPicture.SetFocus, which activates the window
         Check("the Info pages (item, spell, companion; pack, Store, Bank, Confinement) restore a maximised window too",

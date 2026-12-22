@@ -17,7 +17,7 @@
          release workflow refuses a tag that differs. It names the installer's package, is what
          the update check compares, and is shown on the Mods page. Only the program carries it:
          Mordor.Core and Mordor.Modding, which mods are built against, keep their own. -->
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -71,5 +71,10 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\Fonts\Liberation\*.ttf" />
     <None Include="Assets\Fonts\Liberation\LICENSE.txt" Link="fonts\Liberation-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- the "What's new" box's text (ReleaseNotes): the release notes at the top of the repository -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\RELEASE_NOTES.md" LogicalName="RELEASE_NOTES.md" />
   </ItemGroup>
 </Project>

@@ -2431,6 +2431,15 @@ public sealed class Encounter : List<CombatMonster>
 /// fn0D4D (MONSMOD.BAS:1361-1989), the monster generator, and the room logic of its caller
 /// sub0A91 (MONSMOD.BAS:667-745).
 /// </summary>
+/// <summary>
+/// A room about to be made afresh (<see cref="EncounterGenerator.InRoom(IReadOnlyList{Monster}, Floor, int, int, int, DungeonState, DateTime, Random, out bool, Character?, Character?, Func{short, Item?}?, Func{RoomRoll, Random?}?)"/>):
+/// its level, its spawn area, and the stamp its records carry - when it was emptied, or when the
+/// group that has grown too old was made; 0 for a room never made. Not the original's: what the
+/// Engine changes mod seeds a room's draws from, so that the same room in the same state is made
+/// the same way.
+/// </summary>
+public readonly record struct RoomRoll(int Level, int AreaId, double Stamp);
+
 public static class EncounterGenerator
 {
     /// <summary>
@@ -2449,8 +2458,9 @@ public static class EncounterGenerator
     /// Fight record is the room's too - or null when there is neither.
     /// </summary>
     public static Encounter? InRoom(IReadOnlyList<Monster> all, Floor floor, int level, int x, int y, DungeonState state, DateTime now,
-                                    Random rng, Character? viewer = null, Character? idReader = null, Func<short, Item?>? item = null) =>
-        InRoom(all, floor, level, x, y, state, now, rng, out _, viewer, idReader, item);
+                                    Random rng, Character? viewer = null, Character? idReader = null, Func<short, Item?>? item = null,
+                                    Func<RoomRoll, Random?>? seeded = null) =>
+        InRoom(all, floor, level, x, y, state, now, rng, out _, viewer, idReader, item, seeded);
 
     /// <summary>
     /// The same, saying whether the level's file was written. <paramref name="written"/> is true when fn0D4D
@@ -2458,27 +2468,27 @@ public static class EncounterGenerator
     /// (MONSMOD.BAS:1425, 794-803) and the new ones at the end (fn0F88, 1979) - so the caller
     /// writes the level's file then, not at the next change of area. A room read back as it stands
     /// writes nothing (sub0A91 only reads it, 687).
+    ///
+    /// <paramref name="seeded"/> is not the original's: asked for the refill's own source of draws
+    /// (the Engine changes mod's accurate Seer), and when it gives one, fn0D4D draws from it and
+    /// takes what depends on who walked in from <paramref name="rng"/> (<see cref="Generate"/>'s
+    /// side source). Null, or a null answer, is the original.
     /// </summary>
     public static Encounter? InRoom(IReadOnlyList<Monster> all, Floor floor, int level, int x, int y, DungeonState state, DateTime now,
                                     Random rng, out bool written, Character? viewer = null, Character? idReader = null,
-                                    Func<short, Item?>? item = null)
+                                    Func<short, Item?>? item = null, Func<RoomRoll, Random?>? seeded = null)
     {
         written = false;
         int areaId = floor.AreaIdAt(x, y);
         if (areaId <= 0) return null;
         int header = floor.HeaderAreaCount;
         var rec = state.LoadRoom(level, areaId);                                         // fn0E38 (687)
-        double nowSec = DungeonState.SecondsSinceMidnight(now);
-        double stamp = rec.Foes[0].Stamp;
         Encounter e;
         if (state.RefillDue(level, areaId, header, now))                                 // 691-708
         {
-            bool noneStanding = !rec.AnyStanding;                                        // l01B6, 710
-            e = Generate(all, level, rng, floor, x, y, viewer, idReader, item, timer: nowSec);
-            state.StoreRoom(level, areaId, e.ToRecord());                                // fn0F88 (1979)
+            e = Refill(all, floor, level, x, y, now, rng, viewer, idReader, item, seeded?.Invoke(new RoomRoll(level, areaId, rec.Foes[0].Stamp)));
+            Refilled(state, level, areaId, header, rec, e);
             written = true;
-            e.Fresh = !e.Failed;                                                         // 711-721
-            if (!e.Failed && stamp != 0 && noneStanding) state.NoteRefilled(level, header); // 714-716
         }
         else
         {
@@ -2488,6 +2498,34 @@ public static class EncounterGenerator
         }
         e.Room = (level, areaId);
         return e.Count > 0 || e.TreasureClass > 0 ? e : null;
+    }
+
+    /// <summary>
+    /// fn0D4D for a room that is due, made from the square (<paramref name="x"/>, <paramref name="y"/>)
+    /// and stamped now - from the room's own source of draws <paramref name="own"/> when there is one,
+    /// <paramref name="rng"/> then drawing only what depends on who walked in (see
+    /// <see cref="Generate"/>'s side source). Nothing is stored: <see cref="Refilled"/> does that.
+    /// </summary>
+    public static Encounter Refill(IReadOnlyList<Monster> all, Floor floor, int level, int x, int y, DateTime now, Random rng,
+                                   Character? viewer, Character? idReader, Func<short, Item?>? item, Random? own)
+    {
+        var e = own != null
+            ? Generate(all, level, own, floor, x, y, viewer, idReader, item, timer: DungeonState.SecondsSinceMidnight(now), side: rng)
+            : Generate(all, level, rng, floor, x, y, viewer, idReader, item, timer: DungeonState.SecondsSinceMidnight(now));
+        e.Fresh = !e.Failed;                                                             // 711-721
+        return e;
+    }
+
+    /// <summary>
+    /// What sub0A91 does with a room fn0D4D has just made (MONSMOD.BAS:710-716, 1979): its records
+    /// written (fn0F88), and - when it had been emptied and was made afresh - one put back on the
+    /// level's tally.
+    /// </summary>
+    public static void Refilled(DungeonState state, int level, int areaId, int headerAreas, RoomRecord before, Encounter e)
+    {
+        bool noneStanding = !before.AnyStanding;                                         // l01B6, 710
+        state.StoreRoom(level, areaId, e.ToRecord());                                    // fn0F88 (1979)
+        if (!e.Failed && before.Foes[0].Stamp != 0 && noneStanding) state.NoteRefilled(level, headerAreas); // 714-716
     }
 
     /// <summary>
@@ -2619,6 +2657,20 @@ public static class EncounterGenerator
     private const int ProbeAreaId = 18;
 
     /// <summary>
+    /// The chest an encounter led by <paramref name="lead"/> holds, from fn0D4D's <c>m026A = Rnd * 99</c>
+    /// (MONSMOD.BAS:1658-1665): 0 for none, else 2 or 3, the richest winning. The lair's own monster,
+    /// in its lair, adds gc1DCA = 25 to both chances - whichever path drew it.
+    /// </summary>
+    public static int ChestClass(Monster lead, bool inItsLair, float r)
+    {
+        int bonus = 0, chest = 0;
+        if (inItsLair && lead.BoxChance.Length > 2 && lead.BoxChance[2] > 0) bonus += 25;
+        for (int k = 1; k <= 2; k++)
+            if (r < lead.BoxChance[k] + bonus) chest = k + 1;
+        return chest;
+    }
+
+    /// <summary>
     /// fn0D4D (MONSMOD.BAS:1361-1989), line for line and draw for draw. <paramref name="viewer"/> is
     /// <c>Chars(Me)</c>, whose level, area, alignment, charisma and current guild the routine reads;
     /// <paramref name="idReader"/> is <c>Chars(0)</c>, whose identify skill decides the
@@ -2626,13 +2678,22 @@ public static class EncounterGenerator
     /// viewer. <paramref name="forceLead"/> is for the test hooks: it enters at L1F688 with that
     /// table index as the lead, the way the lair path does.
     ///
+    /// <paramref name="side"/> is not the original's: given one, the draws that depend on who walked
+    /// in - the misidentification and the offer to join - come from it, and every other draw from
+    /// <paramref name="rng"/>, the chest's lock drawn on every square and kept only where it may be. With <paramref name="rng"/>
+    /// seeded, which monsters stand there, how many, their hits, the gold and the chest are then the
+    /// same whoever walks in (the Engine changes mod's Seer, <see cref="RoomRoll"/>). Without one
+    /// every draw is <paramref name="rng"/>'s, in the original's order.
+    ///
     /// The routine has no retry cap anywhere and neither has this. Its loops end with probability 1
     /// for the shipped data - the encounter termination probe proves that from MDATA5 and MDATA11
     /// and fails if the data ever stops allowing it.
     /// </summary>
     public static Encounter Generate(IReadOnlyList<Monster> all, int level, Random rng, Floor? floor = null, int x = -1, int y = -1,
-                                     Character? viewer = null, Character? idReader = null, Func<short, Item?>? item = null, int forceLead = -1, double timer = 0)
+                                     Character? viewer = null, Character? idReader = null, Func<short, Item?>? item = null, int forceLead = -1, double timer = 0,
+                                     Random? side = null)
     {
+        var sideRng = side ?? rng;
         double Rnd() => rng.NextDouble();
         float RndF() => (float)rng.NextDouble();   // Rnd is a Single; this is for the draws kept in m026A
 
@@ -2841,11 +2902,7 @@ public static class EncounterGenerator
         e.TreasureClass = 0;
         {
             var lm = all[lead];
-            // 1661-1665: the lair's own monster, whichever path drew it, adds gc1DCA = 25
-            int bonus = 0;
-            if (area.LairId > 0 && lm.Id == area.LairId && lm.BoxChance.Length > 2 && lm.BoxChance[2] > 0) bonus += 25;
-            for (int k = 1; k <= 2; k++)
-                if (r < lm.BoxChance[k] + bonus) e.TreasureClass = k + 1;
+            e.TreasureClass = ChestClass(lm, area.LairId > 0 && lm.Id == area.LairId, r);
             // 1671-1694: the trap. The chest trap is cleared on every pass; the lock is not.
             e.ChestTrap = 0;
             int chance = e.TreasureClass switch { 1 => 25, 2 => 75, 3 => 90, _ => 0 };
@@ -2865,10 +2922,14 @@ public static class EncounterGenerator
             }
             // 1697-1702: not on an anti-magic (18) or an extinguisher (10) square. ChestLock is
             // only ever set, so a lock rolled on a pass that is then thrown away still stands.
-            if (!Square(Floor.ANTIMAGIC) && !Square(Floor.EXTINGUISHER))
+            // With a side source (a room drawn from its own seed) the lock is drawn on every square and
+            // only kept where it may be, so the draws after it - the groups, the gold - do not hang on
+            // the square walked in by.
+            bool lockable = !Square(Floor.ANTIMAGIC) && !Square(Floor.EXTINGUISHER);
+            if (lockable || side != null)
             {
                 int t = Int(Rnd() * 100) + 1;
-                if (t <= lm.LockedChance && e.TreasureClass > 1) e.ChestLock = 1;
+                if (lockable && t <= lm.LockedChance && e.TreasureClass > 1) e.ChestLock = 1;
             }
             m0284 = lead;
             // 1704-1712: the number of groups, mc0186 = 4
@@ -2996,7 +3057,7 @@ public static class EncounterGenerator
             // make every line of L2028A that reads Monsters(m0284) an error the handler skips; the
             // port leaves the slot as it was rather than half-fill it. Not in MDATA5 (the largest
             // mode, 381, names index 374 of 401); the loops probe reports any that would.
-            if (m0284 < n) FillGroup(e, g, m0284, all, rng, Square(Floor.FOG), reader, item, meAlign, viewer, range, timer);
+            if (m0284 < n) FillGroup(e, g, m0284, all, rng, sideRng, Square(Floor.FOG), reader, item, meAlign, viewer, range, timer);
         }
 
         // 1969-1978: the gold scales with every group standing, the stale ones included
@@ -3007,8 +3068,12 @@ public static class EncounterGenerator
         return Finish(e, all, rng);
     }
 
-    /// <summary>One group, from L2028A (MONSMOD.BAS:1849-1967).</summary>
-    private static void FillGroup(Encounter e, int g, int m0284, IReadOnlyList<Monster> all, Random rng, bool fog,
+    /// <summary>
+    /// One group, from L2028A (MONSMOD.BAS:1849-1967). <paramref name="side"/> draws what depends on
+    /// who walked in - the misidentification and the offer to join - and is <paramref name="rng"/>
+    /// itself unless <see cref="Generate"/> was given a source of its own for them.
+    /// </summary>
+    private static void FillGroup(Encounter e, int g, int m0284, IReadOnlyList<Monster> all, Random rng, Random side, bool fog,
                                   Character? reader, Func<short, Item?>? item, int meAlign, Character? me, int[,] range, double timer)
     {
         double Rnd() => rng.NextDouble();
@@ -3038,7 +3103,7 @@ public static class EncounterGenerator
         s.Stamp = timer;                                                              // 1883: M4EE6 = Timer
         // 1884-1887: known, unless met in fog (bit 20)
         s.IdLevel = fog ? 1 : 0;
-        s.KnownAs = KnownAsIndex(all, m0284, reader, item, rng, range);
+        s.KnownAs = KnownAsIndex(all, m0284, reader, item, side, range);
         // 1948-1967: the offer to join. Foes(0)'s is wiped on every pass, and it is the only one
         // anything reads, so an encounter of more than one group never offers. Foes(g).Engaged
         // is only ever set for slot 0; the others are 0, so every companion group is weighed.
@@ -3050,7 +3115,7 @@ public static class EncounterGenerator
                 int guildLevel = me != null && me.Guilds.Count > 0 ? me.Guild.Level : 0;
                 if (mon.GuildLevel <= guildLevel)
                 {
-                    int t = Int(Rnd() * 3000) + 1;
+                    int t = Int(side.NextDouble() * 3000) + 1;
                     double bar = (me?.Stats[(int)Stat.Cha] ?? 0) * 10;
                     bar = bar - (mon.LevelFound - 1) * 10;
                     if (bar < 0) bar = 0;
@@ -3058,7 +3123,7 @@ public static class EncounterGenerator
                     {
                         int most = s.GroupCount;
                         if (most > 4) most = 4;
-                        s.JoinOffer = Int(Rnd() * most) + 1;
+                        s.JoinOffer = Int(side.NextDouble() * most) + 1;
                     }
                 }
             }

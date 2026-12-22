@@ -971,7 +971,7 @@ public partial class CityWindow
             RefreshAll();
         };
 
-        idBtn.Click += (_, _) =>
+        void Identify()
         {
             // cmdID_Click (128-150)
             IdEnter();
@@ -988,7 +988,8 @@ public partial class CityWindow
             // identified." and "You learn a little more: ..." were this port's.
             RefreshAll();
             IdEnter();
-        };
+        }
+        idBtn.Click += (_, _) => Identify();
 
         // cmdRealign_Click (FRMCTYS.BAS:190-219): equipped is refused in a box; otherwise the cost is
         // put in a Yes/No box, and a Yes pays and changes it without a word. The button for the
@@ -1028,7 +1029,7 @@ public partial class CityWindow
             ShowItemInMisc(selected, ItemAlignments.All[a], IdLevel.All);
         };
 
-        sellBtn.Click += (_, _) =>
+        void Sell()
         {
             // cmdSell_Click (221-286)
             IdEnter();
@@ -1086,7 +1087,8 @@ public partial class CityWindow
             if (takeAway) ClearId(); else txtID.Text = $"{i + 1}";
             RefreshAll();
             IdEnter();
-        };
+        }
+        sellBtn.Click += (_, _) => Sell();
 
         buyBtn.Click += (_, _) =>
         {
@@ -1214,6 +1216,24 @@ public partial class CityWindow
         }
         Action update = Update;
         _storeUpdate = update;
+        // A Shift- or Ctrl-click on a pack line, when a mod answers it (ModDecisions.StorePackClick):
+        // the line put in the Identify box as a drop there puts it, then that box's ID or Sell pressed,
+        // each with all its own checks. A sale never takes off what is worn: an equipped item is only
+        // put in the box, the Sell button left for the player.
+        StorePackClickHandler packClick = (line, shift, control) =>
+        {
+            if (At(line) is not (InventorySlot slot, Item it)) return false;
+            if (Mordor.Modding.ModHost.Active.StorePackClick(_ch, line, slot, it, shift, control) is not { } action) return false;
+            // the line clicked is the one selected: a Ctrl-click on the selected line is the list's
+            // toggle and leaves none, and the pack's refresh would then go back to the first line
+            PackList.SelectedIndex = line;
+            txtID.Text = Caption(line);
+            IdEnter();
+            if (action == Mordor.Modding.StorePackAction.Identify) Identify();
+            else if (!slot.Equipped) Sell();
+            return true;
+        };
+        _storePackClick = packClick;
         // the mods' columns shown as their mods say, and the window as much wider as they are
         // (PlaceService, posted by OpenService, runs after this); with none, nought
         _serviceExtraWidth = ModSlots.ShowStoreColumns(modCols);
@@ -1254,6 +1274,7 @@ public partial class CityWindow
             exitBtn.IsEnabled = true;
             if (_storeUpdate == update) _storeUpdate = null;
             if (_storeModRedraw == modRedraw) _storeModRedraw = null;
+            if (_storePackClick == packClick) _storePackClick = null;
         };
         ShowForm(form);
         // the window placed for the page (PlaceService, from ShowForm): the page laid out for the size it
@@ -1266,4 +1287,10 @@ public partial class CityWindow
 
     /// <summary>The open Store's rows drawn again for its mod columns (after an equip); null when shut or with none.</summary>
     private Action? _storeModRedraw;
+
+    /// <summary>A Shift- or Ctrl-click on pack line <c>line</c>; true when a mod had the Store act on it.</summary>
+    private delegate bool StorePackClickHandler(int line, bool shift, bool control);
+
+    /// <summary>The open Store's answer to a Shift- or Ctrl-click on a pack line; null when it is shut.</summary>
+    private StorePackClickHandler? _storePackClick;
 }

@@ -98,13 +98,21 @@ public partial class DungeonWindow
     /// raised here when the character window or Objects &amp; Spells becomes the active child: by a
     /// click, by a restore from an icon (mdrcharSetInfo's WindowState line, MAINMOD2.BAS:4598) or
     /// by an Info's picTabPicture.SetFocus. Only a change of active child counts.
+    /// The repaint is posted, not run at once: a click activates the window as its press goes down,
+    /// and sub1536 makes the pack's rows again, so the press landed on a row already gone and
+    /// neither selected nor dragged (issue #16). Posted, it runs once the press is handled and
+    /// before its release: the line pressed stays selected, now the new character's, and a drag
+    /// from it takes the new character's item.
     /// </summary>
     private void WireCharacterFormActivate()
     {
         Host.Activated += hit =>
         {
             if (hit != _characterChild && hit != _sheetChild) return;
-            if (_shownSlot != _party.SelectedIndex) Sub1536(_party.SelectedIndex);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (_shownSlot != _party.SelectedIndex) Sub1536(_party.SelectedIndex);
+            });
         };
     }
 

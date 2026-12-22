@@ -1514,15 +1514,17 @@ public sealed class Character : System.Text.Json.Serialization.IJsonOnDeserializ
     /// <summary>
     /// Whether the active guild's quest is satisfied. A "defeat one" quest needs the kill recorded;
     /// a "bring one back" quest needs the item in the pack, and the guild takes it.
+    /// <paramref name="skipEquipped"/> passes over a worn copy (a mod's choice,
+    /// ModDecisions.QuestSkipsEquipped); the original looks at every slot.
     /// </summary>
-    public bool QuestSatisfied(bool consume)
+    public bool QuestSatisfied(bool consume, bool skipEquipped = false)
     {
         if (Guild.QuestType == 0) return true;
         if (Guild.QuestType == 1) return Guild.QuestDone;
 
         // FRMCTYG.BAS:254-259 scans every pack slot by item id, worn or not - an equipped copy
         // satisfies the guild, and it is handed over all the same
-        var slot = Inventory.FirstOrDefault(s => s.ItemId == Guild.QuestTarget);
+        var slot = Inventory.FirstOrDefault(s => s.ItemId == Guild.QuestTarget && !(skipEquipped && s.Equipped));
         if (slot == null) return false;
         if (consume) { RemoveFromPack(slot); ItemQuestsDone++; }   // M5906(4), FRMCTYG.BAS:265
         return true;

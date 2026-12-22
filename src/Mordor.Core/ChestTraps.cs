@@ -7,6 +7,11 @@ public readonly record struct Teleported(int X, int Y);
 public sealed class TrapResult
 {
     public List<string> Lines { get; } = new();
+    /// <summary>
+    /// The trap's sounds, <see cref="ChestTraps.SoundsOf"/>, for the caller to play as consecutive
+    /// sub09DE calls before anything else the trap does is shown.
+    /// </summary>
+    public IReadOnlyList<string> Sounds { get; init; } = Array.Empty<string>();
     /// <summary>Set by the Teleporter trap; the caller moves the opener alone (MONSMOD.BAS:3572-3577).</summary>
     public Teleported? TeleportTo { get; set; }
 }
@@ -34,6 +39,28 @@ public static class ChestTraps
         "Fate", "Teleporter", "Blackout", "Fear", "Withering",
     };
 
+    /// <summary>
+    /// What each trap plays as it goes off: every arm of monOpenChest's <c>Select Case l0528 - 1</c>
+    /// begins with sub09DE (MONSMOD.BAS:3513-3633), and the numbers are SoundFiles' (MODULE1.BAS:308-379):
+    /// gas 38 POISON, spores 39 DISEASE, explosion 43 EXPLOS and 35 OUCH, fire 28 FIRE and 35 OUCH,
+    /// slime 49 SLIMETR, fate 44 MAGIC2, teleporter 29 TELEPORT, blackout 7 BLACKOUT, fear 48 FEAR,
+    /// withering 52 WITHER. A chest that is not trapped, or a trap disarmed, plays none of these.
+    /// </summary>
+    public static IReadOnlyList<string> SoundsOf(int trap) => trap switch
+    {
+        1 => new[] { SoundFiles.Name(38) },
+        2 => new[] { SoundFiles.Name(39) },
+        3 => new[] { SoundFiles.Name(43), SoundFiles.Name(35) },
+        4 => new[] { SoundFiles.Name(28), SoundFiles.Name(35) },
+        5 => new[] { SoundFiles.Name(49) },
+        6 => new[] { SoundFiles.Name(44) },
+        7 => new[] { SoundFiles.Name(29) },
+        8 => new[] { SoundFiles.Name(7) },
+        9 => new[] { SoundFiles.Name(48) },
+        10 => new[] { SoundFiles.Name(52) },
+        _ => Array.Empty<string>(),
+    };
+
     // Resistance kinds, in the order MDATA5/MDATA3 store them.
     private const int ResistFire = 0, ResistDisease = 4, ResistPoison = 5;
 
@@ -59,7 +86,7 @@ public static class ChestTraps
         int trap, IReadOnlyList<Character> party, Character opener, int dungeonLevel,
         Random rng, Func<short, Item?> item, Func<int, int, int> walls)
     {
-        var r = new TrapResult();
+        var r = new TrapResult { Sounds = SoundsOf(trap) };
         switch (trap)
         {
             case 1:     // Poison Gas

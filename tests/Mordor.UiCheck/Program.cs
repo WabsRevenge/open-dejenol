@@ -87,7 +87,7 @@ Environment.SetEnvironmentVariable("MORDOR_ART_CACHE", artRoot);
 string? artError = Art.Prepare(game);
 if (artError != null) { Console.WriteLine($"  FAIL  the game's art could not be read: {artError}"); return 1; }
 
-if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--store-exit-only" or "--store-sale-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--saves-title-only" or "--gamedata-options-only" or "--playthrough"))
+if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--m1full-only" or "--body-recovery-only" or "--switch-pack-only" or "--spell-box-only" or "--store-exit-only" or "--store-sale-only" or "--contrast-only" or "--themes-only" or "--resize-only" or "--saves-title-only" or "--gamedata-options-only" or "--playthrough"))
 {
     try
     {
@@ -101,6 +101,8 @@ if (args.Skip(1).Any(a => a is "--automap-place-only" or "--uncurse-only" or "--
             : args.Contains("--store-exit-only") ? StoreExitCheck.Run(game)
             : args.Contains("--store-sale-only") ? StoreSaleCheck.Run(game)
             : args.Contains("--m1full-only") ? LegacyInstallerCheck.Run(game)
+            : args.Contains("--switch-pack-only") ? SwitchPackClickCheck.Run(game)
+            : args.Contains("--spell-box-only") ? SpellBoxButtonsCheck.Run(game)
             : args.Contains("--body-recovery-only") ? BodyRecoveryCheck.Run(game) : StoreUncurseCheck.Run(game);
     }
     finally
@@ -1419,7 +1421,7 @@ Console.WriteLine("\nmods switched on the main menu, and the in-game Mods page:"
         var featureBoxes = qw.GetVisualDescendants().OfType<CheckBox>().Where(c => !qw.GroupBoxes.ContainsValue(c)).ToList();
         Check("QoL settings: a box per feature, every one editable in the game",
               (string.Join(" | ", featureBoxes.Select(c => c.Content)), featureBoxes.All(c => c.IsEnabled)),
-              ("Unlocked Store alignment choice | Toolbar tooltips | Free window sizes | Next column (XP to next level) | HP/SP bars | XP bar | Quest marks | Unidentified-item marks | Slot and Worn columns | Sortable column headings | Note what a sale stocks | Color-coded combat messages", true));
+              ("Unlocked Store alignment choice | Toolbar tooltips | Free window sizes | Quests leave equipped items | Next column (XP to next level) | HP/SP bars | XP bar | Quest marks | Unidentified-item marks | Slot and Worn columns | Sortable column headings | Note what a sale stocks | Shift-click to ID, Ctrl-click to sell | Color-coded combat messages", true));
         Check("QoL settings: every feature box's tooltip is its description",
               featureBoxes.All(c => ToolTip.GetTip(c) is string tip && tip == qolMod.Manifest.Settings.Single(s => s.Label == (string)c.Content!).Description), true);
         Check("QoL settings: every group heading's tooltip is the group's line",
@@ -1548,9 +1550,11 @@ Console.WriteLine("\nmods switched on the main menu, and the in-game Mods page:"
         var offWin = menuPage.OwnedWindows.OfType<ModSettingsWindow>().SingleOrDefault();
         var offBox = offWin?.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => Equals(c.Content, "Note what a sale stocks"));
         Check("QoL settings: from the main menu with QoL off, the window and its boxes", (offWin != null, offBox?.IsEnabled), (true, (bool?)true));
+        // the group's box is mixed: the merged key covered the three it stood for, and Shift-click to
+        // ID, Ctrl-click to sell (1.16.0), which came later and was never part of it, keeps its default, on
         Check("QoL settings: the old merged key migrated first: the boxes show what the mod will use",
               (offBox?.IsChecked, offWin?.GroupBoxes["Enhanced store UI"].IsChecked, modHost.Settings.Read("QoL", "EnhancedStoreUI") ?? "gone", modHost.Settings.Read("QoL", "SayStoreShelved")),
-              ((bool?)false, (bool?)false, "gone", "False"));
+              ((bool?)false, (bool?)null, "gone", "False"));
         if (offBox != null) { offBox.IsChecked = true; Pump(); }
         Check("QoL settings: and a box there writes the setting", modHost.Settings.ReadFlag("QoL", "SayStoreShelved", false), true);
         SettingsButton(menuPage).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -1559,6 +1563,23 @@ Console.WriteLine("\nmods switched on the main menu, and the in-game Mods page:"
               (menuPage.OwnedWindows.OfType<ModSettingsWindow>().Count(), ModsWindow.OpenSettings.TryGetValue("QoL", out var openOne) && openOne == offWin), (1, true));
         foreach (var k in new[] { "StoreSlotColumns", "StoreSortable" }) modHost.Settings.WriteFlag("QoL", k, true);
         offWin?.Close();
+        Pump();
+        // Engine changes: its Settings... window, its few words at the top, its one box (off by default)
+        string engineTitle = modHost.Discovered.Single(d => d.Id == "EngineChanges").Manifest.Title;
+        menuPage.GetVisualDescendants().OfType<Border>()
+            .Last(b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == engineTitle))
+            .GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Settings..."))
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        var engineWin = menuPage.OwnedWindows.OfType<ModSettingsWindow>().SingleOrDefault(w => w.Title == "Engine changes settings");
+        var seerBox = engineWin?.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => Equals(c.Content, "More accurate seer"));
+        Check("Engine changes settings: the window, its words at the top first, and the seer's box, off",
+              (engineWin?.Intro?.Text, engineWin?.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault()?.Text, seerBox?.IsChecked),
+              ("These are changes to the engine intentionally breaking faithfulness to the original game, which can make it easier or harder.",
+               "These are changes to the engine intentionally breaking faithfulness to the original game, which can make it easier or harder.",
+               (bool?)false));
+        Check("... and a window without words has none", offWin?.Intro, null);
+        engineWin?.Close();
         Pump();
         menuPage.Close();
         Check("Mods: QoL ticked off on the main menu stops at once", modHost.Live.Any(m => m.Id == "QoL"), false);
@@ -2467,6 +2488,34 @@ Console.WriteLine("\nthe menu shut down under its Public Version box:");
         foreach (var w in welcome) w.Close();
         Pump();
         Check("and its OK marks it seen, nothing thrown", (PortSettings.Load(scratchSaves).Welcomed, string.Join("; ", thrown)), (true, ""));
+        // the port's "What's new" (ReleaseNotes): not on a first run, which only notes the version
+        string version = typeof(TitleWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+        Check("a first run: no \"What's new\" after the Welcome, the version noted as seen",
+              (string.Join(", ", title.OwnedWindows.Where(w => w.IsVisible).Select(w => w.Title)), PortSettings.Load(scratchSaves).NotesSeen), ("", version));
+        title.Close(); Pump();
+
+        // an update: the Welcome seen long ago, these notes never - the box once, its OK notes the version
+        PortSettings.Write(scratchSaves, ReleaseNotes.SeenKey, "");
+        title = new TitleWindow();
+        title.Show(); Pump();
+        var news = title.OwnedWindows.Where(w => w.IsVisible).ToList();
+        string firstLine = ReleaseNotes.Plain(ReleaseNotes.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "RELEASE_NOTES.md")))
+                                                 .First(s => s.Name == version).Text).Split('\n')[0];
+        var notesBox = news.Count == 1 ? news[0].GetVisualDescendants().OfType<SelectableTextBlock>().FirstOrDefault() : null;
+        var runs = notesBox?.Inlines?.OfType<Avalonia.Controls.Documents.Run>().ToList() ?? new();
+        Check("after an update: the \"Changes\" box opens with \"What's new in OpenDejenol\" and the version, in bold, then this version's notes, formatted, selectable to copy, no text box to type in",
+              (string.Join(", ", news.Select(w => w.Title)), string.Concat(runs.Select(r => r.Text)).Contains(firstLine),
+               runs.FirstOrDefault()?.Text, runs.FirstOrDefault()?.FontWeight == Avalonia.Media.FontWeight.Bold,
+               notesBox?.ContextMenu?.Items.Count, news.Count == 1 && news[0].GetVisualDescendants().OfType<TextBox>().Any()),
+              ("Changes", true, $"What's new in OpenDejenol {version}", true, (int?)2, false));
+        Check("not marked seen while it is up", PortSettings.Load(scratchSaves).NotesSeen, "");
+        foreach (var w in news) w.Close();
+        Pump();
+        Check("its OK notes the version, nothing thrown", (PortSettings.Load(scratchSaves).NotesSeen, string.Join("; ", thrown)), (version, ""));
+        title.Close(); Pump();
+        title = new TitleWindow();
+        title.Show(); Pump();
+        Check("and the next start shows nothing", string.Join(", ", title.OwnedWindows.Where(w => w.IsVisible).Select(w => w.Title)), "");
         title.Close(); Pump();
     }
     catch (Exception ex) { Check("the menu's shutdown could be driven", ex.GetType().Name + ": " + ex.Message, ""); }
@@ -2500,6 +2549,7 @@ Console.WriteLine("\nthe menu's close box:");
         TitleWindow.GameDir = game;
         // the first-run boxes already seen, so that the menu stands alone
         PortSettings.Write(scratchSaves, "NotFirstTime", "True");
+        PortSettings.Write(scratchSaves, ReleaseNotes.SeenKey, "999.0.0");   // past every version: no "What's new"
         PortSettings.Write(scratchSaves, "Limited", "True");
         // the user's close box: the platform's own request, which arrives as a close that is not the program's
         var windowImpl = Type.GetType("Avalonia.Platform.IWindowImpl, Avalonia.Controls")!;
@@ -2591,6 +2641,7 @@ Console.WriteLine("\nthe menu while a mod's start-up hook runs:");
         Environment.SetEnvironmentVariable("MORDOR_CRASHLOG", Path.Combine(scratchSaves, "crash.log"));
         TitleWindow.GameDir = game;
         PortSettings.Write(scratchSaves, "NotFirstTime", "True");
+        PortSettings.Write(scratchSaves, ReleaseNotes.SeenKey, "999.0.0");   // past every version: no "What's new"
         PortSettings.Write(scratchSaves, "Limited", "True");
         LimitedVersion.On = false;
         // a mod of this assembly's own, loaded as the game loads any; it waits on the gate, which it
@@ -2837,6 +2888,8 @@ failed += StoreExitCheck.Run(game);
 failed += StoreSaleCheck.Run(game);
 failed += LegacyInstallerCheck.Run(game);
 failed += BodyRecoveryCheck.Run(game);
+failed += SwitchPackClickCheck.Run(game);
+failed += SpellBoxButtonsCheck.Run(game);
 failed += FogEdgeCheck.Run(game);
 failed += AutomapPlaceCheck.Run(game, AutomapShots());
 failed += StatItemSaveCheck.Run(game);

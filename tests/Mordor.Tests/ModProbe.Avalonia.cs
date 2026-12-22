@@ -29,7 +29,7 @@ public static partial class ModProbe
         string want = "it was built against Avalonia 11, and this version of the game runs on Avalonia 12: "
                       + $"it must be rebuilt against the game's mod API (version {ModApi.ApiVersion}, docs/MODDING.md)";
         var old = h.Loaded.SingleOrDefault(m => m.Id == "OldUi");
-        Check("the game runs Avalonia 12, API version 18", $"{ModApi.AvaloniaMajor} {ModApi.ApiVersion}", "12 18");
+        Check("the game runs Avalonia 12, API version 20", $"{ModApi.AvaloniaMajor} {ModApi.ApiVersion}", "12 20");
         Check("an Avalonia 11 mod is not loaded, and not running", $"{old != null} {old?.Instance == null} {old?.Running}", "True True False");
         Check("... it says why: built against Avalonia 11, rebuild against the mod API", old?.Refused, want);
         Check("... the Mods page says it cannot be loaded, and why", h.StatusOf("OldUi", true), "Cannot be loaded: " + want + ".");

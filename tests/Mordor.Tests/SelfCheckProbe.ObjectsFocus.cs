@@ -149,7 +149,7 @@ public static partial class SelfCheckProbe
         Check("city: in the Spell Type box Escape hands the keyboard back and the rest is the box's (FRMCHAR3.BAS:313-314)",
               Regex.IsMatch(cityKeys, @"KeyOwner\.InComboBox\(fv\)\)\s*\{\s*if \(e\.Key == Avalonia\.Input\.Key\.Escape\) \{ e\.Handled = true; Focus\(\); return; \}\s*base\.OnKeyDown\(e\); return;"), true);
         Check("dungeon: in the Spell Type box Escape hands the keyboard back and the rest is the box's (FRMCHAR3.BAS:313-314)",
-              Regex.IsMatch(dungeon, @"KeyOwner\.KeepsKeys\(focused\)[^\n]*\n[^\n]*PopupRoot\)\)\s*\{\s*if \(e\.Key == Key\.Escape\) \{ e\.Handled = true; Focus\(\); \}\s*return;"), true);
+              Regex.IsMatch(dungeon, @"KeyOwner\.KeepsKeys\(focused\)[^\n]*\n[^\n]*PopupRoot\)\)\s*\{\s*if \(e\.Key == Key\.Escape\) \{ e\.Handled = true; KeyboardToGame\(\); \}\s*return;"), true);
         Check("city: Alt+digit from a box is fn15DF's only on a service form, not on Objects & Spells",
               Body(cityKeys, "private bool ServiceFieldKey(").Contains("if (ServiceHolding(f) is not Svc holder || holder.Which is not (GameWindow.GeneralStore"), true);
     }

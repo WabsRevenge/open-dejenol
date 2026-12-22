@@ -52,20 +52,20 @@ public static partial class ModProbe
             Check("QoL manifest found", qol != null, true);
             Check("QoL manifest has no problem", qol?.Problem, null);
             Check("QoL name", qol?.Manifest.Name, "Quality of Life");
-            Check("QoL declares a toggle per feature again (1.11.0; General's two again, 1.12.0; Free window sizes, 1.15.0), in its settings window's order", string.Join(",", qol?.Manifest.Settings.Select(t => t.Key) ?? Array.Empty<string>()),
-                  "UnlockedStoreAlignment,ToolbarTooltips,FreeResize,XpToNextColumn,HpSpBars,XpBar,MarkActiveQuests,MarkUnidentified,StoreSlotColumns,StoreSortable,SayStoreShelved,ColorCodedCombatMessages");
-            Check("QoL version", qol?.Manifest.Version, "1.15.0");
+            Check("QoL declares a toggle per feature again (1.11.0; General's two again, 1.12.0; Free window sizes, 1.15.0; Quests leave equipped items and Shift-click to ID, Ctrl-click to sell, 1.16.0), in its settings window's order", string.Join(",", qol?.Manifest.Settings.Select(t => t.Key) ?? Array.Empty<string>()),
+                  "UnlockedStoreAlignment,ToolbarTooltips,FreeResize,QuestKeepsEquipped,XpToNextColumn,HpSpBars,XpBar,MarkActiveQuests,MarkUnidentified,StoreSlotColumns,StoreSortable,SayStoreShelved,StoreQuickClicks,ColorCodedCombatMessages");
+            Check("QoL version", qol?.Manifest.Version, "1.16.0");
             var qolWin = qol?.Manifest.SettingsWindow;
             Check("QoL has a settings window of its own: its title and five groups, General first, Town gold one choice",
                   $"{qolWin?.Title}: {string.Join(" | ", qolWin?.Groups.Select(g => g.Label + " (" + string.Join(",", g.Keys) + ")") ?? Array.Empty<string>())}",
-                  "Quality of Life settings: General (UnlockedStoreAlignment,ToolbarTooltips,FreeResize) | Town gold (TownGold) | Enhanced character UI (XpToNextColumn,HpSpBars,XpBar,MarkActiveQuests,MarkUnidentified) | Enhanced store UI (StoreSlotColumns,StoreSortable,SayStoreShelved) | Color-coded combat messages (ColorCodedCombatMessages)");
+                  "Quality of Life settings: General (UnlockedStoreAlignment,ToolbarTooltips,FreeResize,QuestKeepsEquipped) | Town gold (TownGold) | Enhanced character UI (XpToNextColumn,HpSpBars,XpBar,MarkActiveQuests,MarkUnidentified) | Enhanced store UI (StoreSlotColumns,StoreSortable,SayStoreShelved,StoreQuickClicks) | Color-coded combat messages (ColorCodedCombatMessages)");
             Check("every group and setting has a short description (the tooltips)",
                   (qolWin?.Groups.All(g => g.Description != "") ?? false) && (qol?.Manifest.Settings.All(t => t.Description != "" && t.Description.Length <= 110) ?? false), true);
             Check("every key a group names is declared, and every toggle is in a group",
                   (qolWin?.Groups.SelectMany(g => g.Keys).All(k => qol!.Manifest.Settings.Any(t => t.Key == k) || qol.Manifest.Choices.Any(c => c.Key == k)) ?? false)
                   && (qol?.Manifest.Settings.All(t => qolWin!.Groups.Any(g => g.Keys.Contains(t.Key))) ?? false), true);
             Check("the group lines", string.Join(" | ", qolWin?.Groups.Select(g => g.Description) ?? Array.Empty<string>()),
-                  "The Store's unlocked alignment choice, the toolbar's tooltips and free window sizes. | In town, gold kept in the bank for you and charges covered from it. The dungeon's gold is always split evenly. | Adds a Next column, HP/SP and XP bars, quest marks and unidentified-item marks. | Adds Slot and Worn columns, sortable headings, and a note of what a sale stocks to the Store. | Colours combat lines in the Messages window by kind.");
+                  "The Store's unlocked alignment choice, the toolbar's tooltips, free window sizes and quests leaving equipped items. | In town, gold kept in the bank for you and charges covered from it. The dungeon's gold is always split evenly. | Adds a Next column, HP/SP and XP bars, quest marks and unidentified-item marks. | Adds Slot and Worn columns, sortable headings, a note of what a sale stocks, and Shift- and Ctrl-clicks to identify and sell. | Colours combat lines in the Messages window by kind.");
             Check("QoL's one choice: Town gold, Everyone's own bank by default (1.13.0; Party gold and its All to the leader gone)",
                   string.Join(";", qol?.Manifest.Choices.Select(c => $"{c.Key} {c.Label}: {string.Join("|", c.Options)} ({c.Default}) {c.Description}") ?? Array.Empty<string>()),
                   "TownGold Town gold: Off|Everyone's own bank|Leader's bank (Everyone's own bank) Where the party's gold is kept in town, and who covers a charge the payer is short of.");
@@ -80,7 +80,7 @@ public static partial class ModProbe
                 or "PartyGold" or "AutoDepositInTown" or "SaleGoldToBank" or "PartyCoversShortfall" or "DepositOnArrival") ?? Array.Empty<string>()), "");
             Check("the old gold keys are not choices either", string.Join(",", qol?.Manifest.Choices.Select(c => c.Key).Where(k => k != "TownGold") ?? Array.Empty<string>()), "");
             Check("the feature labels", string.Join(" | ", qol?.Manifest.Settings.Select(t => t.Label) ?? Array.Empty<string>()),
-                  "Unlocked Store alignment choice | Toolbar tooltips | Free window sizes | Next column (XP to next level) | HP/SP bars | XP bar | Quest marks | Unidentified-item marks | Slot and Worn columns | Sortable column headings | Note what a sale stocks | Color-coded combat messages");
+                  "Unlocked Store alignment choice | Toolbar tooltips | Free window sizes | Quests leave equipped items | Next column (XP to next level) | HP/SP bars | XP bar | Quest marks | Unidentified-item marks | Slot and Worn columns | Sortable column headings | Note what a sale stocks | Shift-click to ID, Ctrl-click to sell | Color-coded combat messages");
 
             // ---- mods off: the original's answers ----
             Console.WriteLine("mods off (nothing enabled - the default):");
@@ -144,6 +144,19 @@ public static partial class ModProbe
             lm!.Settings.Set("FreeResize", false);
             Check("... and with it unticked, none", Enum.GetValues<GameWindow>().Count(on.FreesSize), 0);
             lm.Settings.Set("FreeResize", true);
+            // Shift-click to ID, Ctrl-click to sell (1.16.0): Shift alone identifies, Ctrl alone sells,
+            // both or neither are the game's plain click; unticked, mods off or none, the game's too
+            {
+                var packItem = items.First(i => i.Id != 0);
+                var packSlot = new InventorySlot { ItemId = packItem.Id, Known = IdLevel.Barely };
+                string Clicks(ModHost h) => string.Join(" ", new[] { (true, false), (false, true), (true, true), (false, false) }
+                    .Select(m => h.StorePackClick(party.Selected, 2, packSlot, packItem, m.Item1, m.Item2)?.ToString() ?? "-"));
+                Check("Store pack clicks: Shift, Ctrl, both, neither", Clicks(on), "Identify Sell - -");
+                lm.Settings.Set("StoreQuickClicks", false);
+                Check("... unticked: none", Clicks(on), "- - - -");
+                lm.Settings.Set("StoreQuickClicks", true);
+                Check("... mods off and the empty host: none", $"{Clicks(off)} {Clicks(ModHost.Empty())}", "- - - - - - - -");
+            }
             Check("no mod window (the Combat Log is gone, 1.9.0)", on.Windows.Count(), 0);
             Check("Messages keeps the original's 20 (the Combat Log's 200 gone with it)", on.MessagesKept(MessageList.Kept), 20);
             Check("combat colours: the party's side, the foes', a chest, a join, the rest",
@@ -153,7 +166,7 @@ public static partial class ModProbe
             Check("Sort command added", sort.Command != null, true);
             Check("Sort shown", sort.Command != null && on.IsShown(sort.Mod, sort.Command), true);
             Check("party columns shown (the XP bar rides in Next)", string.Join(",", on.ShownPartyColumns().Select(c => c.Column.Header)), "HP/SP,Next");
-            Check("save tag", string.Join(",", on.SaveTag() ?? new List<string>()), "QoL@1.15.0");
+            Check("save tag", string.Join(",", on.SaveTag() ?? new List<string>()), "QoL@1.16.0");
             Check("a save's missing mods", string.Join(",", on.MissingFrom(new[] { "QoL@1.0.0", "Other@2" })), "Other@2");
             Check("an untagged save misses none", on.MissingFrom(null).Count, 0);
 
@@ -345,6 +358,9 @@ public static partial class ModProbe
 
             // ---- the Auto-combat mod and the CombatRound action (ModProbe.AutoCombat.cs) ----
             AutoCombatChecks(dir, scratch, bundled, items, Lookup);
+
+            // ---- the Engine changes mod, RoomSeed and SeerSearch (ModProbe.EngineChanges.cs) ----
+            EngineChangesChecks(scratch, bundled);
 
             // ---- the Cartographer mod and the Automap hooks (ModProbe.Cartographer.cs) ----
             CartographerChecks(scratch, bundled);
@@ -1033,12 +1049,12 @@ public static partial class ModProbe
         var qol = asm.GetType("Mordor.Mod.QoL.QolMod")!;
         Monster? MonsterOf(short id) => monsters.FirstOrDefault(m => m.Id == id);
         Func<short, Monster?> mon = MonsterOf;
-        object? Of(Character c) => qm.GetMethod("Of")!.Invoke(null, new object[] { c, mon, lookup });
+        object? Of(Character c, bool skipEquipped = false) => qm.GetMethod("Of")!.Invoke(null, new object[] { c, mon, lookup, skipEquipped });
         string? Glyph(Character c) => Of(c) is { } m ? (string)m.GetType().GetProperty("Glyph")!.GetValue(m)! : null;
         string? Tip(Character c) => Of(c) is { } m ? (string)m.GetType().GetProperty("Tip")!.GetValue(m)! : null;
         string Text(Character c) => (string)qm.GetMethod("Text")!.Invoke(null, new object[] { c, mon, lookup })!;
         string Cell(Character c) => (string)xp.GetMethod("Cell")!.Invoke(null, new object[] { c })!;
-        object? MarkFor(Character c) => qol.GetMethod("QuestMarkFor")!.Invoke(null, new object[] { new PartyCellQuery(c, mon, lookup) });
+        object? MarkFor(Character c, bool skipEquipped = false) => qol.GetMethod("QuestMarkFor")!.Invoke(null, new object[] { new PartyCellQuery(c, mon, lookup), skipEquipped });
 
         var monster = monsters.First(m => m.Id != 0 && !string.IsNullOrWhiteSpace(m.Name));
         var item = items.First(i => i.Id != 0 && !string.IsNullOrWhiteSpace(i.Name));
@@ -1082,6 +1098,25 @@ public static partial class ModProbe
         carried.Known = IdLevel.All;
         Check("... fully identified: the tick", Text(who), "✓4.3K");
         Check("... and the tooltip says it's carried", Tip(who), "Guild quest: You must return with one " + item.Name.Trim() + ". (one is in your pack)");
+
+        // Quests leave equipped items (1.16.0): a worn copy is passed over by the guild, and so by the tick
+        Console.WriteLine("Quests leave equipped items:");
+        string? GlyphOf(object? m) => m == null ? null : (string)m.GetType().GetProperty("Glyph")!.GetValue(m)!;
+        carried.Equipped = true;
+        Check("worn: the game's guild takes it (FRMCTYG.BAS:254-259)", who.QuestSatisfied(consume: false), true);
+        Check("worn, passed over: the quest is not satisfied", who.QuestSatisfied(consume: false, skipEquipped: true), false);
+        Check("worn: the tick as the game would take it; passed over, the gold !", $"{GlyphOf(Of(who))} {GlyphOf(Of(who, true))} {GlyphOf(MarkFor(who, true))}", "✓ ! !");
+        Check("the decision: QoL on says pass over, mods off and the empty host the original's",
+              $"{on.QuestSkipsEquipped()} {off.QuestSkipsEquipped()} {ModHost.Empty().QuestSkipsEquipped()}", "True False False");
+        var spare = new InventorySlot { ItemId = item.Id, Known = IdLevel.All };
+        who.PutInPack(spare);
+        Check("a spare copy not worn: satisfied, the tick", $"{who.QuestSatisfied(consume: false, skipEquipped: true)} {GlyphOf(Of(who, true))}", "True ✓");
+        int doneBefore = who.ItemQuestsDone;
+        Check("Make Level hands over the spare", who.QuestSatisfied(consume: true, skipEquipped: true), true);
+        Check("... the worn copy kept, the spare gone, the quest counted",
+              $"{who.Inventory.Contains(carried)} {who.Inventory.Contains(spare)} {who.ItemQuestsDone - doneBefore}", "True False 1");
+        carried.Equipped = false;
+
         who.RemoveFromPack(carried);
         Check("... gone from the pack: the gold ! again", Text(who), "!4.3K");
 

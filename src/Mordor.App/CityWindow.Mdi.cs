@@ -393,6 +393,35 @@ public partial class CityWindow
     }
 
     /// <summary>
+    /// A left click on a pack line with Shift or Ctrl held, pressed and let go on the same line, while
+    /// the General Store is open: the Store is asked to act on it (<see cref="_storePackClick"/>, which
+    /// asks the mods, ModDecisions.StorePackClick). The original gives these clicks no meaning; with no
+    /// mod answering, the click only selects the line, as any click does.
+    /// </summary>
+    private void WireStorePackClick()
+    {
+        int pressed = -1;
+        PackList.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, (_, e) =>
+        {
+            pressed = e.GetCurrentPoint(PackList).Properties.PointerUpdateKind == Avalonia.Input.PointerUpdateKind.LeftButtonPressed
+                      && e.ClickCount < 2 && Modifiers(e.KeyModifiers) is (true, _) or (_, true)
+                      ? Dragging.LineUnder(PackList, e) : -1;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        PackList.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent, (_, e) =>
+        {
+            int line = pressed;
+            pressed = -1;
+            if (line < 0 || line >= Character.PackSize || e.InitialPressMouseButton != Avalonia.Input.MouseButton.Left) return;
+            if (Dragging.LineUnder(PackList, e) != line || _storePackClick is not { } click) return;
+            var (shift, control) = Modifiers(e.KeyModifiers);
+            if ((shift || control) && click(line, shift, control)) e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+
+        static (bool Shift, bool Control) Modifiers(Avalonia.Input.KeyModifiers k) =>
+            (k.HasFlag(Avalonia.Input.KeyModifiers.Shift), k.HasFlag(Avalonia.Input.KeyModifiers.Control));
+    }
+
+    /// <summary>
     /// The same three drags the dungeon has. They are the frame's, not the dungeon's: the
     /// character window with its buffers is here too, and so is Objects &amp; Spells, so "move
     /// (Drag and Drop) spells and items into the slots" and "swap items" work in town as well.
@@ -403,6 +432,7 @@ public partial class CityWindow
         // lblItem_MouseMove drags whatever it is on (FRMCHAR3.BAS:589-597)
         Dragging.SourceLines(PackList, i => i < Character.PackSize ? DragPayload.Item(i) with { Owner = _ch } : null);
         Dragging.SourceLines(SpellList, i => i < _known.Count ? DragPayload.Spell(_known[i].SpellIndex) with { Owner = _ch } : null);
+        WireStorePackClick();
         // the Companions page: a companion dragged onto another changes places with it, or to the
         // Confinement's Comp. boxes (picCompanion_DragDrop, FRMCHAR3.BAS:763-779)
         CompanionDrag.Wire(_companionPage.Pictures, () => _ch.Companions, Log, () => { Save(SaveCause.ItemsMoved, "companions"); RefreshCompanions(); });

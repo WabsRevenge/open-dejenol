@@ -46,13 +46,19 @@ installer.
 1. **Set the version.** It is `<Version>` in `src/Mordor.App/Mordor.App.csproj`, the one place it
    is set: SemVer, `0.2.0` for a release, `0.2.0-beta.1` (or `-alpha.N`, `-rc.N`) for a test
    release. Never reuse a version that has been published.
+
+   **Write its notes** in `RELEASE_NOTES.md`, a `## x.y.z` section at the top, in the same commit.
+   The game shows that section once, on the main menu, the first start after the update ("What's
+   new"), and the check fails while the project's version has no section. A test release
+   (`0.2.0-beta.1`) shows its release's section (`0.2.0`).
 2. **Check.** The Release build has no warning, and `sh tools/check.sh <your Mordor folder>` ends
    in `all good`.
 3. **Commit** the change to `main` of the public repository and push it.
 4. **Create the release on GitHub.** Open Releases > Draft a new release. In Choose a tag,
    enter `v` plus the project version (for example `v0.2.0`) and choose Create new tag. Target
-   `main`, which must already contain the version bump and workflow changes. Enter the title
-   and notes. For a test release, use a suffixed version such as `0.2.0-beta.1` and select
+   `main`, which must already contain the version bump and workflow changes. Enter the title,
+   and for the notes paste the version's section of `RELEASE_NOTES.md`, followed by the downloads
+   paragraph (which stays out of the game's box). For a test release, use a suffixed version such as `0.2.0-beta.1` and select
    the pre-release checkbox. Click Publish release.
 
    Publishing triggers the workflow for stable and pre-releases. Saving a draft or pushing a

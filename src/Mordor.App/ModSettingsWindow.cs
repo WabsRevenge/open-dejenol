@@ -28,6 +28,9 @@ public sealed class ModSettingsWindow : Window
     /// <summary>The group headings' boxes, by group label, for the checks.</summary>
     public Dictionary<string, CheckBox> GroupBoxes { get; } = new();
 
+    /// <summary>The mod's words at the top (settingsWindow.intro), or null when it has none; for the checks.</summary>
+    public TextBlock? Intro { get; }
+
     public ModSettingsWindow(ModHost host, DiscoveredMod mod)
     {
         var spec = mod.Manifest.SettingsWindow ?? new ModSettingsWindowSpec();
@@ -45,6 +48,12 @@ public sealed class ModSettingsWindow : Window
         host.MigrateSettings(mod);
         IReadOnlyList<ModToggleSpec> toggles = loaded?.Settings.Toggles ?? (IReadOnlyList<ModToggleSpec>)mod.Manifest.Settings;
         var body = new StackPanel { Spacing = 10, Width = 480 };
+        // the mod's few words above the groups (settingsWindow.intro, API version 20)
+        if (!string.IsNullOrWhiteSpace(spec.Intro))
+        {
+            Intro = new TextBlock { Text = spec.Intro, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+            body.Children.Add(Intro);
+        }
 
         foreach (var g in spec.Groups)
         {

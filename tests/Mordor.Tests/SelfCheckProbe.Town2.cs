@@ -10,6 +10,8 @@ public static partial class SelfCheckProbe
     {
         Section(() => CompanionRemainsChecks());
         Section(() => SeerPluralChecks(dir));
+        Section(SeerLairChecks);
+        Section(() => SeerForesightChecks(dir));
         Section(() => JoinInFightChecks());
         Section(() => JoinLostFlagChecks());
         Section(() => MorgueOrderChecks());
@@ -340,6 +342,32 @@ public static partial class SelfCheckProbe
               city.Contains("var (found, idx) = Seer.Match(typed, names, plurals);")
               && city.Contains("var pool = monster ? _monsters.Skip(1).ToList() : null;")
               && city.Contains(": _items.Select(i => i.Name).ToList();"), true);
+    }
+
+    /// <summary>
+    /// LOCATE MONSTER's walk (FRMSEEK.BAS:120-160): the lair roll comes each time the walk comes
+    /// back into the lair's area, not once per area. The port had rolled once.
+    /// </summary>
+    private static void SeerLairChecks()
+    {
+        Console.WriteLine("\nthe Seer's LOCATE MONSTER: the lair rolled each time the walk comes back to it (FRMSEEK.BAS:120-160)");
+        string seek = PortSource("decompiled-named", "FRMSEEK.BAS").Replace("\r\n", "\n");
+        Check("FRMSEEK.BAS: an area is looked at whenever it is not the cell before's, the lair first",
+              System.Text.RegularExpressions.Regex.IsMatch(seek,
+                  @"If  l0074 <> l0072 Then\n\s+l0072 = l0074\n\s+Get #gv1B56, [^\n]+\n\s+If  l0068\.M5D55 > False And l0068\.M5D55 = Monsters\(l0038\)\.Id Then\n\s+If  Rnd \* 100 < 75 Then"), true);
+
+        // three columns, each a lair cell (area 1) over a cell of area 2, which admits the class
+        var mon = new Monster { Id = 7, Type = 3 };
+        var floor = new Floor { Width = 3, Height = 2, Fields = new Floor.Field[6] };
+        for (int x = 0; x < 3; x++) { floor.Fields[x].AreaId = 1; floor.Fields[3 + x].AreaId = 2; }
+        floor.Areas.AddRange(new[] { new Floor.Area(), new Floor.Area { LairId = 7 }, new Floor.Area { SpawnMask = 1 << 3 } });
+
+        Check("two misses, and the third column's lair is found", Seer.Locate(floor, mon, new ScriptedRandom(new[] { 0.9, 0.9, 0.1 })), (3, 1, 0, true));
+        var rng = new ScriptedRandom(new[] { 0.9, 0.9, 0.9, 0.5 });
+        Check("three misses: area 2, listed once, at the first cell it was met", Seer.Locate(floor, mon, rng), (1, 2, 1, false));
+        Check("... after a roll for each of the three columns and one for the pick", rng.Draws, 4);
+        floor.Areas[2] = new Floor.Area();
+        Check("no lair of its own and no area that admits it: nothing", Seer.Locate(floor, new Monster { Id = 8, Type = 0 }, new ScriptedRandom(new[] { 0.5 })) == null, true);
     }
 
     /// <summary>

@@ -1,0 +1,25 @@
+{
+  "id": "EngineChanges",
+  "name": "Engine changes",
+  "version": "1.0.0",
+  "author": "OpenDejenol",
+  "gameVersion": "1.1",
+  "assembly": "Mordor.Mod.EngineChanges.dll",
+  "entryType": "Mordor.Mod.EngineChanges.EngineChangesMod",
+  "description": "Changes to how the game itself works, beyond the original. Each is off until ticked.",
+  "settings": [
+    {
+      "key": "AccurateSeer",
+      "label": "More accurate seer",
+      "description": "The Seer can name a monster's exact square, down to level 15, and an item's likeliest carriers.",
+      "default": false
+    }
+  ],
+  "settingsWindow": {
+    "title": "Engine changes settings",
+    "intro": "These are changes to the engine intentionally breaking faithfulness to the original game, which can make it easier or harder.",
+    "groups": [
+      { "label": "The Seer", "description": "How well the Seer locates monsters and items.", "keys": [ "AccurateSeer" ] }
+    ]
+  }
+}

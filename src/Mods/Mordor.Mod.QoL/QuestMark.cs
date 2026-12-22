@@ -38,14 +38,17 @@ public static class QuestMark
     /// fully identified copy in the pack is something the player can see for themselves, so it
     /// gets the tick. A copy not fully identified shows under another name, so it does not: the
     /// guild would take it all the same (FRMCTYG.BAS:254-259), but the player has no way to know.
+    /// With <paramref name="skipEquipped"/> (Quests leave equipped items) a worn copy gets no tick
+    /// either, since the guild would not take it.
     /// </summary>
-    public static Mark? Of(Character c, Func<short, Monster?> monster, Func<short, Item?> item)
+    public static Mark? Of(Character c, Func<short, Monster?> monster, Func<short, Item?> item, bool skipEquipped = false)
     {
         var state = Progress.QuestStateOf(c);
         if (state == Progress.QuestState.None) return null;
         string tip = TipPrefix + (Progress.Quest(c, monster, item) ?? "");
         if (state == Progress.QuestState.Done) return new Mark(DoneMark, DoneColour, tip);
-        if (c.Guild.QuestType == 2 && c.Inventory.Any(s => s.ItemId == c.Guild.QuestTarget && s.Known == IdLevel.All))
+        if (c.Guild.QuestType == 2 && c.Inventory.Any(s => s.ItemId == c.Guild.QuestTarget && s.Known == IdLevel.All
+                                                           && !(skipEquipped && s.Equipped)))
             return new Mark(DoneMark, DoneColour, tip + CarriedTip);
         return new Mark(ActiveMark, ActiveColour, tip);
     }

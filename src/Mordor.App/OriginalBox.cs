@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -34,6 +35,45 @@ public static class OriginalBox
     /// </summary>
     public static System.Threading.Tasks.Task<bool> Ask(Window owner, string title, string text, string yes, string no) =>
         Show(owner, title, text, yesNo: true, yesText: yes, noText: no);
+
+    /// <summary>
+    /// The port's own: OK and a long text, formatted - bold, italic, bullets - in a box that scrolls,
+    /// whose text can be selected and copied (Ctrl+C, or Copy and Select All on the right button),
+    /// wider than a MsgBox: the title's "What's new" box (<see cref="Mordor.Core.ReleaseNotes"/>).
+    /// </summary>
+    public static System.Threading.Tasks.Task Notes(Window owner, string title, IReadOnlyList<IReadOnlyList<Mordor.Core.ReleaseNotes.Span>> lines) =>
+        Show(owner, title, "", yesNo: false, rich: NotesBody(lines));
+
+    /// <summary>The "What's new" text: one selectable block of runs, a line break after each line, in a framed box that scrolls.</summary>
+    public static Control NotesBody(IReadOnlyList<IReadOnlyList<Mordor.Core.ReleaseNotes.Span>> lines)
+    {
+        var block = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Palette.Text, Name = "NotesText" };
+        var inlines = new Avalonia.Controls.Documents.InlineCollection();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            foreach (var s in lines[i])
+                inlines.Add(new Avalonia.Controls.Documents.Run(s.Text)
+                {
+                    FontWeight = s.Bold ? FontWeight.Bold : FontWeight.Normal,
+                    FontStyle = s.Italic ? FontStyle.Italic : FontStyle.Normal,
+                });
+            if (i < lines.Count - 1) inlines.Add(new Avalonia.Controls.Documents.LineBreak());
+        }
+        block.Inlines = inlines;
+        var copy = new MenuItem { Header = "_Copy" };
+        copy.Click += (_, _) => block.Copy();
+        var all = new MenuItem { Header = "Select _All" };
+        all.Click += (_, _) => block.SelectAll();
+        block.ContextMenu = new ContextMenu { Items = { copy, all } };
+        return new Border
+        {
+            Background = Palette.List,
+            BorderBrush = Palette.Shadow,
+            BorderThickness = new Avalonia.Thickness(1),
+            Padding = new Avalonia.Thickness(8, 6),
+            Child = new ScrollViewer { MaxHeight = 440, Content = block, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
+        };
+    }
 
     /// <summary>
     /// The port's own, for a mod's question at the main menu (<see cref="Mordor.Modding.MainMenuContext.Ask"/>):
@@ -248,7 +288,7 @@ public static class OriginalBox
     }
 
     private static async System.Threading.Tasks.Task<bool> Show(Window owner, string title, string text, bool yesNo, bool defaultNo = false,
-                                                                         string yesText = "Yes", string noText = "No")
+                                                                         string yesText = "Yes", string noText = "No", Control? rich = null)
     {
         if (!CanOwn(owner)) return false;
         bool yes = false;
@@ -256,7 +296,7 @@ public static class OriginalBox
         var win = new Window
         {
             Title = title,
-            Width = 420, SizeToContent = SizeToContent.Height,
+            Width = rich != null ? 560 : 420, SizeToContent = SizeToContent.Height,
             Background = Palette.Window,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
@@ -278,6 +318,8 @@ public static class OriginalBox
             buttons.Children.Add(ok);
             win.Opened += (_, _) => ok.Focus();
         }
+        // a long text comes formatted, in its own box (Notes); a MsgBox's is one plain block
+        Control body = rich ?? new TextBlock { Text = text, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap };
         win.Content = new Border
         {
             Padding = new Avalonia.Thickness(14),
@@ -286,7 +328,7 @@ public static class OriginalBox
                 Spacing = 12,
                 Children =
                 {
-                    new TextBlock { Text = text, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap },
+                    body,
                     buttons,
                 },
             },

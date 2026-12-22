@@ -152,7 +152,10 @@ public partial class TitleWindow : Window
             }
             // the program may have shut down under the box, closing the menu: nothing more is shown
             if (!OriginalBox.CanOwn(this)) return;
+            bool firstRun = !PortSettings.Load(SavesDir).Welcomed;   // before the welcome marks it seen
             await Welcome();
+            if (!OriginalBox.CanOwn(this)) return;
+            await WhatsNew(firstRun);
             // a character whose log is found corrupted, and a world file set aside:
             // said - the lists below leave them out (SaveRecovery, Storage.CharacterFiles)
             if (!OriginalBox.CanOwn(this)) return;
@@ -267,6 +270,46 @@ public partial class TitleWindow : Window
         // a box closed by the program shutting down, not by its OK, leaves the flag unwritten, as
         // the original ending there would
         if (OriginalBox.CanOwn(this)) PortSettings.Write(SavesDir, "NotFirstTime", "True");
+    }
+
+    /// <summary>
+    /// The port's own "What's new" box (<see cref="ReleaseNotes"/>), once per saves folder after an
+    /// update: the sections of the bundled RELEASE_NOTES.md since the version last seen here, or the
+    /// current version's alone when none was. A first run - the Welcome shown just now - only notes
+    /// the version, as does a version with no section. A box closed by the program ending leaves the
+    /// version unwritten, as the Welcome does.
+    /// </summary>
+    private async System.Threading.Tasks.Task WhatsNew(bool firstRun)
+    {
+        string current = Updates.Version;
+        string seen = PortSettings.Load(SavesDir).NotesSeen;
+        if (seen == current) return;
+        var sections = firstRun ? Array.Empty<ReleaseNotes.Section>() : ReleaseNotes.Unseen(ReleaseNotes.Parse(BundledNotes()), seen, current);
+        if (sections.Count > 0)
+        {
+            var lines = new List<IReadOnlyList<ReleaseNotes.Span>>
+            {
+                new[] { new ReleaseNotes.Span($"What's new in OpenDejenol {current}", Bold: true) },
+                Array.Empty<ReleaseNotes.Span>(),
+            };
+            lines.AddRange(ReleaseNotes.Lines(sections));
+            await OriginalBox.Notes(this, "Changes", lines);
+            if (!OriginalBox.CanOwn(this)) return;
+        }
+        PortSettings.Write(SavesDir, ReleaseNotes.SeenKey, current);
+    }
+
+    /// <summary>RELEASE_NOTES.md as built into the program; empty if it is not there.</summary>
+    private static string BundledNotes()
+    {
+        try
+        {
+            using var s = typeof(TitleWindow).Assembly.GetManifestResourceStream("RELEASE_NOTES.md");
+            if (s == null) return "";
+            using var r = new System.IO.StreamReader(s);
+            return r.ReadToEnd();
+        }
+        catch { return ""; }
     }
 
     /// <summary>

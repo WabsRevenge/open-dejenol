@@ -212,7 +212,7 @@ public partial class DungeonWindow : Window
         SheetSpellText.AddHandler(KeyDownEvent, (_, k) =>
         {
             if (k.Key is Key.Enter or Key.Return) { k.Handled = true; CastTyped(); }
-            else if (k.Key == Key.Escape) { k.Handled = true; Focus(); }
+            else if (k.Key == Key.Escape) { k.Handled = true; KeyboardToGame(); }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // KeyPreview. Every form's Form_KeyDown takes the key before its controls do and hands it
         // to fn1521 or the key queue (FRMCHAR3.BAS:310-331, FRMCHAR4.BAS:17-32, FRMGROUP.BAS:51-66,
@@ -603,7 +603,7 @@ public partial class DungeonWindow : Window
         if (SheetSpellText.IsFocused)
         {
             if (e.Key is Key.Enter or Key.Return) { e.Handled = true; CastTyped(); }   // cmdCast_Click
-            else if (e.Key == Key.Escape) { e.Handled = true; Focus(); }
+            else if (e.Key == Key.Escape) { e.Handled = true; KeyboardToGame(); }
             return;
         }
         // Objects & Spells' Form_KeyDown (FRMCHAR3.BAS:313-318): in a combo box, a text box or a
@@ -612,7 +612,7 @@ public partial class DungeonWindow : Window
         if (FocusedElement() is Visual focused && KeyOwner.KeepsKeys(focused)
             && (SheetPanel.IsVisualAncestorOf(focused) || TopLevel.GetTopLevel(focused) is Avalonia.Controls.Primitives.PopupRoot))
         {
-            if (e.Key == Key.Escape) { e.Handled = true; Focus(); }
+            if (e.Key == Key.Escape) { e.Handled = true; KeyboardToGame(); }
             return;
         }
         // a sub07E2 wait holds the key until it is over (KeyMustWait)
@@ -1004,8 +1004,24 @@ public partial class DungeonWindow : Window
 
     private void Press(Key k, KeyModifiers mods = KeyModifiers.None)
     {
+        // the focus first: a VB button takes it when clicked and cmdAction_Click puts it on picMaze2
+        // (FRMDUNM.BAS:104-108) before the queued key is SendKeys'd (MAINMOD.BAS:1087-1160), so the
+        // key is the game's even when txtSpell or another box had the keyboard (issue #22)
+        KeyboardToGame();
         OnKeyDown(new KeyEventArgs { Key = k, KeyModifiers = mods, RoutedEvent = KeyDownEvent });
-        Focus();   // the keyboard belongs to the window, not to the button that was clicked
+        KeyboardToGame();   // the keyboard belongs to the window, not to the button that was clicked
+    }
+
+    /// <summary>
+    /// The keyboard taken out of whatever box had it and given back to the game - gv1BFC.SetFocus,
+    /// picMaze2.SetFocus. On Windows the window itself refuses it (Focus() answered false with
+    /// txtSpell focused, a player's log for issue #22, where the headless checks' window took it), so
+    /// then nobody has it, which brings every key to the window's own handling all the same, as the
+    /// town and issue #6 have it.
+    /// </summary>
+    private void KeyboardToGame()
+    {
+        if (!Focus()) FocusManager?.Focus(null);   // Avalonia 11's ClearFocus, which was this call
     }
 
     private bool ExecuteGameAction(GameAction action, bool shift = false)
@@ -3687,12 +3703,21 @@ public partial class DungeonWindow : Window
     /// when they are due. The arrival round is mdrmazShowMaze's, and entering the dungeon has none
     /// (FRMDUNM.BAS:304 calls sub0A91 alone).
     /// </summary>
+    /// <summary>
+    /// A room's own source of draws, when a mod seeds it (<c>ModDecisions.RoomSeed</c>, the Engine
+    /// changes mod's accurate Seer); null, the original: the game's one source. Shared with the town's
+    /// Seer, who makes rooms the same way.
+    /// </summary>
+    public static Random? RoomSource(RoomRoll room) =>
+        Mordor.Modding.ModHost.Active.RoomSeed(room) is int seed ? new Random(seed) : null;
+
     private bool LoadArea(bool arrivalRound)
     {
         var fl = _nav.Floor;
         int x = _nav.X, y = _nav.Y;
         _loadedArea = (_level, fl.AreaIdAt(x, y));
-        var group = EncounterGenerator.InRoom(_monsters, fl, _level, x, y, _dstate, DateTime.Now, _rng, out bool written, _ch, _party.Leader, Lookup);
+        var group = EncounterGenerator.InRoom(_monsters, fl, _level, x, y, _dstate, DateTime.Now, _rng, out bool written, _ch, _party.Leader, Lookup,
+                                              RoomSource);
         // fn0D4D Puts the room to the level's file as it makes it (sub0C79 at MONSMOD.BAS:1425,
         // fn0F88 at 1979), so the level's file is written now: the port had kept a new room in memory
         // until the next change of area, and a game killed before then lost it, chest and all
@@ -6416,6 +6441,9 @@ public partial class DungeonWindow : Window
     private List<string> OpenChest(CombatEngine fight, Character opener)
     {
         var lines = new List<string>();
+        // "sub09DE mc0538" (MONSMOD.BAS:3500), sound 5, OPEN.WAV: every opening that gets past the
+        // routine's guard, trapped or not, before the disarm roll is looked at. The port had none.
+        Audio.Play(SoundFiles.Name(5));
         if (fight.ChestClass <= 0) return lines;
 
         // l0510, the caption monOpenChest leaves in lblTrap (MONSMOD.BAS:3503, 3507, 3510). It is
@@ -6456,6 +6484,8 @@ public partial class DungeonWindow : Window
             fight.ChestTrap, _party.Members, opener, _level, _rng,
             id => _itemsById.TryGetValue(id, out var it) ? it : null,
             (x, y) => _nav.InBounds(x - 1, y - 1) ? (int)_nav.Floor.At(x - 1, y - 1).Flags : 1 << 19);
+        // each trap's own sub09DE calls open its arm (MONSMOD.BAS:3513-3633); the port had none
+        Audio.PlayAll(result.Sounds);
         lines.AddRange(result.Lines);
         fight.TrapSprung();
         StoreRoom(fight);            // Fight.ChestTrap = False, then fn0F88 (MONSMOD.BAS:3514-3515)

@@ -870,6 +870,84 @@ public sealed class ModDecisions
     /// does. API version 12 (10 and 11 had <c>TownIncomeToBank</c>, true for the seller's account).
     /// </summary>
     public Func<TownIncome, Character?>? TownIncomeBank { get; set; }
+
+    /// <summary>
+    /// A line of Objects &amp; Spells' Items page was clicked with Shift or Ctrl held while the General
+    /// Store is open (<see cref="StorePackClick"/>). Null, or a null answer, is the original's: a
+    /// click selects the line and nothing more. The first mod with a non-null answer decides. The
+    /// game then does what dropping the item on the Identify box and pressing that box's button does,
+    /// with every check and refusal of the original's - except that a sale of an equipped item is
+    /// never made this way: the item is put in the box and the Sell button left for the player. API
+    /// version 19.
+    /// </summary>
+    public Func<StorePackClick, StorePackAction?>? StorePackClick { get; set; }
+
+    /// <summary>
+    /// Whether an equipped copy of an item quest's item is passed over when the guild looks for it
+    /// at Make Level. Null, or false, is the original's: every pack slot is looked at, worn or not,
+    /// and an equipped copy is taken (FRMCTYG.BAS:254-259). Any mod answering true is enough: then
+    /// only a copy not equipped satisfies the quest and is handed over. API version 19.
+    /// </summary>
+    public Func<bool>? QuestSkipsEquipped { get; set; }
+
+    /// <summary>
+    /// A room is about to be made afresh (<see cref="RoomRoll"/>: as the party walks into it when it
+    /// is due, or as the Seer looks at it for <see cref="SeerSearch"/>). Null, or a null answer, is
+    /// the original: fn0D4D draws from the game's one source. A seed has the room drawn from a
+    /// source of its own, <c>new Random(seed)</c>, and what depends on who walked in (the
+    /// misidentification and the offer to join) from the game's: the same seed then makes the same
+    /// room whoever walks in. The first mod with a non-null answer decides. API
+    /// version 20.
+    /// </summary>
+    public Func<RoomRoll, int?>? RoomSeed { get; set; }
+
+    /// <summary>
+    /// The Seer is asked to locate a monster or an item (<see cref="SeerQuery"/>, once the name has
+    /// found one). Null, or a null answer, is the original's Seer. A <see cref="SeerSight"/> changes
+    /// how far he reaches and, once his own search has not failed, how well he sees. The first mod
+    /// with a non-null answer decides. API version 20.
+    /// </summary>
+    public Func<SeerQuery, SeerSight?>? SeerSearch { get; set; }
+}
+
+/// <summary>What the Seer was asked to locate (<see cref="ModDecisions.SeerSearch"/>).</summary>
+/// <param name="Asker">The character in command, who pays.</param>
+/// <param name="Monster">The monster, for LOCATE MONSTER; null for an item.</param>
+/// <param name="Item">The item, for LOCATE ITEM; null for a monster.</param>
+/// <param name="Level">The level he looks on: the monster's level found, the item's floor.</param>
+public sealed record SeerQuery(Character Asker, Monster? Monster, Item? Item, int Level);
+
+/// <summary>A mod's answer to <see cref="ModDecisions.SeerSearch"/>.</summary>
+/// <param name="Reach">
+/// The deepest level he will look on; the original's is 12 (<c>Seer.DeepestHeCanReach</c>). His fee
+/// and his chance of failing outright follow the level as the original's formulas have them.
+/// </param>
+/// <param name="Foresight">
+/// For a monster, once his own search has not failed: the chance, 0 to 1, that he looks through the
+/// level's rooms for one where it stands or will stand when next made, and names a square of it
+/// exactly (<c>Seer.Foresee</c>). Rooms are made from their own seeds, so he does this only while a
+/// mod answers <see cref="ModDecisions.RoomSeed"/>. Finding none, or not looking, he answers as the
+/// original.
+/// </param>
+/// <param name="BestCarriers">
+/// For an item: name the creatures that really can leave it, best first (<c>Seer.BestCarriers</c>),
+/// in place of the original's random few.
+/// </param>
+public sealed record SeerSight(int Reach, double Foresight, bool BestCarriers);
+
+/// <summary>
+/// A Shift- or Ctrl-click on pack line <see cref="Line"/> (0 is the Hands, as the Store's box numbers
+/// them less one) of <see cref="Character"/>, the one the Store serves, while the General Store is open.
+/// </summary>
+public sealed record StorePackClick(Character Character, int Line, InventorySlot Slot, Item Item, bool Shift, bool Control);
+
+/// <summary>What a <see cref="ModDecisions.StorePackClick"/> answer has the Store do with the item.</summary>
+public enum StorePackAction
+{
+    /// <summary>Into the Identify box, then ID: one level more known, at the box's fee.</summary>
+    Identify,
+    /// <summary>Into the Identify box, then Sell - unless it is equipped, when it is only put in the box.</summary>
+    Sell,
 }
 
 /// <summary>What paid a character in town (see <see cref="ModDecisions.TownIncomeBank"/>).</summary>

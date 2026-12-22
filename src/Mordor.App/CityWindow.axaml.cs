@@ -1455,7 +1455,8 @@ public partial class CityWindow : Window
         }
         // an item quest's item is handed over here, before the gold is asked for, so a character
         // turned away for want of gold has still given it up (FRMCTYG.BAS:257-266, 298-303)
-        if (!_ch.QuestSatisfied(consume: true))
+        // a mod may have the guild pass over a worn copy (ModDecisions.QuestSkipsEquipped)
+        if (!_ch.QuestSatisfied(consume: true, skipEquipped: Mordor.Modding.ModHost.Active.QuestSkipsEquipped()))
         {
             bool monster = _ch.Guild.QuestType == 1;
             string? named = monster ? _monsters.FirstOrDefault(m => m.Id == _ch.Guild.QuestTarget)?.Name
@@ -2814,8 +2815,11 @@ public partial class CityWindow : Window
             var item = monster ? null : _items[idx];
             int level = monster ? mon!.LevelFound : item!.Floor;
             string what = monster ? mon!.Name : item!.Name;
+            // a mod may have him reach further and see better (ModDecisions.SeerSearch, the Engine
+            // changes mod's accurate Seer); none, and he is the original's
+            var sight = Mordor.Modding.ModHost.Active.SeerSearch(_ch, mon, item, level);
 
-            if (level > Seer.DeepestHeCanReach) { await Tell("Sorry!", monster ? Seer.MonsterTooDeep : Seer.ItemTooDeep); return; }
+            if (level > (sight?.Reach ?? Seer.DeepestHeCanReach)) { await Tell("Sorry!", monster ? Seer.MonsterTooDeep : Seer.ItemTooDeep); return; }
 
             long fee = Seer.Fee(_rng, level);
             string offer = monster ? Seer.OfferMonster(what, $"{fee:N0} gold") : Seer.OfferItem(what, $"{fee:N0} gold");
@@ -2835,12 +2839,29 @@ public partial class CityWindow : Window
 
             if (!monster)
             {
-                await Tell(title, Seer.Carriers(Seer.Carriers(_monsters, item!, _rng), _rng));
+                await Tell(title, sight is { BestCarriers: true }
+                    ? Seer.CarriersInOrder(Seer.BestCarriers(_monsters, _items, item!))
+                    : Seer.Carriers(Seer.Carriers(_monsters, item!, _rng), _rng));
                 return;
             }
 
             var dungeon = MdrLoader.LoadDungeon(GameFiles.DataFile(_gameDir, "MDATA11.MDR"));
             if (level < 1 || level > dungeon.Count) { await Tell(title, Seer.CannotDetect); return; }
+
+            // the accurate Seer: some of the time he looks through the level's rooms for one it stands
+            // in, or will when next made, and names a square of it exactly - storing the room he
+            // made, so it is there when the party comes (Seer.Foresee). Finding none, he goes on as
+            // the original.
+            if (sight != null && _rng.NextDouble() < sight.Foresight)
+            {
+                var state = DungeonState.Load(SavesDir);
+                if (Seer.Foresee(_monsters, dungeon[level - 1], level, mon!, state, DateTime.Now, DungeonWindow.RoomSource, _rng, _ch, Lookup) is { } seen)
+                {
+                    state.Save(SavesDir);
+                    await Tell(title, Seer.Foreseen(mon!.Name, seen.x, seen.y, level));
+                    return;
+                }
+            }
             var spot = Seer.Locate(dungeon[level - 1], mon!, _rng);
             if (spot == null) { await Tell(title, Seer.CannotDetect); return; }
 

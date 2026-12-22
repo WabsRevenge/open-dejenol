@@ -74,6 +74,10 @@ jobs:
     if: github.repository == 'uncanardnoir/open-dejenol'
     runs-on: macos-latest
     timeout-minutes: 30
+    # GitHub's free Macs run short: a job can wait 15 minutes, find none and be cancelled ("not
+    # acquired by Runner"). A failure here shows on the job but does not fail the run; look at it
+    # before a release, and use "Re-run failed jobs" if it never started.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
 

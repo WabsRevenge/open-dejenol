@@ -103,6 +103,19 @@ public sealed class QolMod : IMod, IModLifecycle
     public const string FreeResize = "FreeResize";
 
     /// <summary>
+    /// Quests leave equipped items (1.16.0, in General): Make Level's item quest takes only a copy
+    /// that is not equipped (ModDecisions.QuestSkipsEquipped); the game takes a worn one as readily.
+    /// </summary>
+    public const string QuestKeepsEquipped = "QuestKeepsEquipped";
+
+    /// <summary>
+    /// Shift-click to ID, Ctrl-click to sell (1.16.0, in Enhanced store UI): with the General Store
+    /// open, a pack line clicked with Shift goes into the Identify box and is identified one level, with
+    /// Ctrl into the box and sold (ModDecisions.StorePackClick) - the drop and the button the game has.
+    /// </summary>
+    public const string StoreQuickClicks = "StoreQuickClicks";
+
+    /// <summary>
     /// Keys taken out and not carried anywhere: the Sort toggles (1.8.0: the buttons are always
     /// there), Alt+P pools and deposits everything (1.10.0: ALT-p is the game's own again).
     /// (UnlockedStoreAlignment and ToolbarTooltips were taken out by 1.9.0 to 1.11.0; since 1.12.0
@@ -217,6 +230,18 @@ public sealed class QolMod : IMod, IModLifecycle
         // their lists take the room. Off, each is as the game has it
         ctx.UI.FreeResize = w => s.Get(FreeResize) && w is GameWindow.ObjectsAndSpells or GameWindow.Group or GameWindow.GeneralStore;
 
+        // Quests leave equipped items (1.16.0): the guild passes over a worn copy of a quest's item
+        ctx.Decisions.QuestSkipsEquipped = () => s.Get(QuestKeepsEquipped);
+
+        // Shift-click to ID, Ctrl-click to sell (1.16.0): a pack line clicked with one of them (not
+        // both) while the Store is open is dropped on its Identify box and ID or Sell pressed
+        ctx.Decisions.StorePackClick = q => !s.Get(StoreQuickClicks) ? null : (q.Shift, q.Control) switch
+        {
+            (true, false) => StorePackAction.Identify,
+            (false, true) => StorePackAction.Sell,
+            _ => null,
+        };
+
         // d. Sort, on the Items page of Objects & Spells: always there with the mod on
         ctx.UI.AddObjectsCommand(new ObjectsCommand("Sort", PackSort.Run, () => true));
 
@@ -225,7 +250,7 @@ public sealed class QolMod : IMod, IModLifecycle
         // the figure (the tables name the quest's monster or item)
         ctx.UI.AddPartyColumn(new PartyColumn("HP/SP", c => Draw.HpSp(c), () => s.Get(HpSpBars), width: 40));
         ctx.UI.AddPartyColumn(PartyColumn.WithTables("Next",
-            q => Draw.Next(q.Character, XpColumn.Cell(q.Character), s.Get(MarkActiveQuests) ? QuestMarkFor(q) : null, s.Get(XpBar)),
+            q => Draw.Next(q.Character, XpColumn.Cell(q.Character), s.Get(MarkActiveQuests) ? QuestMarkFor(q, s.Get(QuestKeepsEquipped)) : null, s.Get(XpBar)),
             () => s.Get(XpToNextColumn), width: NextWidth));
 
         // h. the Messages window's combat lines coloured by the kind the game gave them (the text untouched)
@@ -360,7 +385,7 @@ public sealed class QolMod : IMod, IModLifecycle
     public const double NextWidth = 50;
 
     /// <summary>A member's quest mark (Enhanced character UI); null with no quest.</summary>
-    public static Mark? QuestMarkFor(PartyCellQuery q) => QuestMark.Of(q.Character, q.Monster, q.Item);
+    public static Mark? QuestMarkFor(PartyCellQuery q, bool skipEquipped = false) => QuestMark.Of(q.Character, q.Monster, q.Item, skipEquipped);
 
     /// <summary>
     /// The Next column's cell: the figure (XpColumn.Cell) over the experience bar, with the quest mark
