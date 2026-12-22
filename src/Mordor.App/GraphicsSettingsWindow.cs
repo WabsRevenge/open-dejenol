@@ -87,7 +87,7 @@ internal sealed class GraphicsSettingsWindow : Window
                     new TextBlock
                     {
                         Text = "Choose an installed monsters_[name] folder, or import a ZIP of monster and maze PNG or JPG images "
-                            + "(01 through 90 and encounter icons are optional; maze_overlays and maze_corridor can replace the maze sheets). "
+                            + "(01 through 90, encounter icons, maze_overlays, maze_corridor and maze_backdrop are optional). "
                             + "Missing images use the built-in art. ZIP imports get a folder name. "
                             + "MG11.DLL imports are also supported.",
                         Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap, MaxWidth = 420,

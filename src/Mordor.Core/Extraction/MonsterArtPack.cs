@@ -186,7 +186,7 @@ public static class MonsterArtPack
         string extension = Path.GetExtension(name);
         if (!IsSupportedImage(name)) return null;
         string stem = Path.GetFileNameWithoutExtension(name);
-        if (new[] { "maze_overlays", "maze_corridor" }.Any(candidate =>
+        if (new[] { "maze_overlays", "maze_corridor", "maze_backdrop" }.Any(candidate =>
             string.Equals(candidate, stem, StringComparison.OrdinalIgnoreCase)))
             return stem.ToLowerInvariant() + extension.ToLowerInvariant();
         string? icon = new[] { "Peace", "Fight", "box", "chest", "encounter_fight", "encounter_peace", "encounter_box", "encounter_chest", "encounter_chest2", "encounter_boss" }

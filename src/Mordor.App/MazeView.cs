@@ -149,14 +149,14 @@ public static class MazeView
                 Blit(_maze!, SheetRect(_maze!, (left - 1) * Tile, Tile * 2, Tile, Tile, 1250, 200), 0, 0, Tile, Tile);
                 Blit(_maze!, SheetRect(_maze!, (left - 1) * Tile, Tile * 3, Tile, Tile, 1250, 200), 0, Tile, Tile, Tile);
             }
-            else Blit(_blnk!, new Rect(0, 0, Tile, Size), 0, 0, Tile, Size);
+            else Blit(_blnk!, SheetRect(_blnk!, 0, 0, Tile, Size, 100, 100), 0, 0, Tile, Size);
 
             if (right > 0)
             {
                 Blit(_maze!, SheetRect(_maze!, (right - 1) * Tile, 0, Tile, Tile, 1250, 200), Tile, 0, Tile, Tile);
                 Blit(_maze!, SheetRect(_maze!, (right - 1) * Tile, Tile, Tile, Tile, 1250, 200), Tile, Tile, Tile, Tile);
             }
-            else Blit(_blnk!, new Rect(Tile, 0, Tile, Size), Tile, 0, Tile, Size);
+            else Blit(_blnk!, SheetRect(_blnk!, Tile, 0, Tile, Size, 100, 100), Tile, 0, Tile, Size);
 
             // then the wall pieces, slot 1 first as the original walks them
             for (int i = 0; i < Slots.Length; i++)
