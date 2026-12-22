@@ -125,6 +125,26 @@ internal static class MonsterGraphics
 
     public static Avalonia.Media.IImage? EncounterIcon(string name) => CustomIcon("encounter_" + name);
 
+    /// <summary>Maze sheets in the selected graphics pack, with extracted art as the fallback.</summary>
+    public static Avalonia.Media.Imaging.Bitmap MazeArt(string name)
+    {
+        string? directory = MonsterPortrait.PackDirectory;
+        if (directory != null)
+        {
+            foreach (string ext in new[] { ".png", ".jpg", ".jpeg" })
+            {
+                string path = Path.Combine(directory, Path.GetFileNameWithoutExtension(name) + ext);
+                if (File.Exists(path))
+                {
+                    try { return new Avalonia.Media.Imaging.Bitmap(path); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                    { CrashLog.Note($"graphics pack: loading {Path.GetFileName(path)} failed - {ex.Message}"); }
+                }
+            }
+        }
+        return Art.Bitmap(name);
+    }
+
     internal static void ClearCustomIcons() => CustomIcons.Clear();
 
     private static bool IsPackName(string? name)

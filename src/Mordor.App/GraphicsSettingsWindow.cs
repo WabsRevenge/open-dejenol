@@ -82,12 +82,13 @@ internal sealed class GraphicsSettingsWindow : Window
                 Spacing = 12,
                 Children =
                 {
-                    new TextBlock { Text = "Monster graphics pack", Foreground = Palette.Text },
+                    new TextBlock { Text = "Graphics pack", Foreground = Palette.Text },
                     _packs,
                     new TextBlock
                     {
-                        Text = "Choose an installed monsters_[name] folder, or import a ZIP of monster PNG or JPG images "
-                            + "(01 through 90 and encounter icons are optional; missing images use the built-in art). ZIP imports get a folder name. "
+                        Text = "Choose an installed monsters_[name] folder, or import a ZIP of monster and maze PNG or JPG images "
+                            + "(01 through 90 and encounter icons are optional; maze_overlays and maze_corridor can replace the maze sheets). "
+                            + "Missing images use the built-in art. ZIP imports get a folder name. "
                             + "MG11.DLL imports are also supported.",
                         Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap, MaxWidth = 420,
                     },
