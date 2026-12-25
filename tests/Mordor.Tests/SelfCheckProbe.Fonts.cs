@@ -149,6 +149,7 @@ public static partial class SelfCheckProbe
             ["MdiDemoWindow.axaml.cs"] = "a developer's demonstration",
             ["ModsWindow.cs"] = "the port's own Mods page",
             ["ModSettingsWindow.cs"] = "a mod's settings window, opened from the Mods page and in its style",
+            ["GraphicsSettingsWindow.cs"] = "the graphics packs' settings window, opened from the Mods page and in its style",
             ["GameFolderWindow.cs"] = "the port's own first-run window, up before there is a game folder whose Options UiFonts could read",
             ["OptionsWindow.cs"] = "the port's own Options layout; its two font labels show the chosen fonts themselves",
             ["OptionsDialogs.cs"] = "frmDirectory, the port's own dialog",

@@ -226,10 +226,10 @@ public sealed class CharacterPanel : UserControl
     public void ShowMiscPage(IEnumerable<CharStatFile.Piece> pieces, Avalonia.Media.IImage? picture = null, bool noStretch = false, Monster? monster = null)
     {
         _misc.Text = "";
-        _miscPieces = pieces.ToList();
+        var all = _miscPieces = pieces.ToList();
         _miscMonster = monster;
         _miscNoStretch = noStretch;
-        Draw(_miscPage, _miscPieces, spread: ItemInfoPage.IsItemPage(_miscPieces));
+        Draw(_miscPage, all, spread: ItemInfoPage.IsItemPage(all));
         picture ??= monster == null ? null : MonsterPortrait.Of(monster);
         if (picture != null)
         {
