@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Mordor.Core;
 
 namespace Mordor.App;
@@ -91,6 +92,9 @@ public sealed class CharacterPanel : UserControl
     private readonly StackPanel _buffers;
 
     private Character? _shown;
+    private List<CharStatFile.Piece> _miscPieces = new();
+    private Monster? _miscMonster;
+    private bool _miscNoStretch;
 
     /// <summary>Raised when a buffer slot is clicked, which fires it just as Shift+N does.</summary>
     public event Action<int>? BufferFired;
@@ -122,6 +126,8 @@ public sealed class CharacterPanel : UserControl
     {
         _item = item;
         _spells = spells;
+        AttachedToVisualTree += (_, _) => MonsterPortrait.PackChanged += RefreshMiscPortrait;
+        DetachedFromVisualTree += (_, _) => MonsterPortrait.PackChanged -= RefreshMiscPortrait;
 
         _misc = Page();
         _buffers = new StackPanel();   // each label straight under the last (FRMCHAR1.BAS:80)
@@ -209,33 +215,43 @@ public sealed class CharacterPanel : UserControl
         _misc.Text = what;
         _miscPage.Children.Clear();
         _miscPage.Width = _miscPage.Height = 0;
+        _miscPieces.Clear();
+        _miscMonster = null;
         Selected = CharTab.Misc;
     }
 
     /// <summary>
     /// The Misc page painted as the original paints it - an item's, from <see cref="ItemInfoPage"/>.
     /// </summary>
-    public void ShowMiscPage(IEnumerable<CharStatFile.Piece> pieces, Avalonia.Media.IImage? picture = null, bool noStretch = false)
+    public void ShowMiscPage(IEnumerable<CharStatFile.Piece> pieces, Avalonia.Media.IImage? picture = null, bool noStretch = false, Monster? monster = null)
     {
         _misc.Text = "";
-        var all = pieces.ToList();
-        Draw(_miscPage, all, spread: ItemInfoPage.IsItemPage(all));
+        _miscPieces = pieces.ToList();
+        _miscMonster = monster;
+        _miscNoStretch = noStretch;
+        Draw(_miscPage, _miscPieces, spread: ItemInfoPage.IsItemPage(_miscPieces));
+        picture ??= monster == null ? null : MonsterPortrait.Of(monster);
         if (picture != null)
         {
-            // MAINMOD2.BAS:4950-4965: the creature's 60-pixel cell at the top right of the picture box,
-            // 15 pixels down, drawn before the text so the text lies over it. Stretched by the window's
-            // width against its 4110-twip default (274 pixels), unless No StretchBlt is set, when it
-            // is 60 by 60 at the width less 75.
-            double box = Math.Max(0, _tabs.Bounds.Width - 16), s = Bounds.Width / 274;
-            double size = noStretch ? 60 : 60 * s;
-            var img = new Avalonia.Controls.Image { Source = picture, Width = size, Height = size };
-            Canvas.SetLeft(img, noStretch ? box - 75 : box - 60 * s * 1.25);
+            double spriteWidth = picture is Bitmap bitmap ? bitmap.PixelSize.Width : MonsterPortrait.Cell;
+            double spriteHeight = picture is Bitmap sourceBitmap ? sourceBitmap.PixelSize.Height : MonsterPortrait.Cell;
+            double box = Math.Max(0, _tabs.Bounds.Width - 16), scale = Bounds.Width / 274;
+            double width = noStretch ? spriteWidth : spriteWidth * scale;
+            double height = noStretch ? spriteHeight : spriteHeight * scale;
+            var img = new Avalonia.Controls.Image { Source = picture, Width = width, Height = height };
+            Canvas.SetLeft(img, noStretch ? box - 15 - width : box - width * 1.25);
             Canvas.SetTop(img, 15);
             _miscPage.Children.Insert(0, img);
             _miscPage.Width = Math.Max(_miscPage.Width, box);
-            _miscPage.Height = Math.Max(_miscPage.Height, 15 + size);
+            _miscPage.Height = Math.Max(_miscPage.Height, 15 + height);
         }
         Selected = CharTab.Misc;
+    }
+
+    private void RefreshMiscPortrait()
+    {
+        if (_miscMonster is not Monster monster) return;
+        ShowMiscPage(_miscPieces, noStretch: _miscNoStretch, monster: monster);
     }
 
     // ------------------------------------------------------------------ the pages

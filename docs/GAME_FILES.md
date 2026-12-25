@@ -866,7 +866,7 @@ from there (`{app:Art name.png}` in a form); nothing falls back to a copy inside
 | file in the cache | from | how |
 |---|---|---|
 | maze_corridor, maze_overlays, maze_backdrop, maze_dark, maze_water, maze_quicksand | MG11.DLL resources MORDOR/MAZE, DOOR, BLNK, FOG, WATR, QSND | NE resource table, the .BMP inside |
-| automap-pics, combat-misc, asmodeus, monsters | MG11.DLL MORDOR/PICS, MISC, ASMO, MONS | MONS is RLE8-compressed |
+| automap-pics, combat-misc, asmodeus, monsters | MG11.DLL MORDOR/PICS, MISC, ASMO, MONS | MONS is RLE8-compressed; also split into `monsters_default/01.png` through `90.png` in the original 10-by-9 order |
 | menu_background, main_background, credits_david, town_exit | MORDOR.EXE: the picture in VB3 form frmMenu, frmMain, frmCredits, frmCityMain (first) | a form is an RCDATA resource followed by its names table; its pictures are whole .BMP files |
 | tool_page ... tool_help (9) | MORDOR.EXE: frmMain's nine 20x20 pictures, in form order | page, join, automap, control panel, drop body, pick up, give, experience, help |
 | about_icon | MORDOR.EXE RT_ICON 32x32 | the AND mask is the transparency |
@@ -883,8 +883,30 @@ asked for (FRMMAIN.BAS:75-76); help.json marks that topic (`"Contents":true`) an
 opens there when no topic is asked for, the first topic in a file without the record. It is
 Welcome in both releases measured: offset 0, the first topic, in the full game's MORDOR.HLP, and
 0x26896D, the last of its 73 topics, in the shareware's (whose first is AutoMap). The art cache's
-key carries the extractor's version (`GameArt.Version`, now 4 after adding the frmMain background),
-so a cache made before it is made again. The help used to be bundled from the CHM that the 2015
+key carries the extractor's version (`GameArt.Version`, now 5 after adding indexed monster sprites),
+so a cache made before it is made again. The selected pack is kept in the Mods page's Graphics settings
+(`[Mod:Graphics] MonsterPack=...` in `settings.ini`). User-installed `monsters_[name]` folders and
+MG11.DLL and ZIP imports live under `UserFolders.Local/graphics` (on Windows, `%LOCALAPPDATA%\OpenDejenol\graphics`).
+ZIP imports ask for a folder-name suffix and flatten matching PNG and JPG images from any archive subfolder into `monsters_[name]`;
+`default` is reserved. Monster images from `01` through `90` are optional (missing images use the default pack); alphabetic variants
+and `Peace`, `Fight`, `box`, and `chest` icons are also accepted in either format. Packs may also include any of
+`encounter_fight`, `encounter_peace`, `encounter_box`, `encounter_chest`, `encounter_chest2`, and `encounter_boss`
+as PNG or JPG images to replace the six encounter pictures from `combat-misc.png`. Missing encounter pictures use the built-in art.
+The importer ignores unrelated files and does not extract archive paths. The
+selected sprite images may have dimensions
+other than the original 60x60. The Graphics settings' optional
+`UseLargeMonsters=True` enlarges dungeon portraits into slots up to 96x96, with a taller portrait band and a maze
+view reduced by about 10%. As the dungeon window grows, monster-group, combat/join, and chest-trap/certainty text
+stays at its standard size while the maze and portraits resize. Peace/Fight and Chest icons stay at their normal size
+for up to three live monster groups;
+with four or more groups they shrink by 20% to make room. Optional `Peace.png`, `Fight.png`, `box.png`, and
+`chest.png` images in the selected pack replace the corresponding peace, hostile, class-2 chest, and class-3 chest
+pictures; missing images keep the built-in art. A monster may have optional alphabetic variants beside its required
+base image, for example `01.png`, `01A.png`, `01B.png`; the game picks a random starting variant for each monster
+image in each dungeon room, then assigns different variants to same-image monster groups in that room where possible.
+A single group therefore gets a random variant, groups repeat variants only after exhausting the available set, and the
+assignment stays stable through combat redraws and revisits to that room.
+The help used to be bundled from the CHM that the 2015
 edition's help tool generated beside MORDOR.HLP; made from the .HLP it has the same 73 topics,
 titles, text, line layout, tab stops and 103 jumps, except:
 

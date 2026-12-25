@@ -94,7 +94,7 @@ public static class MazeView
 
     private static Bitmap? _maze, _door, _blnk, _fog, _watr, _qsnd;
 
-    private static Bitmap Load(string name) => Art.Bitmap(name);
+    private static Bitmap Load(string name) => MonsterGraphics.MazeArt(name);
 
     /// <summary>The six MG11.DLL resources the view uses, bound in MODULE12.BAS:77-103.</summary>
     public static void EnsureLoaded()
@@ -107,6 +107,13 @@ public static class MazeView
         _qsnd ??= Load("maze_quicksand.png");   // QSND, 50 x 18
     }
 
+    static MazeView() => MonsterPortrait.PackChanged += () =>
+    {
+        // A pack change can arrive while a frame still holds either sheet. Drop only the cache
+        // references; disposing here can invalidate the bitmap between EnsureLoaded and DrawImage.
+        _maze = _door = null;
+    };
+
     /// <summary>
     /// Draw one frame of <paramref name="view"/>. <paramref name="squareWalls"/> is the wall word
     /// of the square the party is standing on, which carries the dark, water and quicksand flags.
@@ -115,6 +122,10 @@ public static class MazeView
     {
         EnsureLoaded();
         double sx = into.Width / Size, sy = into.Height / Size;
+
+        Rect SheetRect(Bitmap sheet, double x, double y, double w, double h, double baseW, double baseH) =>
+            new(x * sheet.PixelSize.Width / baseW, y * sheet.PixelSize.Height / baseH,
+                w * sheet.PixelSize.Width / baseW, h * sheet.PixelSize.Height / baseH);
 
         void Blit(Bitmap src, Rect from, int dx, int dy, int dw, int dh) =>
             ctx.DrawImage(src, from, new Rect(into.X + dx * sx, into.Y + dy * sy, dw * sx, dh * sy));
@@ -135,17 +146,17 @@ public static class MazeView
 
             if (left > 0)
             {
-                Blit(_maze!, new Rect((left - 1) * Tile, Tile * 2, Tile, Tile), 0, 0, Tile, Tile);
-                Blit(_maze!, new Rect((left - 1) * Tile, Tile * 3, Tile, Tile), 0, Tile, Tile, Tile);
+                Blit(_maze!, SheetRect(_maze!, (left - 1) * Tile, Tile * 2, Tile, Tile, 1250, 200), 0, 0, Tile, Tile);
+                Blit(_maze!, SheetRect(_maze!, (left - 1) * Tile, Tile * 3, Tile, Tile, 1250, 200), 0, Tile, Tile, Tile);
             }
-            else Blit(_blnk!, new Rect(0, 0, Tile, Size), 0, 0, Tile, Size);
+            else Blit(_blnk!, SheetRect(_blnk!, 0, 0, Tile, Size, 100, 100), 0, 0, Tile, Size);
 
             if (right > 0)
             {
-                Blit(_maze!, new Rect((right - 1) * Tile, 0, Tile, Tile), Tile, 0, Tile, Tile);
-                Blit(_maze!, new Rect((right - 1) * Tile, Tile, Tile, Tile), Tile, Tile, Tile, Tile);
+                Blit(_maze!, SheetRect(_maze!, (right - 1) * Tile, 0, Tile, Tile, 1250, 200), Tile, 0, Tile, Tile);
+                Blit(_maze!, SheetRect(_maze!, (right - 1) * Tile, Tile, Tile, Tile, 1250, 200), Tile, Tile, Tile, Tile);
             }
-            else Blit(_blnk!, new Rect(Tile, 0, Tile, Size), Tile, 0, Tile, Size);
+            else Blit(_blnk!, SheetRect(_blnk!, Tile, 0, Tile, Size, 100, 100), Tile, 0, Tile, Size);
 
             // then the wall pieces, slot 1 first as the original walks them
             for (int i = 0; i < Slots.Length; i++)
@@ -155,10 +166,10 @@ public static class MazeView
                 var (w, h, _) = Slots[i];
 
                 if ((word & MazeSelect.SlotLeft) != 0 && LeftPlace(i) is var (lx, ly, lsrc))
-                    Blit(_door!, new Rect(lsrc, 0, w, h), lx, ly, w, h);
+                    Blit(_door!, SheetRect(_door!, lsrc, 0, w, h, 200, 79), lx, ly, w, h);
 
                 if ((word & MazeSelect.SlotRight) != 0 && RightPlace(i) is var (rx, ry, rsrc))
-                    Blit(_door!, new Rect(rsrc, 0, w, h), rx, ry, w, h);
+                    Blit(_door!, SheetRect(_door!, rsrc, 0, w, h, 200, 79), rx, ry, w, h);
             }
         }
 

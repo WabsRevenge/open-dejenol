@@ -33,6 +33,8 @@ public sealed class ModsWindow : Window
     /// <summary>The note in place of the Enabled boxes on the Control Panel's page.</summary>
     public const string SwitchAtMainMenu = "Mods can be switched on or off at the main menu.";
 
+    private static GraphicsSettingsWindow? _graphicsSettings;
+
     /// <param name="atMainMenu">
     /// Opened from the main menu, with no game going: the Enabled boxes switch mods. False (the
     /// Control Panel's page, in a game): they are greyed, with <see cref="SwitchAtMainMenu"/>.
@@ -55,6 +57,24 @@ public sealed class ModsWindow : Window
                   + "changes at the next start); a mod's own settings take effect at once."
                 : "A mod's own settings take effect at once."), Palette.Text));
         if (!atMainMenu) body.Children.Add(Text(SwitchAtMainMenu, Heading));
+
+        var graphics = new StackPanel { Spacing = 4 };
+        graphics.Children.Add(Text("Choose a monster graphics pack or import one from MG11.DLL.", Faint));
+        var graphicsSettings = new Button { Content = "Graphics Settings...", HorizontalAlignment = HorizontalAlignment.Left, FontSize = 12 };
+        graphicsSettings.Click += (_, _) =>
+        {
+            if (_graphicsSettings is { IsVisible: true }) { _graphicsSettings.Activate(); return; }
+            try
+            {
+                var window = new GraphicsSettingsWindow();
+                _graphicsSettings = window;
+                window.Closed += (_, _) => { if (_graphicsSettings == window) _graphicsSettings = null; };
+                window.Show(this);
+            }
+            catch (Exception ex) { CrashLog.Note("mods page: opening Graphics settings failed - " + ex.Message); }
+        };
+        graphics.Children.Add(graphicsSettings);
+        body.Children.Add(Group("Graphics", graphics));
 
         if (host.Discovered.Count == 0)
         {

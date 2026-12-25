@@ -3,6 +3,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Mordor.Core;
 
@@ -150,6 +151,8 @@ public partial class DungeonWindow
         _dungeonChild = _frame.Adopt(GameWindow.Dungeon, $"Dungeon ({_ch.Name.TrimEnd()})", DungeonBox);
         _dungeonChild.Chrome(sizable: true, minButton: false, maxButton: false, closeBox: false);
         _dungeonChild.BodyMargin = new Thickness(0);
+        DungeonBox.SizeChanged += (_, _) => ApplyLargeMonsterTextScale();
+        ApplyLargeMonsterTextScale();
         var partyDrawn = CityWindow.FitPartyDrawing(PartyBox, PartyHeader);
         _partyChild = _frame.Adopt(GameWindow.Group, "Party Information", PartyBox, partyDrawn, grow: true);
         if (partyDrawn != CityWindow.PartyDrawnAt) _partyChild.AspectHeight = CityWindow.PartyAspect(partyDrawn);
@@ -216,7 +219,9 @@ public partial class DungeonWindow
 
     /// <summary>
     /// frmDungeonMain's drawing fitted to the Options fonts (a deviation, docs/FIDELITY.md). With
-    /// the default fonts nothing changes.
+    /// the default fonts nothing changes. Large-monster mode reduces the maze viewport, shrinks the
+    /// Peace/Fight and Chest icons by 20%, and moves the controls down to reclaim the gap below the
+    /// combat panel for a taller portrait band.
     ///
     /// Down: picMonsters' two rows of lblMonster (195 twips tall, 210 apart: 14 pixels a row) and
     /// its two captions, lblCharacterHit (210) and lblMonsterHit (195), are each made as tall as
@@ -232,6 +237,40 @@ public partial class DungeonWindow
     /// </summary>
     private void FitDungeonDrawing()
     {
+        if (MonsterGraphics.UseLargeMonsters)
+        {
+            W = H = 91;
+            ViewFrame.Width = ViewFrame.Height = 94;
+            ViewCanvas.Width = ViewCanvas.Height = 91;
+
+            Canvas.SetLeft(CombatPanel, Canvas.GetLeft(CombatPanel) - 10);
+            CombatPanel.Width += 28;
+            CombatCanvas.Width += 28;
+            MonsterStrip.Width += 28;
+            MonsterList.Width += 28;
+            CombatHit.Width += 28;
+            CombatMonsterHit.Width += 28;
+            PortraitCentre += 14;
+
+            MonsterStrip.Height = 106;
+            Canvas.SetTop(MonsterList, 106);
+            Canvas.SetTop(CombatHit, 141);
+            Canvas.SetTop(CombatMonsterHit, 158);
+            CombatCanvas.Height = 170;
+            CombatPanel.Height = 172;
+
+            SetCombatIconSize(MiscPics.Cell);
+
+            const double BelowPanelShift = 25;
+            foreach (var control in DungeonCanvas.Children)
+            {
+                double top = Canvas.GetTop(control);
+                if (!double.IsNaN(top) && top >= 150) Canvas.SetTop(control, top + BelowPanelShift);
+            }
+            DungeonCanvas.Height += BelowPanelShift;
+            DungeonCanvas.Width += 28;
+        }
+
         var form = DesignFonts.DungeonMain;
         // lblMonster(0..3) and lblCurrentGroup's mark have the form's own face, bold
         double line = UiFonts.LineHeight(form, UiFonts.Design(form, "lblMonster(0)"));
@@ -289,6 +328,41 @@ public partial class DungeonWindow
     /// (<see cref="FitDungeonDrawing"/>) lets them, the gap before Map taking up the difference; the
     /// buffers take what room is left, up to their captions' need.
     /// </summary>
+    private void ApplyLargeMonsterTextScale()
+    {
+        if (!MonsterGraphics.UseLargeMonsters || DungeonCanvas.Width <= 0 || DungeonCanvas.Height <= 0
+            || DungeonBox.Bounds.Width <= 0 || DungeonBox.Bounds.Height <= 0)
+        {
+            SetCounterScale(CombatHit, 1, new RelativePoint(0.5, 0.5, RelativeUnit.Relative));
+            SetCounterScale(CombatMonsterHit, 1, new RelativePoint(0.5, 0.5, RelativeUnit.Relative));
+            SetCounterScale(ChestText, 1, new RelativePoint(1, 0.5, RelativeUnit.Relative));
+            SetCounterScale(ChestGauge, 1, new RelativePoint(1, 0.5, RelativeUnit.Relative));
+            if (MonsterList.ItemsSource is System.Collections.IEnumerable rows)
+                foreach (Control row in rows.OfType<Control>()) SetCounterScale(row, 1, new RelativePoint(0, 0, RelativeUnit.Relative));
+            return;
+        }
+
+        double scaleX = DungeonBox.Bounds.Width / DungeonCanvas.Width;
+        double scaleY = DungeonBox.Bounds.Height / DungeonCanvas.Height;
+        SetCounterScale(CombatHit, scaleX, scaleY, new RelativePoint(0.5, 0.5, RelativeUnit.Relative));
+        SetCounterScale(CombatMonsterHit, scaleX, scaleY, new RelativePoint(0.5, 0.5, RelativeUnit.Relative));
+        SetCounterScale(ChestText, scaleX, scaleY, new RelativePoint(1, 0.5, RelativeUnit.Relative));
+        SetCounterScale(ChestGauge, scaleX, scaleY, new RelativePoint(1, 0.5, RelativeUnit.Relative));
+        if (MonsterList.ItemsSource is System.Collections.IEnumerable items)
+            foreach (Control row in items.OfType<Control>()) SetCounterScale(row, scaleX, scaleY, new RelativePoint(0, 0, RelativeUnit.Relative));
+    }
+
+    private static void SetCounterScale(Control control, double scale, RelativePoint origin) =>
+        SetCounterScale(control, scale, scale, origin);
+
+    private static void SetCounterScale(Control control, double scaleX, double scaleY, RelativePoint origin)
+    {
+        control.RenderTransformOrigin = origin;
+        control.RenderTransform = scaleX > 0 && scaleY > 0 && (Math.Abs(scaleX - 1) > 0.001 || Math.Abs(scaleY - 1) > 0.001)
+            ? new ScaleTransform(1 / scaleX, 1 / scaleY)
+            : null;
+    }
+
     private void FitButtonRow()
     {
         if (FontRule.IsDefault(UiFonts.Options)) return;

@@ -39,9 +39,10 @@ public static class GameArt
     /// <summary>
     /// Bumped whenever what is extracted changes, so an old cache is not reused. 2: help.json marks
     /// the help file's Contents topic (<see cref="HelpBundle.Topic.Contents"/>). 3: the manifest keeps
-    /// the help file's title (<see cref="HelpTitle"/>). 4: extract frmMain's background.
+    /// the help file's title (<see cref="HelpTitle"/>). 4: extract frmMain's background. 5: split the
+    /// MONS sheet into individually sized, indexed monster sprites.
     /// </summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     public const string HelpFile = "help.json";
     public const string ManifestFile = "extracted.json";
@@ -215,7 +216,8 @@ public static class GameArt
     private static bool Complete(string dir)
     {
         string manifest = Path.Combine(dir, ManifestFile);
-        if (!File.Exists(manifest) || !Pictures.All(p => File.Exists(Path.Combine(dir, p.Name)))) return false;
+        if (!File.Exists(manifest) || !Pictures.All(p => File.Exists(Path.Combine(dir, p.Name)))
+            || !MonsterArtPack.IsComplete(Path.Combine(dir, MonsterArtPack.DefaultPackName))) return false;
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
@@ -352,6 +354,7 @@ public static class GameArt
                 : FormPicture("frmCityMain", t.FormPicture).ScaleNearest(103, 75));
 
         foreach (var (name, img) in made) File.WriteAllBytes(Path.Combine(outDir, name), Png.Encode(img));
+        MonsterArtPack.WriteFromSheet(made["monsters.png"], Path.Combine(outDir, MonsterArtPack.DefaultPackName));
 
         // the help
         if (hlp != null)
@@ -416,6 +419,8 @@ public static class GameArt
                     img[x, y] = edge ? Line : (cx + cy) % 8 < 2 ? stripe : ground;
                 }
             File.WriteAllBytes(Path.Combine(outDir, p.Name), Png.Encode(img));
+            if (p.Name == "monsters.png")
+                MonsterArtPack.WriteFromSheet(img, Path.Combine(outDir, MonsterArtPack.DefaultPackName));
         }
 
         // the help: its contents, and every topic the game opens by its title
